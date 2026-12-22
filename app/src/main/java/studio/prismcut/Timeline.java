@@ -51,6 +51,8 @@ final class Timeline extends View {
                 canvas.save();canvas.clipRect(a,top,b,top+24*d);
                 rect(canvas,p.hideLayers?0xff393939:l==host.editing?0xff8247af:0xff574079,a,top,b-d,top+24*d);
                 label(canvas,(l.motion?"◆  ":"")+l.clip.name,Math.max(a,start)+5*d,top+16*d,Color.WHITE);
+                if(l.motion)for(long t:l.keys.keySet())if(t<l.clip.duration())
+                    label(canvas,"◆",x(l.at+t)-5*d,top+22*d,0xffffbf63);
                 canvas.restore();
             }
             canvas.restore();top+=26*d;

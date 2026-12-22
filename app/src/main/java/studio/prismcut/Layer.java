@@ -10,20 +10,53 @@ final class Layer {
     boolean motion=false;
     Layer(Project.Clip source,long start){clip=source.copy();at=start;clip.speed=100;}
     long end(){return at+clip.duration();}
+    // Interior keys use milliseconds relative to this overlay, so moving preserves timing.
+    final TreeMap<Long,int[]> keys=new TreeMap<>();
+    int interpolation;
+    float[] transform(long offset){
+        int[] left={x,y,size,opacity},right={endX,endY,endSize,endOpacity};
+        long a=0,b=clip.duration();
+        if(motion){
+            Map.Entry<Long,int[]> prev=keys.floorEntry(offset),next=keys.higherEntry(offset);
+            if(prev!=null&&prev.getKey()<b){a=prev.getKey();left=prev.getValue();}
+            if(next!=null&&next.getKey()<b){b=next.getKey();right=next.getValue();}
+        }
+        float t=motion?Math.max(0,Math.min(1,(offset-a)/(float)Math.max(1,b-a))):0;
+        float k=interpolation==1?t:interpolation==2?(t>=1?1:0):t*t*(3-2*t);
+        float[] result=new float[4];
+        for(int i=0;i<4;i++)result[i]=left[i]+(right[i]-left[i])*k;
+        return result;
+    }
+    void addKey(long offset){
+        if(offset<=0||offset>=clip.duration()||keys.containsKey(offset))return;
+        float[] t=transform(offset);
+        keys.put(offset,new int[]{Math.round(t[0]),Math.round(t[1]),Math.round(t[2]),Math.round(t[3])});
+    }
     float[] frame(long time){
-        float t=Math.max(0,Math.min(1,(time-at)/(float)Math.max(1,clip.duration())));
-        float k=motion?t*t*(3-2*t):0;
-        float a=(opacity+(endOpacity-opacity)*k)/100f;
+        float[] v=transform(time-at);
+        float a=v[3]/100f;
         if(time<at||time>=end())a=0;
         else if(fade>0)a*=Math.min(1,Math.min(time-at,end()-time)/(float)Math.min(fade,Math.max(1,clip.duration()/2)));
-        return new float[]{(x+(endX-x)*k)/100f,-(y+(endY-y)*k)/100f,(size+(endSize-size)*k)/100f,a};
+        return new float[]{v[0]/100f,-v[1]/100f,v[2]/100f,a};
     }
     JSONObject json()throws JSONException{
-        return new JSONObject().put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
+        JSONArray stops=new JSONArray();
+        for(Map.Entry<Long,int[]> entry:keys.entrySet()){
+            JSONArray arr=new JSONArray().put(entry.getKey());
+            for(int v:entry.getValue())arr.put(v);
+            stops.put(arr);
+        }
+        return new JSONObject().put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
             .put("opacity",opacity).put("motion",motion).put("endX",endX).put("endY",endY)
             .put("endSize",endSize).put("endOpacity",endOpacity).put("fade",fade);
     }
     Layer(JSONObject j)throws JSONException{
+        interpolation=j.optInt("interpolation");
+        JSONArray stops=j.optJSONArray("keys");
+        if(stops!=null)for(int i=0;i<stops.length();i++){
+            JSONArray arr=stops.getJSONArray(i);
+            keys.put(arr.getLong(0),new int[]{arr.getInt(1),arr.getInt(2),arr.getInt(3),arr.getInt(4)});
+        }
         clip=new Project.Clip(j.getJSONObject("clip"));at=j.getLong("at");x=j.getInt("x");y=j.getInt("y");
         size=j.getInt("size");opacity=j.getInt("opacity");motion=j.getBoolean("motion");
         endX=j.getInt("endX");endY=j.getInt("endY");endSize=j.getInt("endSize");

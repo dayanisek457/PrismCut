@@ -28,3 +28,11 @@ ffprobe -v error -show_entries stream=codec_name,width,height,duration -of json 
 - Set an inset to travel from left to right with a 500 ms dissolve. Inspect 1.9, 2.25, 4, 5.75 and 6.1 seconds in preview and exported H.264. Check for black frames during the gaps and compare with V2 disabled.
 - Add a second overlay after a gap. Reopen the project and confirm both overlays retain their times. Try still overlays, portrait output, music and speed changes separately.
 - Apply each main clip effect in isolation. Reset the effects and confirm the grade remains. Check original audio fades with a steady tone while the music track plays.
+
+## 0.4.0 device checks
+
+- Update over 0.3.0 with a saved grade and moving inset. Verify the project and source permissions survive. Play back before making a change.
+- Use three contrasting two-second scenes. Run Balanced detection, review source times, add markers and undo. Repeat with splits. Verify duration and sound continuity. Cancel a long scan and resume playback.
+- Add an intermediate overlay key at two seconds. Check Hold, Linear and Ease just before and after the key in preview and export. Move the overlay and check relative timing again.
+- Grade a shot containing highlights and shadows. Raise Luma min and desaturate. Invert the qualifier and check the complementary region. Reopen to check persistence.
+- Compare a stereo spoken clip with Speech and Reset. Adjust music EQ independently. Compare AAC export against preview, including a seek and mixed sample rates.

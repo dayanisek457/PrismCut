@@ -21,7 +21,14 @@ final class Grade implements GlEffect {
         varying vec2 uv;
         uniform sampler2D frame;
         uniform vec3 balance,low,mid,high,offset,curve,qualifier;
-        uniform vec4 windowMask;
+        uniform vec4 windowMask,ranges;
+        uniform vec2 softnessInvert;
+        float gate(float x,float lowLimit,float upperTrim){
+            float f=max(.00001,softnessInvert.x);
+            float lower=lowLimit<=0.?1.:smoothstep(lowLimit-f,lowLimit,x);
+            float upper=upperTrim<=0.?1.:1.-smoothstep(1.-upperTrim,1.-upperTrim+f,x);
+            return lower*upper;
+        }
         float mapTone(float x){
             if(x<.25)return mix(0.,curve.x,x*4.);
             if(x<.5)return mix(curve.x,curve.y,x*4.-1.);
@@ -55,7 +62,12 @@ final class Grade implements GlEffect {
                 float outWeight=smoothstep(.72,1.,length(uv-windowMask.xy)/windowMask.z);
                 windowWeight=windowMask.w>0.?1.-outWeight:outWeight;
             }
-            float weight=windowWeight*hueGate(source.rgb)*qualifier.z;
+            vec3 display=pow(max(source.rgb,vec3(0.)),vec3(.454545));
+            float hi=max(display.r,max(display.g,display.b));
+            float lo=min(display.r,min(display.g,display.b));
+            float sat=(hi-lo)/max(.00001,1.-abs(hi+lo-1.));
+            float key=hueGate(source.rgb)*gate(sat,ranges.x,ranges.y)*gate(dot(display,luma),ranges.z,ranges.w);
+            float weight=windowWeight*mix(key,1.-key,softnessInvert.y)*qualifier.z;
             gl_FragColor=vec4(mix(source.rgb,pow(c,vec3(2.2)),weight),source.a);
         }
         """;
@@ -81,6 +93,8 @@ final class Grade implements GlEffect {
                 p.setFloatsUniform("offset",tone(g,OFFSET_X,OFFSET));
                 p.setFloatsUniform("curve",new float[]{.25f+g[CURVE]*.01f,.50f+g[CURVE+1]*.01f,.75f+g[CURVE+2]*.01f});
                 p.setFloatsUniform("qualifier",new float[]{(float)Math.toRadians(g[HUE]),(float)Math.toRadians(g[WIDTH]),1-g[MIX]*.01f});
+                p.setFloatsUniform("ranges",new float[]{g[SAT_MIN]*.01f,g[SAT_CUT]*.01f,g[LUM_MIN]*.01f,g[LUM_CUT]*.01f});
+                p.setFloatsUniform("softnessInvert",new float[]{g[SOFT]*.01f,g[INVERT]});
                 p.setFloatsUniform("windowMask",new float[]{.5f+.005f*g[CX],.5f-.005f*g[CY],.35f+.005f*g[RADIUS],g[WINDOW]});
                 p.setFloatUniform("contrast",1+g[CONTRAST]*.01f);
                 p.setFloatUniform("saturation",1+g[SAT]*.01f);

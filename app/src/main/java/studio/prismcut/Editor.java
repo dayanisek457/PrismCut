@@ -513,6 +513,7 @@ public final class Editor extends Activity {
         sideScroll.post(()->sideScroll.scrollTo(0,y));
     }
     Layer editing;
+    long selectedKey=-1;
     boolean multi;
     void addLayer(){
         if(p.current()==null){toast("Add the main footage first");return;}
@@ -533,7 +534,7 @@ public final class Editor extends Activity {
         full(side,p.hideLayers?"Enable V2":"Disable V2",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
         if(!p.layers.contains(editing))editing=p.layers.get(0);
         for(Layer item:p.layers)full(side,Timeline.time(item.at).substring(3)+"    "+item.clip.name,()->{
-            editing=item;seek(item.at);inspector(false);
+            editing=item;selectedKey=-1;seek(item.at);inspector(false);
         },item==editing?ACTIVE:BUTTON);
         Layer l=editing;
         LinearLayout row=row(side);
@@ -554,6 +555,29 @@ public final class Editor extends Activity {
             snapshot();l.motion=!l.motion;persist();inspector(false);preview();
         },l.motion?ACTIVE:BUTTON);
         if(l.motion){
+            header(side,"MOTION    /    INTERPOLATION");
+            LinearLayout modes=row(side);
+            String[] options={"Ease","Linear","Hold"};
+            for(int i=0;i<3;i++){
+                int mode=i;
+                button(modes,options[i],()->change(()->l.interpolation=mode),mode==l.interpolation?ACTIVE:BUTTON,1);
+            }
+            full(side,"＋  Keyframe at playhead",()->{
+                long offset=p.cursor-l.at;
+                if(offset<=0||offset>=l.clip.duration()){toast("Seek inside this overlay");return;}
+                change(()->{l.addKey(offset);selectedKey=offset;});
+            },ACTIVE);
+            for(long t:l.keys.keySet())if(t<l.clip.duration())
+                full(side,"◆  "+Timeline.time(l.at+t),()->{selectedKey=t;seek(l.at+t);inspector(false);},selectedKey==t?ACTIVE:BUTTON);
+            int[] key=l.keys.get(selectedKey);
+            if(key!=null&&selectedKey<l.clip.duration()){
+                header(side,"◆    "+Timeline.time(l.at+selectedKey));
+                slider("Size (%)",5,160,key[2],v->key[2]=v);
+                slider("X",-100,100,key[0],v->key[0]=v);
+                slider("Y",-100,100,key[1],v->key[1]=v);
+                slider("Opacity",0,100,key[3],v->key[3]=v);
+                full(side,"Delete selected key",()->change(()->l.keys.remove(selectedKey)),BUTTON);
+            }
             header(side,"TRANSFORM    /    END");
             slider("Size (%)",5,160,l.endSize,v->l.endSize=v);
             slider("X",-100,100,l.endX,v->l.endX=v);slider("Y",-100,100,l.endY,v->l.endY=v);
@@ -570,7 +594,69 @@ public final class Editor extends Activity {
         slider("RGB separation",0,100,c.fringe,v->c.fringe=v);
         slider("Mosaic (px)",0,90,c.pixel,v->c.pixel=v);
     }
+    void scan(Clip c,float threshold){
+        pause();release();
+
+        java.util.concurrent.atomic.AtomicBoolean cancel=new java.util.concurrent.atomic.AtomicBoolean();
+        busy=true;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        progress=new AlertDialog.Builder(this).setTitle("Scene detection").setMessage("Looking for scene changes…")
+            .setNegativeButton("Cancel",(d,w)->cancel.set(true)).show();
+        progress.setCanceledOnTouchOutside(false);
+        progress.setOnCancelListener(d->cancel.set(true));
+        long step=Math.max(150,(c.out-c.in+1799)/1800);
+        io.execute(()->{
+            SceneScan scan=new SceneScan(threshold);
+            try{
+                MediaMetadataRetriever m=new MediaMetadataRetriever();
+                try{
+                m.setDataSource(this,Uri.parse(c.uri));
+                int count=0;
+                for(long t=c.in;t<c.out&&!cancel.get()&&!isDestroyed();t+=step){
+                    Bitmap frame=m.getScaledFrameAtTime(t*1000,MediaMetadataRetriever.OPTION_CLOSEST,64,36);
+                    if(frame==null)throw new IOException("Unable to decode sample");
+                    Bitmap small=Bitmap.createScaledBitmap(frame,48,27,true);
+                    int[] rgb=new int[48*27];small.getPixels(rgb,0,48,0,0,48,27);
+                    if(small!=frame)small.recycle();frame.recycle();
+                    scan.sample(t,rgb);
+                    if(++count%5==0){
+                        long percent=(t-c.in)*100/(c.out-c.in);
+                        ui.post(()->{if(busy&&progress!=null&&!cancel.get())progress.setMessage("Finding scene changes   "+percent+"%");});
+                    }
+                }
+                }finally{m.release();}
+                ui.post(()->{
+                    if(isDestroyed())return;
+                    hideBusy();preview();
+                    if(cancel.get()||p.current()!=c)return;
+                    reviewScenes(scan.points,step);
+                });
+            }catch(Exception e){
+                ui.post(()->{if(!isDestroyed()){hideBusy();preview();if(!cancel.get())error("Scene analysis failed",e);}});
+            }
+        });
+    }
+    void reviewScenes(List<Long> times,long step){
+        if(times.isEmpty()){toast("No clear scene changes detected");return;}
+        boolean[] selected=new boolean[times.size()];Arrays.fill(selected,true);
+        String[] names=new String[times.size()];
+        for(int i=0;i<times.size();i++)names[i]="Source   "+Timeline.time(times.get(i));
+        Consumer<Boolean> apply=split->{
+            ArrayList<Long> chosen=new ArrayList<>();
+            for(int i=0;i<times.size();i++)if(selected[i])chosen.add(times.get(i));
+            if(!chosen.isEmpty())change(()->SceneScan.apply(p,chosen,split));
+        };
+        new AlertDialog.Builder(this).setTitle("Candidate cuts  ·  "+step+" ms samples")
+            .setMultiChoiceItems(names,selected,(d,i,on)->selected[i]=on)
+            .setPositiveButton("Split selected",(d,w)->apply.accept(true))
+            .setNeutralButton("Add markers",(d,w)->apply.accept(false))
+            .setNegativeButton("Cancel",null).show();
+    }
     void cutPanel(Clip c){
+        if(!c.still())full(side,"Detect scene cuts",()->new AlertDialog.Builder(this)
+            .setTitle("Scene detection sensitivity")
+            .setItems(new String[]{"High","Balanced","Strong cuts only"},(d,i)->scan(c,new float[]{.26f,.39f,.53f}[i]))
+            .show(),ACTIVE);
         full(side,c.title.isEmpty()?"＋  Add title":"Edit title  ·  "+c.title,()->input("Title for this shot",c.title,s->change(()->c.title=s)),BUTTON);
         if(!c.title.isEmpty()){
             slider("Title height (%)",5,15,c.textSize,v->c.textSize=v);
@@ -661,7 +747,14 @@ public final class Editor extends Activity {
             if(palette==2){
                 slider("Hue center (degrees)",0,359,c.grade[HUE],v->c.grade[HUE]=v);
                 slider("Hue range (0 disables)",0,180,c.grade[WIDTH],v->c.grade[WIDTH]=v);
-                full(side,"Clear selection",()->change(()->c.grade[WIDTH]=0),BUTTON);
+                int[] g=c.grade;
+                slider("Saturation min",0,100-g[SAT_CUT],g[SAT_MIN],v->g[SAT_MIN]=v);
+                slider("Saturation max",g[SAT_MIN],100,100-g[SAT_CUT],v->g[SAT_CUT]=100-v);
+                slider("Luma min",0,100-g[LUM_CUT],g[LUM_MIN],v->g[LUM_MIN]=v);
+                slider("Luma max",g[LUM_MIN],100,100-g[LUM_CUT],v->g[LUM_CUT]=100-v);
+                slider("Range feather",0,50,g[SOFT],v->g[SOFT]=v);
+                full(side,g[INVERT]==0?"Invert qualifier":"Inverted qualifier",()->change(()->g[INVERT]=1-g[INVERT]),g[INVERT]==0?BUTTON:ACTIVE);
+                full(side,"Clear selection",()->change(()->{g[WIDTH]=g[HUE]=0;Arrays.fill(g,SAT_MIN,INVERT+1,0);}),BUTTON);
             }else{
                 LinearLayout choices=row(side);
                 for(int w:new int[]{0,1,-1})button(choices,w==0?"Off":w==1?"Inside":"Outside",()->change(()->c.grade[WINDOW]=w),c.grade[WINDOW]==w?ACTIVE:BUTTON,1);
@@ -675,18 +768,33 @@ public final class Editor extends Activity {
             slider("Saturation",-100,100,c.grade[SAT],v->c.grade[SAT]=v);
         }
     }
+    void channel(Clip c,String name){
+        header(side,name+"    /    EQ + DYNAMICS");
+        int[] v=c.strip;
+        LinearLayout presets=row(side);
+        button(presets,"Speech",()->change(()->System.arraycopy(new int[]{-4,3,2,18,2},0,v,0,5)),BUTTON,1);
+        button(presets,"Reset",()->change(()->Arrays.fill(v,0)),BUTTON,1);
+        slider("120 Hz (dB)",-12,12,v[0],x->v[0]=x);
+        slider("1.2 kHz (dB)",-12,12,v[1],x->v[1]=x);
+        slider("6.5 kHz (dB)",-12,12,v[2],x->v[2]=x);
+        slider("Threshold (dBFS, 0 off)",-48,0,-v[3],x->v[3]=-x);
+        slider("Ratio (1 bypass)",1,10,v[4]+1,x->v[4]=x-1);
+        hint(side,"Linked peak compressor  ·  5 ms attack  ·  120 ms release");
+    }
     void audioPanel(Clip c){
         if(!c.still()){
             slider("Clip fade in/out (ms)",0,3000,c.soundFade,v->c.soundFade=v);
             slider("Clip volume (%)",0,150,c.gain,v->c.gain=v);
             full(side,c.gain==0?"Restore audio":"Mute clip",()->change(()->c.gain=c.gain==0?100:0),BUTTON);
         }
+        if(!c.still())channel(c,"A1");
         header(side,"A2    SOUNDTRACK");
         full(side,p.music==null?"＋  Choose music":"Replace music",()->pick(MUSIC),ACTIVE);
         if(p.music==null){hint(side,"Music plays once, starting at the beginning of the timeline. Move it to the playhead after importing.");return;}
         hint(side,p.music.name+"   ·   "+Timeline.time(p.musicStart));
         slider("Music volume (%)",0,100,p.musicGain,v->p.musicGain=v);
         slider("Fade in and out (ms)",0,6000,p.musicFade,v->p.musicFade=v);
+        channel(p.music,"A2");
         full(side,"Start at playhead",()->change(()->p.musicStart=p.cursor>=p.total()?0:p.cursor),BUTTON);
         full(side,"Start at zero",()->change(()->p.musicStart=0),BUTTON);
         full(side,"Remove music",()->change(()->p.music=null),BUTTON);

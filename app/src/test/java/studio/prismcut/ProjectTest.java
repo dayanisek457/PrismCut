@@ -85,4 +85,55 @@ public class ProjectTest {
         assertEquals(27,q.current().glow);assertEquals(600,q.current().soundFade);
         assertEquals(p.save(),q.save());
     }
+    @Test public void keysInterpolateAndMove()throws Exception{
+        Project p=demo();Layer l=new Layer(p.current(),1000);p.place(l,1000);
+        l.motion=true;l.x=-100;l.endX=80;l.interpolation=1;l.addKey(2000);
+        assertEquals(-60,l.keys.get(2000L)[0]);
+        l.keys.get(2000L)[0]=100;
+        assertEquals(0,l.frame(2000)[0],.001);
+        assertEquals(1,l.frame(3000)[0],.001);
+        l.interpolation=2;assertEquals(-1,l.frame(2999)[0],.001);
+        p.place(l,500);Layer copy=Project.load(p.save()).layers.get(0);
+        assertEquals(1,copy.frame(2500)[0],.001);assertEquals(2,copy.interpolation);
+    }
+    @Test public void oldClipLoadsWithNeutralProcessing() throws Exception{
+        org.json.JSONObject j=demo().current().json();j.remove("strip");
+        org.json.JSONArray g=new org.json.JSONArray();for(int i=0;i<28;i++)g.put(i);
+        j.put("nodes",new org.json.JSONArray().put(g));
+        Project.Clip c=new Project.Clip(j);
+        assertEquals(27,c.grade[27]);assertArrayEquals(new int[5],c.strip);
+        for(int i=28;i<c.grade.length;i++)assertEquals(0,c.grade[i]);
+        c.strip[0]=6;c.grade[Project.SAT_MIN]=35;
+        Project.Clip other=c.copy();other.strip[0]=0;
+        assertEquals(6,c.strip[0]);assertEquals(35,other.grade[Project.SAT_MIN]);
+    }
+    @Test public void flashIsIgnoredButHardCutDetected(){
+        SceneScan s=new SceneScan(.39f);
+        int[] dark={0,0},white={0xffffff,0xffffff};
+        int[][] frames={dark,dark,white,dark,dark,white,white,white};
+        for(int i=0;i<frames.length;i++)s.sample(i*150,frames[i]);
+        assertEquals(java.util.Collections.singletonList(750L),s.points);
+    }
+    @Test public void sceneReviewRespectsInAndSpeed(){
+        Project p=demo();p.current().speed=200;
+        java.util.List<Long> cuts=java.util.Arrays.asList(3000L,7000L);
+        SceneScan.apply(p,cuts,false);assertTrue(p.markers.contains(1000L));assertTrue(p.markers.contains(3000L));
+        SceneScan.apply(p,cuts,true);assertEquals(5000,p.total());assertEquals(3,p.cuts.size());
+        assertEquals(3000,p.cuts.get(1).in);assertEquals(7000,p.cuts.get(1).out);
+    }
+    @Test public void compressorPreservesStereoBalance(){
+        ChannelStrip processor=new ChannelStrip(48000,2,new int[]{0,0,0,20,3});
+        float[] x={0,0};
+        for(int i=0;i<12000;i++){x[0]=.8f;x[1]=.4f;processor.process(x);}
+        assertEquals(.168,x[0],.002);assertEquals(x[0],2*x[1],.0001);
+    }
+    @Test public void eqBoostsMidBandAndLeavesSilentChannelSilent(){
+        ChannelStrip processor=new ChannelStrip(48000,2,new int[]{0,6,0,0,0});
+        float[] x={0,0};double sum=0;
+        for(int i=0;i<4800;i++){
+            x[0]=(float)(.1*Math.sin(i*Math.PI/20));processor.process(x);
+            if(i>=2400)sum+=x[0]*x[0];
+        }
+        assertEquals(.141,Math.sqrt(sum/2400),.002);assertEquals(0,x[1],.00001);
+    }
 }

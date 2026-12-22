@@ -6,10 +6,11 @@ import org.json.*;
 /** All stored times are milliseconds. A clip's in/out are source times, the cursor is timeline time. */
 final class Project {
     static final int EXP=0, CONTRAST=1, SAT=2, TEMP=3, TINT=4, BLACK=5, MID=6, WHITE=7,
-        VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, COUNT=28;
+        VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, SAT_MIN=28, SAT_CUT=29, LUM_MIN=30, LUM_CUT=31, SOFT=32, INVERT=33, COUNT=34;
     static final class Clip {
         String uri="", name="", mime="", title="";
         long length, in, out;
+        final int[] strip=new int[5];
         int soundFade,blur,grain,sharpen,glow,pixel,fringe;
         int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
         boolean fill;
@@ -36,6 +37,8 @@ final class Project {
         long sourceAt(long offset){return in+Math.round(offset*speed/100.0);}
         Clip(){}
         Clip(JSONObject j) throws JSONException {
+            JSONArray settings=j.optJSONArray("strip");
+            if(settings!=null)for(int i=0;i<strip.length;i++)strip[i]=settings.optInt(i);
             soundFade=j.optInt("soundFade");blur=j.optInt("blur");grain=j.optInt("grain");
             sharpen=j.optInt("sharpen");glow=j.optInt("glow");pixel=j.optInt("pixel");fringe=j.optInt("fringe");
             uri=j.getString("uri"); name=j.getString("name"); mime=j.getString("mime");
@@ -58,7 +61,8 @@ final class Project {
         JSONObject json() throws JSONException {
             JSONArray chain=new JSONArray();
             for(int[] values:nodes){JSONArray a=new JSONArray();for(int v:values)a.put(v);chain.put(a);}
-            return new JSONObject().put("soundFade",soundFade).put("blur",blur).put("grain",grain)
+            JSONArray settings=new JSONArray();for(int n:strip)settings.put(n);
+            return new JSONObject().put("strip",settings).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
                 .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
                 .put("length",length).put("in",in).put("out",out).put("speed",speed)
                 .put("gain",gain).put("turn",turn).put("zoom",zoom).put("fill",fill)

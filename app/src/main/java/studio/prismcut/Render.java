@@ -18,8 +18,10 @@ final class Render {
             new MediaItem.ClippingConfiguration.Builder().setStartPositionMs(from).setEndPositionMs(to).build());
         return b.build();
     }
-    static List<AudioProcessor> audio(int volume,long duration,int fade){
-        if(volume==100 && fade==0)return Collections.emptyList();
+    static List<AudioProcessor> audio(Clip clip,int volume,long duration,int fade){
+        List<AudioProcessor> chain=new ArrayList<>();
+        if(!Arrays.equals(clip.strip,new int[5]))chain.add(new StripProcessor(clip.strip));
+        if(volume==100 && fade==0)return chain;
         float gain=volume/100f;
         DefaultGainProvider.Builder b=new DefaultGainProvider.Builder(gain);
         long f=Math.min(fade*1000L,duration*500L);
@@ -27,7 +29,7 @@ final class Render {
             b.addFadeAt(0,f,(i,n)->gain*i/n);
             b.addFadeAt(duration*1000L-f,f,(i,n)->gain*(1f-(float)i/n));
         }
-        return Collections.singletonList(new GainProcessor(b.build()));
+        chain.add(new GainProcessor(b.build()));return chain;
     }
     static OverlayEffect caption(Clip c,int w,int h){
         Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -70,7 +72,7 @@ final class Render {
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
-                .setEffects(new Effects(c.still()?Collections.emptyList():audio(c.gain,c.out-c.in,c.soundFade),fx));
+                .setEffects(new Effects(c.still()?Collections.emptyList():audio(c,c.gain,c.out-c.in,c.soundFade),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
             if(c.speed!=100){
                 final float rate=c.speed*.01f;
@@ -92,7 +94,7 @@ final class Render {
             long len=Math.min(p.total()-p.musicStart,song.out-song.in);
             EditedMediaItem bg=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
                 .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(audio(p.musicGain,len,p.musicFade),Collections.emptyList())).build();
+                .setEffects(new Effects(audio(song,p.musicGain,len,p.musicFade),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(p.musicStart>0)track.addGap(p.musicStart*1000L);
             tracks.add(track.addItem(bg).build());
