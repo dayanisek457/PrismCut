@@ -1,0 +1,57 @@
+# PrismCut for Android
+
+PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
+
+Version 0.1.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+
+## First edit
+
+1. Open PrismCut in landscape on Android 9 or later. A tablet at least 880 dp wide has room for both side panels. Start with a short local H.264/AAC MP4.
+2. Tap **Import footage** and select one or more files. They appear in the media pool and on the timeline. Tap a pool entry to append another copy. Use the project name at the top to rename the edit, create another project or switch between saved edits.
+3. Drag the playhead to a point inside a shot. **Split** makes two independently editable shots. **Trim in** removes the part before the playhead and **Trim out** removes the part after it. Use **Restore full length** to expose the entire source again. Moving or deleting a shot closes the gap. Scroll the tool row horizontally to reach the zoom and marker buttons.
+4. Use **Cut** for framing, rotation, shot length, speed, a title or a fade through black. Split a clip if the title should only appear for part of it. Drag the ruler to seek when zoomed and drag the clip strip to pan. Tap a marker button at the same time position to remove the marker.
+5. In **Color**, the numbered buttons select serial correction nodes. Each enabled node processes the previous result. Tap **＋** to add another stage, up to six. Start with white balance, then adjust contrast and the three color wheels. Release a slider or wheel to refresh playback. The RGB histogram samples the displayed preview. **Graded / Original** switches the preview only. Export always includes all enabled nodes. **Copy** and **Paste** transfer the active node. **Apply grade to all shots** copies the entire chain.
+6. In **Audio**, adjust the shot volume or mute it. Pick one music file for A2, position it at the playhead, then adjust its volume and fades. It plays once and stops at the end of the sequence or the file, whichever comes first.
+7. Select **Deliver**. Pick landscape, vertical or square framing and the short edge in pixels. **Export movie** opens the Android file picker. Choose a new filename and keep the app open. The app writes a temporary MP4 to its cache and copies it to the destination. Leave space for both copies. Use **Save preview frame as PNG** for a still at viewer resolution.
+
+Project metadata is saved in private app storage. Media stays at its original location. Moving a file, disconnecting storage or losing access to a provider may break a project. Clearing app storage or uninstalling erases the project library. Undo history is in memory. Exported movies in shared storage are independent of the project.
+
+### Keyboard
+
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| Left / right | Seek by 33 ms |
+| B | Split |
+| M | Toggle a marker |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
+
+## Current limits
+
+- One sequential video or photo track, its source audio, a music track and one single-line title per shot. There is no stacked video compositing or overlapping dissolve.
+- SDR H.264/AAC MP4 render. Codec and resolution availability depend on Android's decoders, GPU and encoder. 2160 is a requested short edge. Try 720p first. The preview uses a short edge up to 720 pixels and frame grabs use the displayed surface.
+- The color wheels use shadow, midtone and highlight masks. The histogram samples a downscaled surface. This is not a calibrated monitoring system.
+- There is no BRAW pipeline, Fusion, Fairlight, motion tracking, neural masking, professional HDR mastering, shared cloud project library, or DRP and DRA exchange.
+- Rendering runs in the activity. Cancelling or failing after selecting a destination can leave an empty document. Use a fresh name and verify the result.
+
+## Build and test
+
+Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Open the root with Android Studio or set ANDROID_HOME and run the wrapper.
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+On Windows use gradlew.bat. A debug build has its own local signing identity. To create a personal release, use Android Studio's signed APK wizard or run `./gradlew assembleRelease` and sign the unsigned APK with your own persistent keystore. Keep that key private and back it up. Android requires matching signing identities for in-place updates. The signing key used for the initial personal APK is outside this repository.
+
+The unit suite covers split timing, trim boundaries, selection, reordering, serialization, frame dimensions, node independence and bypass state. A device smoke test is described in [TESTING.md](TESTING.md).
+
+## Design references
+
+- [Blackmagic Design's iPad feature comparison](https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_Studio_21_Features.pdf)
+- [Ben Claremont's editing walkthrough](https://www.youtube.com/watch?v=SrJOE2pEp7A) for import, timeline cuts, sound, titles and delivery
+- [Casey Faris's chapter outline](https://www.youtube.com/watch?v=MCDVcQIA3UM) for the separation of media, editing, color and audio workspaces
+- [Media3 CompositionPlayer](https://developer.android.com/media/media3/transformer/compositionplayer) and [Transformer](https://developer.android.com/media/media3/transformer)
+
+Concat and CapCraft were evaluated as reference projects. PrismCut uses an independent implementation. Third-party notices are in [app/src/main/assets](app/src/main/assets).
