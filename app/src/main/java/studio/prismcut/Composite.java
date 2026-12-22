@@ -8,14 +8,22 @@ import java.util.*;
 /** Media3 draws the first video sequence on top. Invisible gaps preserve the lower track. */
 final class Composite implements VideoCompositorSettings {
     private final Size canvas;
-    private final List<Layer> layers;
+    private final List<List<Layer>> channels=new ArrayList<>();
     private final OverlaySettings normal=new StaticOverlaySettings.Builder().build();
     private final OverlaySettings clear=new StaticOverlaySettings.Builder().setAlphaScale(0).build();
     Composite(Project p,int w,int h){
         canvas=new Size(w,h);
-        try{layers=Project.load(p.save()).layers;}catch(Exception e){throw new IllegalStateException(e);}
+        try{
+            TreeMap<Integer,List<Layer>> grouped=new TreeMap<>(Collections.reverseOrder());
+            for(Layer l:Project.load(p.save()).layers)if(l.at<p.total())
+                grouped.computeIfAbsent(l.track,k->new ArrayList<>()).add(l);
+            channels.addAll(grouped.values());
+        }catch(Exception e){throw new IllegalStateException(e);}
     }
-    EditedMediaItemSequence v2(long duration){
+    void append(List<EditedMediaItemSequence> tracks,long duration){
+        for(List<Layer> layers:channels)tracks.add(sequence(layers,duration));
+    }
+    EditedMediaItemSequence sequence(List<Layer> layers,long duration){
         EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_VIDEO));
         long position=0;
         for(Layer l:layers){
@@ -24,6 +32,7 @@ final class Composite implements VideoCompositorSettings {
             long length=Math.min(duration,l.end())-l.at;
             Project.Clip c=l.clip;
             List<Effect> effects=new ArrayList<>();
+            if(l.keyMode!=0)effects.add(new Cutout(l));
             effects.add(Presentation.createForWidthAndHeight(canvas.getWidth(),canvas.getHeight(),c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
             EditedMediaItem.Builder media=new EditedMediaItem.Builder(Render.source(c,c.in,c.in+length))
                 .setDurationUs((c.still()?length:c.length)*1000).setRemoveAudio(true)
@@ -36,9 +45,9 @@ final class Composite implements VideoCompositorSettings {
     }
     public Size getOutputSize(List<Size> sizes){return canvas;}
     public OverlaySettings getOverlaySettings(int inputId,long timeUs){
-        if(inputId!=0)return normal;
+        if(inputId>=channels.size())return normal;
         long ms=timeUs/1000;
-        for(Layer l:layers)if(ms>=l.at&&ms<l.end()){
+        for(Layer l:channels.get(inputId))if(ms>=l.at&&ms<l.end()){
             float[] f=l.frame(ms);
             return new StaticOverlaySettings.Builder().setScale(f[2],f[2]).setAlphaScale(f[3]).setBackgroundFrameAnchor(f[0],f[1]).build();
         }

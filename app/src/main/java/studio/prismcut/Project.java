@@ -9,9 +9,10 @@ final class Project {
         VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, SAT_MIN=28, SAT_CUT=29, LUM_MIN=30, LUM_CUT=31, SOFT=32, INVERT=33, COUNT=34;
     static final class Clip {
         String uri="", name="", mime="", title="";
+        String lut="";int amount=100,endRate;long rampIn,rampOut;
         long length, in, out;
         final int[] strip=new int[5];
-        int soundFade,blur,grain,sharpen,glow,pixel,fringe;
+        int noise,motionMode,soundFade,blur,grain,sharpen,glow,pixel,fringe;
         int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
         boolean fill;
         int[] grade=new int[COUNT];
@@ -33,16 +34,18 @@ final class Project {
             disabled=from.disabled;selectNode(from.activeNode);
         }
         boolean still(){ return mime.startsWith("image/"); }
-        long duration(){return Math.round((out-in)*100.0/speed);}
-        long sourceAt(long offset){return in+Math.round(offset*speed/100.0);}
+        long duration(){return endRate==0?Math.round((out-in)*100.0/speed):new Ramp(this).duration(in,out);}
+        long sourceAt(long offset){return endRate==0?in+Math.round(offset*speed/100.0):new Ramp(this).source(in,out,offset);}
         Clip(){}
         Clip(JSONObject j) throws JSONException {
             JSONArray settings=j.optJSONArray("strip");
             if(settings!=null)for(int i=0;i<strip.length;i++)strip[i]=settings.optInt(i);
-            soundFade=j.optInt("soundFade");blur=j.optInt("blur");grain=j.optInt("grain");
+            noise=j.optInt("noise");motionMode=j.optInt("motionMode");soundFade=j.optInt("soundFade");blur=j.optInt("blur");grain=j.optInt("grain");
             sharpen=j.optInt("sharpen");glow=j.optInt("glow");pixel=j.optInt("pixel");fringe=j.optInt("fringe");
             uri=j.getString("uri"); name=j.getString("name"); mime=j.getString("mime");
             length=j.getLong("length"); in=j.getLong("in"); out=j.getLong("out");
+            lut=j.optString("lut","");amount=j.optInt("amount",100);
+            endRate=j.optInt("endRate");rampIn=j.optLong("rampIn");rampOut=j.optLong("rampOut");
             speed=j.getInt("speed"); gain=j.getInt("gain"); turn=j.getInt("turn");
             zoom=j.getInt("zoom"); fill=j.getBoolean("fill"); fade=j.getInt("fade");
             title=j.getString("title"); textY=j.getInt("textY"); textSize=j.getInt("textSize");
@@ -62,9 +65,9 @@ final class Project {
             JSONArray chain=new JSONArray();
             for(int[] values:nodes){JSONArray a=new JSONArray();for(int v:values)a.put(v);chain.put(a);}
             JSONArray settings=new JSONArray();for(int n:strip)settings.put(n);
-            return new JSONObject().put("strip",settings).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
+            return new JSONObject().put("strip",settings).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
                 .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
-                .put("length",length).put("in",in).put("out",out).put("speed",speed)
+                .put("length",length).put("in",in).put("out",out).put("speed",speed).put("endRate",endRate).put("rampIn",rampIn).put("rampOut",rampOut).put("lut",lut).put("amount",amount)
                 .put("gain",gain).put("turn",turn).put("zoom",zoom).put("fill",fill)
                 .put("fade",fade).put("title",title).put("textY",textY).put("textSize",textSize)
                 .put("panX",panX).put("panY",panY).put("nodes",chain).put("disabled",disabled).put("activeNode",activeNode);
@@ -121,12 +124,15 @@ final class Project {
     }
     void remove(){if(current()!=null){cuts.remove(selected);select(selected);}}
     final ArrayList<Layer> layers=new ArrayList<>();
+    final ArrayList<Bed> audio=new ArrayList<>();
+    int highest(){int n=0;for(Layer l:layers)n=Math.max(n,l.track);return n;}
     boolean hideLayers;
     boolean layered(){return !hideLayers&&!layers.isEmpty()&&layers.get(0).at<total();}
-    Layer layerAt(long ms){for(Layer l:layers)if(ms>=l.at&&ms<l.end())return l;return null;}
+    Layer layerAt(long ms){return layerAt(ms,0);}
+    Layer layerAt(long ms,int track){for(Layer l:layers)if(l.track==track&&ms>=l.at&&ms<l.end())return l;return null;}
     boolean place(Layer l,long start){
         long limit=total();
-        for(Layer other:layers)if(other!=l){
+        for(Layer other:layers)if(other!=l&&other.track==l.track){
             if(other.at<=start&&other.end()>start)return false;
             if(other.at>start)limit=Math.min(limit,other.at);
         }
@@ -143,6 +149,7 @@ final class Project {
             JSONObject j=new JSONObject().put("name",name).put("bin",b).put("cuts",t)
                 .put("mbps",mbps).put("codec",codec).put("fps",fps).put("shape",shape).put("resolution",resolution).put("cursor",cursor)
                 .put("marks",m).put("gain",musicGain).put("fade",musicFade).put("at",musicStart);
+            JSONArray beds=new JSONArray();for(Bed bed:audio)beds.put(bed.json());j.put("audio",beds);
             JSONArray v2=new JSONArray();for(Layer l:layers)v2.put(l.json());
             j.put("layers",v2).put("hideLayers",hideLayers);
             if(music!=null)j.put("music",music.json());
@@ -157,6 +164,7 @@ final class Project {
         for(int i=0;i<t.length();i++)p.cuts.add(new Clip(t.getJSONObject(i)));
         for(int i=0;i<m.length();i++)p.markers.add(m.getLong(i));
         p.musicGain=j.getInt("gain");p.musicFade=j.getInt("fade");p.musicStart=j.getLong("at");
+        JSONArray beds=j.optJSONArray("audio");if(beds!=null)for(int i=0;i<beds.length();i++)p.audio.add(new Bed(beds.getJSONObject(i)));
         JSONArray layers=j.optJSONArray("layers");if(layers!=null)for(int i=0;i<layers.length();i++)p.layers.add(new Layer(layers.getJSONObject(i)));
         p.hideLayers=j.optBoolean("hideLayers");
         if(j.has("music"))p.music=new Clip(j.getJSONObject("music"));

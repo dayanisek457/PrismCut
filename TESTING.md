@@ -36,3 +36,11 @@ ffprobe -v error -show_entries stream=codec_name,width,height,duration -of json 
 - Add an intermediate overlay key at two seconds. Check Hold, Linear and Ease just before and after the key in preview and export. Move the overlay and check relative timing again.
 - Grade a shot containing highlights and shadows. Raise Luma min and desaturate. Invert the qualifier and check the complementary region. Reopen to check persistence.
 - Compare a stereo spoken clip with Speech and Reset. Adjust music EQ independently. Compare AAC export against preview, including a seek and mixed sample rates.
+
+## 0.5.0 device checks
+
+1. Enable airplane mode with media already on local storage. Use a contrasting background, a full-frame person overlay and Person cutout. Verify the background shows through in preview and exported MP4. Check hair and fast movement. Repeat with Green screen against a solid green background.
+2. Place an overlapping inset on V3 and add audio at two different offsets. Verify z-order, mute behavior, stereo balance and sync. Check seeks before the first overlay and after its end.
+3. Apply an identity cube and a red/blue swap cube separately. Compare the export with bypass at 0 and 100 percent mix. Test reopening after moving the original cube.
+4. Track a textured center patch, then stabilize separately. Compare full playback and exported motion, and check for ghosting with denoise. Try a short speed ramp, split halfway and compare duration.
+5. Record model, OS, memory, input codecs, resolution, decode failures, preview frame rate and render duration. Include a 16 KB page-size device when checking native library compatibility.

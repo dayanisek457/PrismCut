@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' }
 
+if (!file("libs/litert-1.4.0.aar").exists() || !file("libs/litert-api-1.4.0.aar").exists() || !file("src/main/assets/deeplab_v3.tflite").exists()) {
+    providers.exec { workingDir rootDir; commandLine "bash", "prepare-model.sh" }.standardOutput.asText.get()
+}
 android {
     namespace 'studio.prismcut'
     compileSdk 36
@@ -7,8 +10,8 @@ android {
         applicationId 'studio.prismcut'
         minSdk 28
         targetSdk 35
-        versionCode 4
-        versionName '0.4.0'
+        versionCode 5
+        versionName '0.5.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -16,6 +19,7 @@ android {
     }
 }
 dependencies {
+    implementation fileTree(dir: 'libs', include: ['*.aar'])
     implementation 'androidx.media3:media3-transformer:1.11.2'
     implementation 'androidx.media3:media3-effect:1.11.2'
     implementation 'androidx.media3:media3-exoplayer:1.11.2'

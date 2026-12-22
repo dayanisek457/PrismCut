@@ -37,7 +37,7 @@ final class SceneScan {
             if(split){
                 Project.Clip next=c.copy();next.in=pos;next.out=end;
                 project.cuts.add(index+1,next);c.out=end=pos;
-            }else project.markers.add(start+Math.round((pos-c.in)*100.0/c.speed));
+            }else project.markers.add(start+new Ramp(c).duration(c.in,pos));
         }
         project.seek(project.cursor);
     }

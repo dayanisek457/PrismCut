@@ -13,6 +13,7 @@ final class Layer {
     // Interior keys use milliseconds relative to this overlay, so moving preserves timing.
     final TreeMap<Long,int[]> keys=new TreeMap<>();
     int interpolation;
+    int keyMode,edge=50,track;
     float[] transform(long offset){
         int[] left={x,y,size,opacity},right={endX,endY,endSize,endOpacity};
         long a=0,b=clip.duration();
@@ -46,12 +47,12 @@ final class Layer {
             for(int v:entry.getValue())arr.put(v);
             stops.put(arr);
         }
-        return new JSONObject().put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
+        return new JSONObject().put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
             .put("opacity",opacity).put("motion",motion).put("endX",endX).put("endY",endY)
             .put("endSize",endSize).put("endOpacity",endOpacity).put("fade",fade);
     }
     Layer(JSONObject j)throws JSONException{
-        interpolation=j.optInt("interpolation");
+        keyMode=j.optInt("keyMode");edge=j.optInt("edge",50);track=j.optInt("track");interpolation=j.optInt("interpolation");
         JSONArray stops=j.optJSONArray("keys");
         if(stops!=null)for(int i=0;i<stops.length();i++){
             JSONArray arr=stops.getJSONArray(i);

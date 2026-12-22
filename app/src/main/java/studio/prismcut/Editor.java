@@ -212,7 +212,7 @@ public final class Editor extends Activity {
         if(getResources().getConfiguration().screenWidthDp<740)btn(tools,"Mixer",()->gotoPage(2));
         btn(tools,"Source",()->{if(p.bin.isEmpty())pick(IMPORT);else new AlertDialog.Builder(this)
             .setTitle("Media pool").setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->source(p.bin.get(i))).show();});
-        button(tools,"V2 Layers",()->gotoPage(page==5?0:5),page==5?ACTIVE:BUTTON,0);
+        button(tools,"Layers",()->gotoPage(page==5?0:5),page==5?ACTIVE:BUTTON,0);
         button(tools,"Effects",()->gotoPage(page==6?0:6),page==6?ACTIVE:BUTTON,0);
         btn(tools,"Trim in",()->cut(-1));btn(tools,"Split",()->cut(0));btn(tools,"Trim out",()->cut(1));
         btn(tools,"‹ Move",()->change(()->p.move(-1)));btn(tools,"Move ›",()->change(()->p.move(1)));
@@ -331,13 +331,14 @@ public final class Editor extends Activity {
           .setNegativeButton("Close",null).show();
     }
     void open(String id,Project go){
-        release();key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
+        release();lane=0;key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
     }
     void pick(int kind){
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if(kind==MUSIC)intent.setType("audio/*");
+        if(kind==17)intent.setType("*/*");
+        else if(kind==MUSIC||kind==16)intent.setType("audio/*");
         else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         startActivityForResult(intent,kind);
@@ -451,6 +452,7 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){stillFrame=null;return;}
+        if(request==17){importLut(data.getData());return;}
         if(request==SAVE||request==PHOTO){
             if(data.getData()!=null){if(request==PHOTO)saveFrame(data.getData());else render(data.getData());}return;
         }
@@ -461,13 +463,14 @@ public final class Editor extends Activity {
         showBusy("Reading "+uris.size()+" file(s)…");
         io.execute(()->{
             ArrayList<Clip> loaded=new ArrayList<>();
-            for(Uri uri:uris)try{loaded.add(read(uri,request==MUSIC));}catch(Exception e){android.util.Log.w("PrismCut","Import skipped",e);}
+            for(Uri uri:uris)try{loaded.add(read(uri,request==MUSIC||request==16));}catch(Exception e){android.util.Log.w("PrismCut","Import skipped",e);}
             ui.post(()->{
                 if(isDestroyed())return;hideBusy();
                 if(loaded.size()!=uris.size())toast((uris.size()-loaded.size())+" unsupported or inaccessible file(s)");
                 if(loaded.isEmpty()){preview();return;}
                 snapshot();
-                if(request==MUSIC){p.music=loaded.get(0);p.musicStart=0;page=2;}
+                if(request==16){p.audio.add(new Bed(loaded.get(0),p.cursor>=p.total()?0:p.cursor));page=2;}
+                else if(request==MUSIC){p.music=loaded.get(0);p.musicStart=0;page=2;}
                 else{
                     int first=p.cuts.size();
                     for(Clip c:loaded){p.bin.add(c);p.append(c);}
@@ -515,37 +518,53 @@ public final class Editor extends Activity {
     Layer editing;
     long selectedKey=-1;
     boolean multi;
+    int lane;
     void addLayer(){
         if(p.current()==null){toast("Add the main footage first");return;}
         pause();
-        if(p.layerAt(p.cursor)!=null){toast("Choose an empty V2 position");return;}
-        new AlertDialog.Builder(this).setTitle("Place on V2 at "+Timeline.time(p.cursor))
+        if(p.layerAt(p.cursor,lane)!=null){toast("Choose a gap or another track");return;}
+        new AlertDialog.Builder(this).setTitle("Place on V"+(lane+2)+" at "+Timeline.time(p.cursor))
           .setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->{
-              Layer next=new Layer(p.bin.get(i),p.cursor);
+              Layer next=new Layer(p.bin.get(i),p.cursor);next.track=lane;
               String before=p.save();
               if(!p.place(next,p.cursor)){toast("Choose a longer empty range");return;}
               undo.push(before);redo.clear();p.hideLayers=false;editing=next;page=5;applyEdit();
           }).show();
     }
     void layersPanel(){
-        header(side,"V2    /    OVERLAYS");
+        lane=Math.min(lane,p.highest()+1);
+        header(side,"VIDEO    /    OVERLAYS");
+        full(side,"Track   V"+(lane+2)+"    ▾",()->{
+            String[] tracks=new String[p.highest()+2];
+            for(int i=0;i<tracks.length;i++)tracks[i]="V"+(i+2)+(i==tracks.length-1?"    ＋ New":"");
+            new AlertDialog.Builder(this).setTitle("Higher tracks appear on top").setItems(tracks,(d,i)->{
+                lane=i;editing=null;selectedKey=-1;refresh();
+            }).show();
+        },BUTTON);
         full(side,"＋   Place at playhead",this::addLayer,ACTIVE);
         if(p.layers.isEmpty()){hint(side,"Import footage into the pool first. Remove any unwanted V1 copies, then place a shot here.");return;}
-        full(side,p.hideLayers?"Enable V2":"Disable V2",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
-        if(!p.layers.contains(editing))editing=p.layers.get(0);
-        for(Layer item:p.layers)full(side,Timeline.time(item.at).substring(3)+"    "+item.clip.name,()->{
+        full(side,p.hideLayers?"Enable overlays":"Disable overlays",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
+        if(!p.layers.contains(editing)||editing.track!=lane){
+            editing=null;for(Layer l:p.layers)if(l.track==lane){editing=l;break;}
+        }
+        if(editing==null){hint(side,"Empty track. Place a clip at the playhead.");return;}
+        for(Layer item:p.layers)if(item.track==lane)full(side,Timeline.time(item.at).substring(3)+"    "+item.clip.name,()->{
             editing=item;selectedKey=-1;seek(item.at);inspector(false);
         },item==editing?ACTIVE:BUTTON);
         Layer l=editing;
         LinearLayout row=row(side);
         button(row,"Full frame",()->change(()->{l.size=100;l.x=l.y=0;l.clip.fill=true;l.motion=false;}),BUTTON,1);
         button(row,"Inset",()->change(()->{l.size=38;l.x=54;l.y=-54;l.clip.fill=false;l.motion=false;}),BUTTON,1);
-        full(side,"Move to playhead",()->change(()->{if(!p.place(l,p.cursor))toast("V2 is occupied or too short");}),BUTTON);
+        full(side,"Move to playhead",()->change(()->{if(!p.place(l,p.cursor))toast("Track is occupied or too short");}),BUTTON);
         full(side,"Trim end here",()->change(()->{
             if(p.cursor>l.at+80&&p.cursor<=l.end())l.clip.out=l.clip.in+p.cursor-l.at;
             else toast("Seek inside this layer");
         }),BUTTON);
         full(side,"Remove layer",()->change(()->p.layers.remove(l)),BUTTON);
+        header(side,"MATTE    /    ON DEVICE");
+        full(side,"Cutout  ·  "+Cutout.names[l.keyMode],()->new AlertDialog.Builder(this).setTitle("Keep subject or key out color").setItems(Cutout.names,(d,i)->change(()->l.keyMode=i)).show(),l.keyMode==0?BUTTON:ACTIVE);
+        if(l.keyMode!=0)slider("Threshold",0,100,l.edge,v->l.edge=v);
+        if(l.keyMode>=3)hint(side,"Local AI runs on every frame. Playback may be slow. All subjects in this category are kept.");
         header(side,"TRANSFORM    /    START");
         slider("Size (%)",5,160,l.size,v->l.size=v);
         slider("X",-100,100,l.x,v->l.x=v);slider("Y",-100,100,l.y,v->l.y=v);
@@ -586,7 +605,13 @@ public final class Editor extends Activity {
     }
     void fxPanel(Clip c){
         header(side,"CLIP EFFECTS");
-        full(side,"Reset effects",()->change(()->{c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
+        full(side,"Reset effects",()->change(()->{c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
+        slider("Noise reduction",0,100,c.noise,v->c.noise=v);
+        if(!c.still()){
+            String[] modes={"Off","Stabilize","Track center"};
+            full(side,"Motion  ·  "+modes[c.motionMode],()->new AlertDialog.Builder(this).setTitle("Translation correction").setItems(modes,(d,i)->change(()->c.motionMode=i)).show(),BUTTON);
+            if(c.motionMode!=0)hint(side,"Crops the frame. Play from the shot start to initialize tracking. Seeking resets motion.");
+        }
         slider("Gaussian blur",0,40,c.blur,v->c.blur=v);
         slider("Sharpen",0,100,c.sharpen,v->c.sharpen=v);
         slider("Highlight glow",0,100,c.glow,v->c.glow=v);
@@ -667,6 +692,12 @@ public final class Editor extends Activity {
         button(r,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON,1);
         if(c.still())slider("Photo duration (s)",1,30,(int)Math.max(1,c.duration()/1000),v->{c.length=c.out=v*1000L;c.in=0;p.select(p.selected);});
         else slider("Speed (%)",25,400,c.speed,v->{c.speed=v;p.select(p.selected);});
+        if(!c.still()&&c.out-c.in>=160){
+            full(side,c.endRate==0?"＋   Speed ramp":"Remove ramp",()->change(()->{
+                c.endRate=c.endRate==0?(c.speed==100?200:100):0;c.rampIn=c.in;c.rampOut=c.out;p.select(p.selected);
+            }),c.endRate==0?BUTTON:ACTIVE);
+            if(c.endRate!=0)slider("End speed (%)",25,400,c.endRate,v->{c.endRate=v;p.select(p.selected);});
+        }
         slider("Fade through black (ms)",0,2000,c.fade,v->c.fade=v);
         slider("Zoom (%)",100,300,c.zoom,v->c.zoom=v);
         slider("Position X",-100,100,c.panX,v->c.panX=v);slider("Position Y",-100,100,c.panY,v->c.panY=v);
@@ -679,11 +710,33 @@ public final class Editor extends Activity {
             new AlertDialog.Builder(this).setItems(names,(d,i)->source(p.bin.get(i))).show();
         },BUTTON);
     }
+    void importLut(Uri uri){
+        Clip clip=p.current();if(clip==null||uri==null)return;
+        showBusy("Reading 3D LUT…");
+        io.execute(()->{
+            try(InputStream in=getContentResolver().openInputStream(uri)){
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                byte[] buf=new byte[8192];
+                for(int n;(n=in.read(buf))!=-1;){
+                    if(bytes.size()+n>6000000)throw new IOException("LUT exceeds 6 MB");
+                    bytes.write(buf,0,n);
+                }
+                int[] rgb=Cube.parse(new StringReader(bytes.toString("UTF-8")));
+                File file=File.createTempFile("grade",".rgb",getFilesDir());Cube.store(rgb,file);
+                ui.post(()->{if(isDestroyed())return;hideBusy();change(()->{clip.lut=file.getAbsolutePath();clip.amount=100;});});
+            }catch(Exception e){ui.post(()->{if(!isDestroyed()){hideBusy();error("Unable to load LUT",e);preview();}});}
+        });
+    }
     void colorPanel(Clip c){
         if(page==4){
             LinearLayout gallery=row(side);
             button(gallery,"Import stills",()->pick(14),ACTIVE,1);
             button(gallery,"Save PNG",this::captureFrame,BUTTON,1);
+        }
+        full(side,c.lut.isEmpty()?"＋   Import 3D LUT (.cube)":"Replace 3D LUT",()->pick(17),BUTTON);
+        if(!c.lut.isEmpty()){
+            slider("LUT mix (%)",0,100,c.amount,v->c.amount=v);
+            full(side,"Remove LUT",()->change(()->c.lut=""),BUTTON);
         }
         header(side,"NODES    /    SERIAL");
         add(side,new Nodes(this,c),MATCH_PARENT,88,0);
@@ -788,6 +841,17 @@ public final class Editor extends Activity {
             full(side,c.gain==0?"Restore audio":"Mute clip",()->change(()->c.gain=c.gain==0?100:0),BUTTON);
         }
         if(!c.still())channel(c,"A1");
+        full(side,"＋   Add audio track at playhead",()->pick(16),ACTIVE);
+        for(int i=0;i<p.audio.size();i++){
+            Bed bed=p.audio.get(i);Clip song=bed.clip;
+            header(side,"A"+(i+3)+"    "+song.name);
+            full(side,"Go to "+Timeline.time(bed.at),()->seek(bed.at),BUTTON);
+            full(side,"Move to playhead",()->change(()->bed.at=Math.min(p.cursor,p.total()-1)),BUTTON);
+            slider("Level (%)",0,150,song.gain,v->song.gain=v);
+            slider("Fade (ms)",0,5000,song.soundFade,v->song.soundFade=v);
+            channel(song,"A"+(i+3));
+            full(side,"Remove track",()->change(()->p.audio.remove(bed)),BUTTON);
+        }
         header(side,"A2    SOUNDTRACK");
         full(side,p.music==null?"＋  Choose music":"Replace music",()->pick(MUSIC),ACTIVE);
         if(p.music==null){hint(side,"Music plays once, starting at the beginning of the timeline. Move it to the playhead after importing.");return;}

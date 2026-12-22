@@ -2,7 +2,7 @@
 
 The reference is [DaVinci Resolve 21.1 Studio and iPad Features](https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_Studio_21_Features.pdf), particularly its interface, panel, motion, neural processing, audio and codec tables. The M-series and A-series iPad columns differ. Several capabilities depend on Studio. The [reference manual](https://documents.blackmagicdesign.com/UserManuals/DaVinciResolveReferenceManual.pdf) covers desktop functions as well.
 
-PrismCut 0.4.0 is a separate Android app. The table describes code paths and known gaps. Visual equivalence, real-time performance and tablet codec behavior have not been established.
+PrismCut 0.5.0 is a separate Android app. The table describes code paths and known gaps. Visual equivalence, real-time performance and tablet codec behavior have not been established.
 
 | Workflow | Available in this build | Important gaps |
 | --- | --- | --- |
@@ -11,13 +11,13 @@ PrismCut 0.4.0 is a separate Android app. The table describes code paths and kno
 | Photo | Import stills as shots, adjust framing and color, capture a displayed PNG | No RAW stills engine, image catalog, full-resolution photo processing or camera tethering |
 | Media pool | Multi-select from the Android file picker, source in and out points, append, insert and replace | No proxy generation, synchronized source tape or production metadata workflows |
 | Cut | Overview and detailed timeline, scrubbing, trim, split, move, duplicate, delete, timeline markers, speed and fades | No synced multicam editing, full trim modes or live trim viewer |
-| Compositing | One timed V2 track with silent B-roll, inset, edge dissolves and multiple keyframes for position, scale and opacity with eased, linear and hold interpolation | No arbitrary stack, curve editor for animation, blend modes, tracking or nested compositions |
+| Compositing | Selectable overlay tracks with silent B-roll, inset, edge dissolves and multiple keyframes for position, scale and opacity with eased, linear and hold interpolation | No simultaneous lane view, curve editor for animation, blend modes, planar tracking or nested compositions |
 | Titles and effects | Single-line text, reframing, dip to black, Gaussian blur, sharpening, highlight glow, grain, pixelation and chromatic fringing | No Fusion templates, advanced transitions, Resolve FX catalog or optical flow |
-| Color | Serial chain of up to six nodes, per-node bypass, four tonal wheels, white balance, contrast, saturation, vignette and saved settings | Independent color math. No color-managed timeline, camera transforms, external LUTs, group grades or advanced routing |
+| Color | Serial chain of up to six nodes, per-node bypass, four tonal wheels, white balance, contrast, saturation, vignette and normalized 3D LUT import | Independent color math. No color-managed timeline, camera transforms, group grades or advanced routing |
 | Secondaries | Three-point master curve, combined hue, saturation and luma selection with feathering and inversion and a static soft elliptical window | No custom channel curves, qualifier eyedropper or matte cleanup, polygon masks, tracking or Magic Mask |
 | Scopes | Sampled histogram, waveform, RGB parade and vectorscope | Eight-bit preview samples. No reference monitor, calibrated IRE scale or HDR scopes |
-| Motion and AI | Constant speed adjustment and sampled hard-cut detection with review, markers and splitting | No stabilization, shot matching, frame-accurate automatic conform, neural tools or temporal noise reduction |
-| Audio | Source gain, mute and fades plus one music bed with timing and fades. Both have three-band EQ and linked peak compression | No live recording, dialogue tools, multichannel routing or full mixer |
+| Motion and AI | Stepped speed ramps, scene detection, CPU semantic cutout, chroma key, translation stabilization, center patch tracking and spatial/temporal denoising | No optical-flow frame generation, shot matching, frame-accurate automatic conform, instance tracking or camera solve |
+| Audio | Source gain, mute and fades plus multiple audio beds with timing and fades. Tracks have three-band EQ and linked peak compression | No live recording, dialogue tools, multichannel routing or full mixer |
 | Deliver | Android MP4 export with H.264 or H.265, AAC, requested frame rate limit, bitrate and output size | Hardware-dependent. No background queue, interchange, ProRes, BRAW, Dolby Vision or HDR mastering |
 
 The original editing engine, app graphics, project formats and proprietary effects are not included. Similar control labels do not imply numerically identical grading or color output.
@@ -31,8 +31,8 @@ These are coverage notes for the linked document, not a feature count. A missing
 | 3–4 | Test touch layouts and keyboard handling at multiple screen densities. Shared bins, offline media management, control panels and external monitoring remain absent. |
 | 5 | The Cut layout separates the overview from detailed editing. The Color layout separates node selection from grading controls. Source tape, multicamera sync, advanced keyframes, remote grading and a stills gallery remain gaps. |
 | 6 | SDR delivery uses tone mapping for HDR inputs. No HDR trim passes, dynamic metadata, motion estimation or temporal processing. |
-| 7 | No trained models for subject isolation, reframing, transcription, face processing or upscaling. The hue qualifier and geometric mask rely on user settings. |
-| 8–9 | Six image effects address spatial filtering, channel offsets and texture. There is no object removal, optical simulation suite, restoration pipeline or plugin host. Audio lacks automation, sidechaining, bus routing and dialogue isolation. |
+| 7 | Local category segmentation is available. Automatic reframing, transcription, face processing and AI upscaling are absent. The hue qualifier and geometric mask rely on user settings. |
+| 8–9 | Image effects address spatial filtering, channel offsets and texture. There is no object removal, optical simulation suite, restoration pipeline or plugin host. Audio lacks automation, sidechaining, bus routing and dialogue isolation. |
 | 10 | Export relies on platform codecs. No licensed camera SDKs, professional mastering formats, network database, remote rendering or simultaneous multiuser editing. |
 | 11–12 | Studio entitlements and chip-specific restrictions belong to Resolve. PrismCut has no tethered camera capture or camera control drivers. |
 

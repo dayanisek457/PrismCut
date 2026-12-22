@@ -136,4 +136,43 @@ public class ProjectTest {
         }
         assertEquals(.141,Math.sqrt(sum/2400),.002);assertEquals(0,x[1],.00001);
     }
+    @Test public void concurrentTracksPersist()throws Exception{
+        Project p=demo();Layer a=new Layer(p.current(),0),b=new Layer(p.current(),0);
+        b.track=1;b.keyMode=3;b.edge=75;
+        assertTrue(p.place(a,0));assertTrue(p.place(b,0));
+        assertEquals(b,p.layerAt(3000,1));assertEquals(a,p.layerAt(3000));
+        p.audio.add(new Bed(p.current().copy(),700));
+        p.audio.add(new Bed(p.current().copy(),900));
+        Project q=Project.load(p.save());
+        assertEquals(1,q.highest());assertEquals(3,q.layerAt(0,1).keyMode);
+        assertEquals(900,q.audio.get(1).at);assertEquals(p.save(),q.save());
+    }
+    @Test public void rampPreservesSplits()throws Exception{
+        for(int end:new int[]{25,80,150,400}){
+            Project p=demo();Project.Clip c=p.current();c.endRate=end;c.rampIn=c.in;c.rampOut=c.out;
+            long time=p.total();Ramp r=new Ramp(c);
+            for(long t=0;t<time;t+=83)assertEquals(t,r.duration(c.in,c.sourceAt(t)),3);
+            p.seek(time/2);assertTrue(p.cut(0));assertEquals(time,p.total(),1);
+            assertEquals(p.total(),Project.load(p.save()).total());
+        }
+    }
+    @Test public void lutChannelsAndMix()throws Exception{
+        String data="LUT_3D_SIZE 2\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n";
+        int[] pixels=Cube.parse(new java.io.StringReader(data));
+        assertEquals(0xff0000ff,pixels[4]);assertEquals(0xffff0000,pixels[1]);
+        java.io.File file=java.io.File.createTempFile("test",".rgb");
+        try{Cube.store(pixels,file);assertEquals(0xffff0000,Cube.load(file,0)[4]);
+            assertArrayEquals(pixels,Cube.load(file,100));}finally{file.delete();}
+    }
+    @Test(expected=java.io.IOException.class) public void rejectIncompleteLut()throws Exception{
+        Cube.parse(new java.io.StringReader("LUT_3D_SIZE 33\n0 0 0"));
+    }
+    @Test public void flowFollowsTranslation(){
+        int[] a=new int[128*128],b=a.clone();java.util.Random r=new java.util.Random(124);
+        for(int i=0;i<a.length;i++)a[i]=r.nextInt(256);
+        for(int y=3;y<128;y++)for(int x=0;x<124;x++)b[y*128+x]=a[(y-3)*128+x+4];
+        Motion m=new Motion();m.update(a,b,2);assertEquals(-4,m.x,0);assertEquals(3,m.y,0);
+        Motion shake=new Motion();shake.update(a,b,1);assertEquals(-3.4,shake.x,.001);assertEquals(2.55,shake.y,.001);
+        shake.update(b,new int[b.length],1);assertEquals(0,shake.x,0);
+    }
 }

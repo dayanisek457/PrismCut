@@ -6,3 +6,6 @@ local.properties
 *.keystore
 *.jks
 *.apk
+
+app/libs/*.aar
+app/src/main/assets/*.tflite

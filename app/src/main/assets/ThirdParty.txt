@@ -42,3 +42,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+LiteRT for Android 1.4.0
+Copyright The TensorFlow Authors
+https://github.com/google-ai-edge/LiteRT
+DeepLab v3 model from Google MediaPipe
+https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter

@@ -56,10 +56,16 @@ final class Render {
         int index=0;
         for(Clip c:p.cuts){
             ArrayList<Effect> fx=new ArrayList<>();
+            if(c.noise>0||c.motionMode!=0)fx.add(new Clean(c));
             if(!bypass)for(int n=0;n<c.nodes.size();n++){
                 int[] settings=c.nodes.get(n);
                 if((c.disabled&(1<<n))==0&&!Arrays.equals(settings,new int[Project.COUNT]))fx.add(new Grade(settings));
             }
+            if(!bypass&&!c.lut.isEmpty()&&c.amount>0)try{
+                int[] rgb=Cube.load(new java.io.File(c.lut),c.amount);
+                int n=(int)Math.round(Math.cbrt(rgb.length));
+                fx.add(SingleColorLut.createFromBitmap(Bitmap.createBitmap(rgb,n,n*n,Bitmap.Config.ARGB_8888)));
+            }catch(java.io.IOException e){throw new IllegalStateException("Remove or reimport missing LUT",e);}
             if(c.turn!=0)fx.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
             fx.add(Presentation.createForWidthAndHeight(w,h,c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
             if(c.zoom!=100||c.panX!=0||c.panY!=0){
@@ -74,11 +80,14 @@ final class Render {
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
                 .setEffects(new Effects(c.still()?Collections.emptyList():audio(c,c.gain,c.out-c.in,c.soundFade),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
-            if(c.speed!=100){
-                final float rate=c.speed*.01f;
+            if(c.speed!=100||c.endRate!=0){
+                Ramp ramp=new Ramp(c);long first=c.in,last=c.out;
                 item.setSpeed(new SpeedParameters(new SpeedProvider(){
-                    public float getSpeed(long t){return rate;}
-                    public long getNextSpeedChangeTimeUs(long t){return C.TIME_UNSET;}
+                    public float getSpeed(long t){return ramp.rate(first+t/1000)*.01f;}
+                    public long getNextSpeedChangeTimeUs(long t){
+                        long next=ramp.next(first+t/1000);
+                        return next>=last?C.TIME_UNSET:(next-first)*1000;
+                    }
                 },true));
             }
             list.add(item.build());
@@ -87,7 +96,7 @@ final class Render {
         }
         List<EditedMediaItemSequence> tracks=new ArrayList<>();
         Composite overlay=p.layered()?new Composite(p,w,h):null;
-        if(overlay!=null)tracks.add(overlay.v2(p.total()));
+        if(overlay!=null)overlay.append(tracks,p.total());
         tracks.add(EditedMediaItemSequence.withAudioAndVideoFrom(list));
         if(p.music!=null && p.musicStart<p.total()){
             Clip song=p.music;
@@ -98,6 +107,16 @@ final class Render {
             EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(p.musicStart>0)track.addGap(p.musicStart*1000L);
             tracks.add(track.addItem(bg).build());
+        }
+        for(Bed bed:p.audio)if(bed.at<p.total()){
+            Clip song=bed.clip;
+            long len=Math.min(p.total()-bed.at,song.out-song.in);
+            EditedMediaItem extra=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
+                .setDurationUs(song.length*1000L).setRemoveVideo(true)
+                .setEffects(new Effects(audio(song,song.gain,len,song.soundFade),Collections.emptyList())).build();
+            EditedMediaItemSequence.Builder lane=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
+            if(bed.at>0)lane.addGap(bed.at*1000L);
+            tracks.add(lane.addItem(extra).build());
         }
         Composition.Builder composition=new Composition.Builder(tracks)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);

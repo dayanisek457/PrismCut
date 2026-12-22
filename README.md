@@ -2,12 +2,23 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.4.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.5.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## New in 0.4.0
+## New in 0.5.0
+
+- **Cut → Layers → Track** selects the overlay lane shown on the timeline. Pick the next numbered track to stack an overlay. Higher tracks appear in front. Clips on the same lane cannot overlap. Turning off overlays hides all overlay lanes.
+- **Layers → Cutout** applies a matte to the selected overlay. Put a background on V1, put a subject on V2 and choose Full frame, then Person. The bundled DeepLab v3 model runs on the CPU for every processed frame and keeps all instances of the selected category. It can miss hair, fine edges and small subjects. Increase Threshold for a tighter AI mask. Green and blue screen use a separate color key. This feature has no upload or sign-in step. The app does not request internet access. Android file providers can themselves use cloud storage, so select local footage for an entirely offline edit.
+- **Effects → Motion** compensates for translation using sparse patch matching. Stabilize estimates global shake with a crop. Track center follows a textured patch at the center of the initial frame. Play from the shot start. Seeks can reset the estimate and results can drift. Noise reduction combines a spatial filter with a motion-gated previous frame.
+- **Color → Import 3D LUT** reads normalized .cube tables with 2 to 33 samples per axis. The editor stores a private 8-bit copy, applies it after grading in the working RGB space and lets you mix the result. Test your LUT with a chart before delivery. No automatic log or camera conversion is applied.
+- **Inspector → Speed ramp** changes from the initial speed to the chosen end speed in up to 32 intervals. Pitch preservation is requested. This retimes existing frames without generating intermediate ones.
+- **Mixer → Add audio track at playhead** stacks another file with independent positioning, fades, EQ, level and compression. Extra tracks are managed in Mixer. The timeline displays only A1 and A2.
+
+Start with a short 720p test. Concurrent decoder capacity, GPU memory and processor speed limit simultaneous effects and tracks. AI preview can run much slower than real time. If an effect fails, turn it off before retrying.
+
+## Editing controls from 0.4.0
 
 - **Cut → Inspector → Detect scene cuts** scans the trimmed source on the device. Try Balanced first. Review the proposed source times, uncheck unwanted changes and choose **Add markers** or **Split selected**. Undo reverses the batch. Start with markers if your shot already has fades or titles because splitting copies those effects onto each new shot.
-- **V2 Layers → Animate to end** now accepts intermediate keyframes. Seek inside the overlay, tap **Keyframe at playhead** and set its position, scale and opacity. Tap a listed time to return to a key. Ease slows at each key, Linear maintains a steady rate per segment and Hold changes values at the next key. The interpolation choice affects the entire overlay. Moving the overlay carries its keyframes along.
+- **Layers → Animate to end** now accepts intermediate keyframes. Seek inside the overlay, tap **Keyframe at playhead** and set its position, scale and opacity. Tap a listed time to return to a key. Ease slows at each key, Linear maintains a steady rate per segment and Hold changes values at the next key. The interpolation choice affects the entire overlay. Moving the overlay carries its keyframes along.
 - **Color → Qualifier** combines hue, saturation and luma limits. To target bright regions, leave hue range at zero, raise Luma min and adjust Range feather. Invert for the complementary selection. The window still limits the result. Add a correction to the same node to see the effect.
 - **Mixer** has separate three-band EQ and linked compression for the selected V1 clip and the A2 bed. Start with Speech, then compare with Reset. The compressor needs both a threshold below zero and a ratio above one. EQ precedes compression, volume and fades. Leave headroom when boosting EQ or mixing sources.
 
@@ -15,7 +26,7 @@ Scene detection compares color distributions and pixel changes. It samples every
 
 ## Layer and effect controls
 
-- **Cut → V2 Layers → Place at playhead** puts a media pool item over the main edit. Import adds a V1 copy too. Remove that copy from the timeline if you only want the source in the pool. Pick **Full frame** for B-roll with uninterrupted V1 sound or **Inset** for picture-in-picture.
+- **Cut → Layers → Place at playhead** puts a media pool item over the main edit. Import adds a V1 copy too. Remove that copy from the timeline if you only want the source in the pool. Pick **Full frame** for B-roll with uninterrupted V1 sound or **Inset** for picture-in-picture.
 - Select an overlay from the list. Set the start position, size and opacity. Tap **Animate to end** to set a second transform. The default motion eases in and out. **Dissolve edges** fades the overlay into and out of the main picture. Use **Trim end here** or move the overlay to an empty position. It stops at the next overlay or the timeline end. V2 positions stay at absolute times when you trim V1.
 - **Effects** changes the selected main shot. Combine blur, sharpening, glow, color fringing, pixelation and moving grain. **Reset effects** keeps your color nodes.
 - **Mixer** adds a paired fade to the selected shot's original audio independently of music fades.
@@ -47,13 +58,15 @@ Project metadata is saved in private app storage. Media stays at its original lo
 
 ## Current limits
 
-- One main video or photo track, one silent overlay track, original audio, one music bed and a single-line title on each main shot. V2 shots cannot overlap each other. Main-track cuts have no cross-dissolve.
+- One base track with silent overlay lanes, source audio and additional audio tracks. Titles are single-line and attached to main shots. Main-track cuts have no cross-dissolve.
 - SDR H.264 or H.265 with AAC in an MP4 render. Codec and resolution availability depend on Android's decoders, GPU and encoder. 2160 is a requested short edge. Try 720p first. The preview uses a short edge up to 720 pixels and frame grabs use the displayed surface.
 - The color wheels approximate lift, gamma, gain and offset with three tonal masks and a global adjustment. The histogram samples a downscaled surface. This is not a calibrated monitoring system.
-- There is no BRAW pipeline, Fusion, Fairlight, motion tracking, neural masking, professional HDR mastering, shared cloud project library, or DRP and DRA exchange.
+- There is no BRAW pipeline, Fusion, Fairlight, rotational or planar tracking, individual instance masks, professional HDR mastering, shared cloud project library, or DRP and DRA exchange.
 - Rendering runs in the activity. Cancelling or failing after selecting a destination can leave an empty document. Use a fresh name and verify the result.
 
 ## Build and test
+
+Run `bash prepare-model.sh` from the repository root before building. It retrieves the model and LiteRT 1.4.0 Android libraries with pinned SHA-256 checksums. Gradle also runs it if files are missing. Bash, curl and sha256sum are required for initial setup. These files are packaged into the APK. No model download is needed on the tablet.
 
 Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Open the root with Android Studio or set ANDROID_HOME and run the wrapper.
 
