@@ -1,0 +1,109 @@
+package studio.prismcut;
+
+import android.graphics.*;
+import android.net.Uri;
+import androidx.media3.common.*;
+import androidx.media3.common.audio.*;
+import androidx.media3.effect.*;
+import androidx.media3.transformer.*;
+import java.util.*;
+import studio.prismcut.Project.Clip;
+
+/** Builds a fresh graph for each player or encoder. Never share stateful audio processors. */
+final class Render {
+    static MediaItem source(Clip clip,long from,long to){
+        MediaItem.Builder b=new MediaItem.Builder().setUri(Uri.parse(clip.uri)).setMimeType(clip.mime);
+        if(clip.still())b.setImageDurationMs(to-from);
+        else if(from!=0||to!=clip.length)b.setClippingConfiguration(
+            new MediaItem.ClippingConfiguration.Builder().setStartPositionMs(from).setEndPositionMs(to).build());
+        return b.build();
+    }
+    static List<AudioProcessor> audio(int volume,long duration,int fade){
+        if(volume==100 && fade==0)return Collections.emptyList();
+        float gain=volume/100f;
+        DefaultGainProvider.Builder b=new DefaultGainProvider.Builder(gain);
+        long f=Math.min(fade*1000L,duration*500L);
+        if(f>1){
+            b.addFadeAt(0,f,(i,n)->gain*i/n);
+            b.addFadeAt(duration*1000L-f,f,(i,n)->gain*(1f-(float)i/n));
+        }
+        return Collections.singletonList(new GainProcessor(b.build()));
+    }
+    static OverlayEffect caption(Clip c,int w,int h){
+        Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        pen.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        pen.setTextSize(h*c.textSize/100f);
+        float max=w*.9f;
+        if(pen.measureText(c.title)>max)pen.setTextSize(pen.getTextSize()*max/pen.measureText(c.title));
+        int bw=Math.max(2,(int)Math.ceil(pen.measureText(c.title)+pen.getTextSize()*.7f));
+        int bh=Math.max(2,(int)Math.ceil(pen.getTextSize()*1.55f));
+        Bitmap bitmap=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(bitmap);
+        pen.setColor(0x94000000);canvas.drawRoundRect(0,0,bw,bh,6,6,pen);
+        pen.setColor(Color.WHITE);pen.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText(c.title,bw*.5f,(bh-pen.ascent()-pen.descent())*.5f,pen);
+        float anchor=Math.max(-1f+bh/(float)h,Math.min(1f-bh/(float)h,1-c.textY*.02f));
+        StaticOverlaySettings settings=new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0,anchor).build();
+        return new OverlayEffect(Collections.singletonList(BitmapOverlay.createStaticBitmapOverlay(bitmap,settings)));
+    }
+    static Composition graph(Project p, boolean bypass, boolean preview){
+        int w=p.width(),h=p.height();
+        if(preview && p.resolution>720){w=w*720/p.resolution;h=h*720/p.resolution;}
+        ArrayList<EditedMediaItem> list=new ArrayList<>();
+        long[] starts=new long[p.cuts.size()+1],fades=new long[p.cuts.size()];
+        int index=0;
+        for(Clip c:p.cuts){
+            ArrayList<Effect> fx=new ArrayList<>();
+            if(!bypass)for(int n=0;n<c.nodes.size();n++){
+                int[] settings=c.nodes.get(n);
+                if((c.disabled&(1<<n))==0&&!Arrays.equals(settings,new int[Project.COUNT]))fx.add(new Grade(settings));
+            }
+            if(c.turn!=0)fx.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
+            fx.add(Presentation.createForWidthAndHeight(w,h,c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
+            if(c.zoom!=100||c.panX!=0||c.panY!=0){
+                Matrix matrix=new Matrix();matrix.setScale(c.zoom*.01f,c.zoom*.01f);
+                matrix.postTranslate(c.panX*.01f,-c.panY*.01f);
+                fx.add((MatrixTransformation)time->matrix);
+            }
+            if(!c.title.isEmpty())fx.add(caption(c,w,h));
+            EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
+                .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
+                .setEffects(new Effects(c.still()?Collections.emptyList():audio(c.gain,c.out-c.in,0),fx));
+            if(c.still())item.setFrameRate(30);
+            if(c.speed!=100){
+                final float rate=c.speed*.01f;
+                item.setSpeed(new SpeedParameters(new SpeedProvider(){
+                    public float getSpeed(long t){return rate;}
+                    public long getNextSpeedChangeTimeUs(long t){return C.TIME_UNSET;}
+                },true));
+            }
+            list.add(item.build());
+            fades[index]=Math.min(c.fade*1000L,c.duration()*500L);
+            starts[index+1]=starts[index]+c.duration()*1000L; index++;
+        }
+        List<EditedMediaItemSequence> tracks=new ArrayList<>();
+        tracks.add(EditedMediaItemSequence.withAudioAndVideoFrom(list));
+        if(p.music!=null && p.musicStart<p.total()){
+            Clip song=p.music;
+            long len=Math.min(p.total()-p.musicStart,song.out-song.in);
+            EditedMediaItem bg=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
+                .setDurationUs(song.length*1000L).setRemoveVideo(true)
+                .setEffects(new Effects(audio(p.musicGain,len,p.musicFade),Collections.emptyList())).build();
+            EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
+            if(p.musicStart>0)track.addGap(p.musicStart*1000L);
+            tracks.add(track.addItem(bg).build());
+        }
+        Composition.Builder composition=new Composition.Builder(tracks)
+            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
+        if(Arrays.stream(fades).anyMatch(f->f>0)){
+            RgbMatrix dip=(us,hdr)->{
+                int k=Arrays.binarySearch(starts,us);
+                int i=Math.max(0,Math.min(fades.length-1,k<0?-k-2:k));
+                float a=fades[i]==0?1:Math.min(1f,Math.max(0f,(float)Math.min(us-starts[i],starts[i+1]-us)/fades[i]));
+                return new float[]{a,0,0,0,0,a,0,0,0,0,a,0,0,0,0,1};
+            };
+            composition.setEffects(new Effects(Collections.emptyList(),Collections.singletonList(dip)));
+        }
+        return composition.build();
+    }
+}

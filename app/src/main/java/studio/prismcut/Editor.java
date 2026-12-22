@@ -1,0 +1,564 @@
+package studio.prismcut;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.media.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.OpenableColumns;
+import android.text.TextUtils;
+import android.view.*;
+import android.widget.*;
+import androidx.media3.common.*;
+import androidx.media3.transformer.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+import studio.prismcut.Project.Clip;
+import static studio.prismcut.Project.*;
+import static android.view.ViewGroup.LayoutParams.*;
+
+public final class Editor extends Activity {
+    static final int PANEL=0xff1a1e25, BG=0xff101216, BUTTON=0xff2a303a, TEXT=0xffe6ebf2,
+        MUTED=0xff9caabf, ACCENT=0xff70e8c4, ACTIVE=0xff20433e;
+    static final int IMPORT=10, MUSIC=11, SAVE=12, PHOTO=13;
+    final Handler ui=new Handler(Looper.getMainLooper());
+    final ExecutorService io=Executors.newSingleThreadExecutor();
+    final Map<String,Bitmap> thumbs=new HashMap<>();
+    final HashSet<String> requested=new HashSet<>();
+    final ArrayDeque<String> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
+    Project p=new Project();
+    String key;
+    SharedPreferences prefs;
+    int page=0;
+    int[] copied;
+    Bitmap stillFrame;
+    boolean bypass,active,busy,expanded;
+    LinearLayout root,bin,side,top,tools,transport;
+    ScrollView sideScroll,binScroll;
+    FrameLayout monitor;
+    SurfaceView screen;
+    Timeline timeline;
+    TextView clock,play,project,status;
+    LinearLayout empty;
+    CompositionPlayer player;
+    Transformer encoder;
+    AlertDialog progress;
+    File temp;
+    Scope scope;
+    long lastScope;
+    String[] tabs={"Cut","Color","Audio","Deliver"};
+    int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    LinearLayout box(boolean horizontal,int color){
+        LinearLayout l=new LinearLayout(this);l.setOrientation(horizontal?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        l.setGravity(horizontal?Gravity.CENTER_VERTICAL:Gravity.START);l.setBackgroundColor(color);return l;
+    }
+    int dim(int x){return x<0?x:dp(x);}
+    void add(LinearLayout parent,View view,int w,int h,float weight){
+        parent.addView(view,new LinearLayout.LayoutParams(dim(w),dim(h),weight));
+    }
+    TextView label(String t,int size,int color){
+        TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);
+        v.setGravity(Gravity.CENTER_VERTICAL);v.setSingleLine();v.setEllipsize(TextUtils.TruncateAt.END);
+        v.setPadding(dp(9),0,dp(9),0);return v;
+    }
+    TextView button(LinearLayout row,String name,Runnable action,int bg,float weight){
+        TextView v=label(name,13,bg==ACCENT?BG:bg==ACTIVE?ACCENT:TEXT);
+        v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.create("sans-serif-medium",0));
+        GradientDrawable shape=new GradientDrawable();shape.setColor(bg);shape.setCornerRadius(dp(6));
+        v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x4470e8c4),shape,null));
+        v.setOnClickListener(x->action.run());v.setFocusable(true);v.setMinWidth(dp(40));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(weight>0?0:WRAP_CONTENT,dp(38),weight);
+        lp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(v,lp);return v;
+    }
+    TextView btn(LinearLayout row,String text,Runnable action){return button(row,text,action,BUTTON,0);}
+    void fill(LinearLayout l){add(l,new View(this),0,1,1);}
+    void header(LinearLayout l,String text){TextView v=label(text,11,MUTED);v.setLetterSpacing(.09f);add(l,v,MATCH_PARENT,34,0);}
+    LinearLayout row(LinearLayout l){LinearLayout r=box(true,0);add(l,r,MATCH_PARENT,WRAP_CONTENT,0);return r;}
+    void full(LinearLayout l,String text,Runnable action,int bg){button(row(l),text,action,bg,1);}
+    void hint(LinearLayout l,String text){
+        TextView v=label(text,13,MUTED);v.setSingleLine(false);v.setPadding(dp(10),dp(8),dp(10),dp(8));add(l,v,MATCH_PARENT,WRAP_CONTENT,0);
+    }
+    void toast(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
+    void error(String title,Throwable ex){
+        android.util.Log.e("PrismCut",title,ex);if(isDestroyed()||isFinishing())return;
+        Throwable why=ex;while(why.getCause()!=null&&why!=why.getCause())why=why.getCause();
+        new AlertDialog.Builder(this).setTitle(title).setMessage(why.toString()).setPositiveButton("Close",null).show();
+    }
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        prefs=getSharedPreferences("edits",MODE_PRIVATE); key=prefs.getString("current","film0");
+        try{if(prefs.contains(key))p=Project.load(prefs.getString(key,""));}
+        catch(Exception ex){key="film"+System.currentTimeMillis();error("Unable to reopen project",ex);}
+        root=box(false,BG);
+        root.setOnApplyWindowInsetsListener((v,i)->{
+            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
+        });
+        setContentView(root);
+        top=box(true,PANEL);top.setPadding(dp(6),0,dp(6),0);add(root,top,MATCH_PARENT,50,0);
+        LinearLayout center=box(true,BG);add(root,center,MATCH_PARENT,0,1);
+        binScroll=new ScrollView(this);bin=box(false,PANEL);binScroll.addView(bin);binScroll.setBackgroundColor(PANEL);
+        sideScroll=new ScrollView(this);side=box(false,PANEL);sideScroll.addView(side);sideScroll.setBackgroundColor(PANEL);
+        int width=getResources().getConfiguration().screenWidthDp;
+        add(center,binScroll,Math.min(214,Math.max(148,width/5)),MATCH_PARENT,0);
+        LinearLayout viewer=box(false,BG);add(center,viewer,0,MATCH_PARENT,1);
+        monitor=new FrameLayout(this);monitor.setBackgroundColor(0xff08090b);add(viewer,monitor,MATCH_PARENT,0,1);
+        screen=new SurfaceView(this);monitor.addView(screen);
+        monitor.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->fit());
+        empty=box(false,0);empty.setGravity(Gravity.CENTER);
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.prism);add(empty,mark,60,60,0);
+        add(empty,label("Start your edit",20,TEXT),WRAP_CONTENT,40,0);
+        button(empty,"＋  Import footage",()->pick(IMPORT),ACCENT,0);
+        monitor.addView(empty,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
+        monitor.setOnClickListener(v->{if(p.current()!=null)toggle();});
+        status=label("",12,0xffffb398);status.setBackgroundColor(0xc0191c22);status.setVisibility(View.GONE);
+        monitor.addView(status,new FrameLayout.LayoutParams(MATCH_PARENT,dp(32),Gravity.BOTTOM));
+        transport=box(true,BG);transport.setGravity(Gravity.CENTER);add(viewer,transport,MATCH_PARENT,46,0);
+        clock=label("",12,ACCENT);clock.setTypeface(Typeface.MONOSPACE);
+        add(transport,clock,WRAP_CONTENT,40,0);
+        btn(transport,"|‹",()->seek(0)).setContentDescription("Go to start");
+        btn(transport,"−",()->seek(p.cursor-33)).setContentDescription("Back 33 milliseconds");
+        play=button(transport,"▶",this::toggle,ACCENT,0);play.setContentDescription("Play or pause");
+        btn(transport,"+",()->seek(p.cursor+33)).setContentDescription("Advance 33 milliseconds");
+        btn(transport,"⛶",()->{expanded=!expanded;layoutPanels();}).setContentDescription("Toggle side panels");
+        side.setPadding(dp(6),0,dp(6),dp(12));bin.setPadding(dp(5),0,dp(5),dp(12));
+        add(center,sideScroll,Math.min(328,Math.max(232,width/4)),MATCH_PARENT,0);
+        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+        tools=box(true,BG);strip.addView(tools);add(root,strip,MATCH_PARENT,44,0);
+        timeline=new Timeline(this);add(root,timeline,MATCH_PARENT,Math.max(130,Math.min(186,getResources().getConfiguration().screenHeightDp/4)),0);
+        refresh();persist();
+    }
+    void layoutPanels(){
+        int width=getResources().getConfiguration().screenWidthDp;
+        binScroll.setVisibility(!expanded&&page==0&&width>=880?View.VISIBLE:View.GONE);
+        sideScroll.setVisibility(expanded?View.GONE:View.VISIBLE);
+    }
+    void fit(){
+        int w=monitor.getWidth(),h=monitor.getHeight();if(w*h==0)return;
+        float scale=Math.min(w/(float)p.width(),h/(float)p.height());
+        int sw=Math.round(p.width()*scale),sh=Math.round(p.height()*scale);
+        if(screen.getWidth()!=sw||screen.getHeight()!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
+    }
+    void navigation(){
+        top.removeAllViews();
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.prism);add(top,logo,36,36,0);
+        logo.setOnClickListener(v->projects());logo.setContentDescription("Projects");
+        project=button(top,p.name+"  ▾",this::projects,PANEL,1);project.setGravity(Gravity.CENTER_VERTICAL);
+        for(int i=0;i<tabs.length;i++){
+            int k=i;button(top,tabs[i],()->{page=k;expanded=false;layoutPanels();navigation();inspector(true);},page==i?ACTIVE:PANEL,0);
+        }
+        btn(top,"↶",()->history(undo,redo)).setContentDescription("Undo");
+        btn(top,"↷",()->history(redo,undo)).setContentDescription("Redo");
+        button(top,"Export",this::export,ACCENT,0);
+    }
+    void toolbar(){
+        tools.removeAllViews();
+        button(tools,"＋ Media",()->pick(IMPORT),ACTIVE,0);
+        btn(tools,"Trim in",()->cut(-1));btn(tools,"Split",()->cut(0));btn(tools,"Trim out",()->cut(1));
+        btn(tools,"‹ Move",()->change(()->p.move(-1)));btn(tools,"Move ›",()->change(()->p.move(1)));
+        btn(tools,"Duplicate",()->change(()->{int i=p.selected+1;p.cuts.add(i,p.current().copy());p.select(i);}));
+        btn(tools,"Delete",()->change(p::remove));
+        btn(tools,"Marker",()->{snapshot();if(!p.markers.add(p.cursor))p.markers.remove(p.cursor);persist();timeline.invalidate();});
+        btn(tools,"Next mark",()->{Long n=p.markers.higher(p.cursor);if(n==null&&!p.markers.isEmpty())n=p.markers.first();if(n!=null)seek(n);});
+        btn(tools,"Zoom −",()->timeline.zoomBy(.5f));btn(tools,"Zoom +",()->timeline.zoomBy(2));
+        if(!p.cuts.isEmpty())add(tools,label(Timeline.time(p.total()),12,MUTED),WRAP_CONTENT,40,0);
+    }
+    void persist(){prefs.edit().putString("current",key).putString(key,p.save()).apply();}
+    void snapshot(){undo.push(p.save());if(undo.size()>50)undo.removeLast();redo.clear();}
+    void history(ArrayDeque<String> from,ArrayDeque<String> to){
+        if(from.isEmpty()){toast("No more edits");return;}
+        try{pause();to.push(p.save());p=Project.load(from.pop());applyEdit();}catch(Exception e){error("History unavailable",e);}
+    }
+    void change(Runnable task){if(p.current()==null)return;pause();snapshot();task.run();applyEdit();}
+    void cut(int dir){
+        if(p.current()==null)return;pause();String before=p.save();
+        if(!p.cut(dir)){toast("Move the playhead inside the clip");return;}
+        undo.push(before);if(undo.size()>50)undo.removeLast();redo.clear();applyEdit();
+    }
+    void applyEdit(){bypass=false;persist();refresh();preview();}
+    void refresh(){
+        layoutPanels();navigation();toolbar();pool();inspector(true);fit();
+        empty.setVisibility(p.current()==null?View.VISIBLE:View.GONE);screen.setVisibility(p.current()!=null?View.VISIBLE:View.GONE);
+        updateTime();timeline.follow();
+    }
+    void updateTime(){clock.setText(Timeline.time(p.cursor));play.setText(player!=null&&player.getPlayWhenReady()?"Ⅱ":"▶");}
+    void pause(){if(player!=null)player.pause();updateTime();}
+    void seek(long ms){
+        pause();int prev=p.selected;p.seek(ms);
+        if(player!=null)player.seekTo(Math.min(p.cursor,Math.max(0,p.total()-1)));
+        updateTime();timeline.follow();if(prev!=p.selected)inspector(true);
+    }
+    void toggle(){
+        if(player==null||p.current()==null)return;
+        if(player.getPlayWhenReady())pause();
+        else{if(p.cursor>=p.total()-1||player.getPlaybackState()==Player.STATE_ENDED)seek(0);player.play();updateTime();}
+    }
+    void release(){if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
+    void preview(){
+        if(!active||busy||encoder!=null)return;
+        status.setVisibility(View.GONE);
+        if(p.current()==null){release();return;}
+        try{
+            if(player==null){
+                player=new CompositionPlayer.Builder(this).build();
+                CompositionPlayer watched=player;
+                player.addListener(new Player.Listener(){
+                    public void onPlayerError(PlaybackException ex){
+                        if(watched!=player)return;
+                        android.util.Log.e("PrismCut","Preview",ex);status.setText("Preview failed  ·  "+ex.getErrorCodeName());status.setVisibility(View.VISIBLE);
+                    }
+                    public void onPlaybackStateChanged(int state){
+                        if(watched==player&&state==Player.STATE_ENDED){pause();p.seek(p.total());timeline.follow();updateTime();}
+                    }
+                });
+                player.setVideoSurfaceView(screen);
+            }
+            player.pause();player.setComposition(Render.graph(p,bypass,true),Math.min(p.cursor,Math.max(0,p.total()-1)));
+            player.prepare();updateTime();
+        }catch(Exception e){release();error("Unable to prepare preview",e);}
+    }
+    final Runnable tick=new Runnable(){
+        public void run(){
+            if(!active)return;
+            if(player!=null&&player.isPlaying()){
+                int old=p.selected;p.seek(player.getCurrentPosition());timeline.follow();if(p.selected!=old)inspector(true);
+            }
+            updateTime();
+            if(page==1&&scope!=null&&SystemClock.elapsedRealtime()-lastScope>400){
+                lastScope=SystemClock.elapsedRealtime();scope.sample(screen,ui);
+            }
+            ui.postDelayed(this,65);
+        }
+    };
+    @Override protected void onStart(){super.onStart();active=true;if(!busy)preview();ui.post(tick);}
+    @Override protected void onStop(){active=false;ui.removeCallbacks(tick);persist();release();super.onStop();}
+    @Override protected void onDestroy(){
+        if(encoder!=null){encoder.cancel();if(temp!=null)temp.delete();}
+        io.shutdown();ui.removeCallbacksAndMessages(null);super.onDestroy();
+    }
+    @Override public boolean onKeyDown(int k,KeyEvent e){
+        if(busy)return super.onKeyDown(k,e);
+        switch(k){
+            case KeyEvent.KEYCODE_SPACE:toggle();return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:seek(p.cursor-33);return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:seek(p.cursor+33);return true;
+            case KeyEvent.KEYCODE_B:cut(0);return true;
+            case KeyEvent.KEYCODE_M:tools.getChildAt(8).performClick();return true;
+            case KeyEvent.KEYCODE_Z:if(e.isCtrlPressed()){if(e.isShiftPressed())history(redo,undo);else history(undo,redo);return true;}
+        }
+        return super.onKeyDown(k,e);
+    }
+    void input(String title,String old,Consumer<String> done){
+        pause();EditText v=new EditText(this);v.setSingleLine();v.setText(old);v.selectAll();
+        v.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+        new AlertDialog.Builder(this).setTitle(title).setView(v).setPositiveButton("Save",(d,k)->done.accept(v.getText().toString().trim())).setNegativeButton("Cancel",null).show();
+    }
+    void projects(){
+        pause();persist();ArrayList<String> ids=new ArrayList<>(),names=new ArrayList<>();
+        for(String id:prefs.getAll().keySet())if(id.startsWith("film")){
+            try{Project other=Project.load(prefs.getString(id,""));ids.add(id);names.add((id.equals(key)?"●  ":"")+other.name+"   ·   "+Timeline.time(other.total()));}catch(Exception ignored){}
+        }
+        new AlertDialog.Builder(this).setTitle("Local projects").setItems(names.toArray(new String[0]),(d,n)->{
+            try{open(ids.get(n),Project.load(prefs.getString(ids.get(n),"")));}catch(Exception ex){error("Cannot open",ex);}
+        }).setPositiveButton("New", (d,n)->input("Name your project","Untitled film",name->{
+            Project fresh=new Project();if(!name.isEmpty())fresh.name=name;open("film"+System.currentTimeMillis(),fresh);
+        })).setNeutralButton("Rename",(d,n)->input("Project name",p.name,s->{if(!s.isEmpty()){p.name=s;persist();navigation();}}))
+          .setNegativeButton("Close",null).show();
+    }
+    void open(String id,Project go){
+        release();key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
+    }
+    void pick(int kind){
+        pause();
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if(kind==MUSIC)intent.setType("audio/*");
+        else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        startActivityForResult(intent,kind);
+    }
+    Clip read(Uri uri,boolean song) throws Exception{
+        ContentResolver cr=getContentResolver();
+        try{cr.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
+        Clip c=new Clip(); c.uri=uri.toString();c.name=song?"Soundtrack":"Shot";
+        c.mime=cr.getType(uri); if(c.mime==null)c.mime=song?"audio/*":"video/*";
+        try(Cursor cur=cr.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))c.name=cur.getString(0);
+        }
+        if(c.still())c.length=4000;
+        else{
+            MediaMetadataRetriever r=new MediaMetadataRetriever();
+            try{
+                r.setDataSource(this,uri);
+                if(!"yes".equals(r.extractMetadata(song?MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO:MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)))throw new IOException("Missing media track");
+                c.length=Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            }finally{r.release();}
+        }
+        if(c.length<=0)throw new IOException("Duration unavailable");
+        c.out=c.length;return c;
+    }
+    void thumbnail(Clip media){
+        if(!requested.add(media.uri))return;
+        String id=key;
+        io.execute(()->{
+            try{
+                Uri uri=Uri.parse(media.uri); Bitmap bitmap;
+                if(media.still()){
+                    bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),uri),(decoder,info,src)->{
+                        int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                        float f=180f/Math.max(w,h);decoder.setTargetSize(Math.max(1,(int)(w*f)),Math.max(1,(int)(h*f)));
+                        decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    });
+                }else{
+                    MediaMetadataRetriever m=new MediaMetadataRetriever();
+                    try{m.setDataSource(this,uri);bitmap=m.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,180,112);}finally{m.release();}
+                }
+                if(bitmap!=null)ui.post(()->{if(!isDestroyed()&&key.equals(id)){thumbs.put(media.uri,bitmap);pool();timeline.invalidate();}});
+            }catch(Exception ignored){}
+        });
+    }
+    void pool(){
+        bin.removeAllViews();header(bin,"MEDIA POOL   /   "+p.bin.size());
+        full(bin,"＋  Import",()->pick(IMPORT),BUTTON);
+        if(p.bin.isEmpty())hint(bin,"Choose videos and photos from your tablet. Edits keep the originals intact.");
+        else hint(bin,"Tap a shot to append it.");
+        for(Clip c:p.bin){
+            thumbnail(c);LinearLayout r=row(bin);r.setPadding(dp(3),dp(5),dp(3),dp(5));
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(thumbs.get(c.uri));image.setBackgroundColor(BG);
+            add(r,image,58,46,0);LinearLayout meta=box(false,0);add(r,meta,0,WRAP_CONTENT,1);
+            add(meta,label(c.name,12,TEXT),MATCH_PARENT,23,0);
+            add(meta,label(c.still()?"Photo":Timeline.time(c.length).substring(3),11,MUTED),MATCH_PARENT,20,0);
+            r.setOnClickListener(v->{pause();snapshot();p.append(c);applyEdit();});
+        }
+    }
+    @Override public void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(result!=RESULT_OK||data==null){stillFrame=null;return;}
+        if(request==SAVE||request==PHOTO){
+            if(data.getData()!=null){if(request==PHOTO)saveFrame(data.getData());else render(data.getData());}return;
+        }
+        ArrayList<Uri> uris=new ArrayList<>();
+        if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());
+        else if(data.getData()!=null)uris.add(data.getData());
+        if(uris.isEmpty())return;
+        showBusy("Reading "+uris.size()+" file(s)…");
+        io.execute(()->{
+            ArrayList<Clip> loaded=new ArrayList<>();
+            for(Uri uri:uris)try{loaded.add(read(uri,request==MUSIC));}catch(Exception e){android.util.Log.w("PrismCut","Import skipped",e);}
+            ui.post(()->{
+                if(isDestroyed())return;hideBusy();
+                if(loaded.size()!=uris.size())toast((uris.size()-loaded.size())+" unsupported or inaccessible file(s)");
+                if(loaded.isEmpty()){preview();return;}
+                snapshot();
+                if(request==MUSIC){p.music=loaded.get(0);p.musicStart=0;page=2;}
+                else{
+                    int first=p.cuts.size();
+                    for(Clip c:loaded){p.bin.add(c);p.append(c);}
+                    p.select(first);page=0;
+                }
+                applyEdit();
+            });
+        });
+    }
+    void slider(String name,int min,int max,int value,IntConsumer change){
+        LinearLayout l=row(side);TextView text=label(name,12,TEXT);add(l,text,0,23,1);
+        TextView num=label(""+value,12,ACCENT);add(l,num,WRAP_CONTENT,23,0);
+        SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(value-min);bar.setContentDescription(name);
+        add(side,bar,MATCH_PARENT,34,0);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            boolean drag;
+            public void onStartTrackingTouch(SeekBar s){pause();snapshot();drag=true;}
+            public void onProgressChanged(SeekBar s,int v,boolean user){
+                if(!user)return;
+                if(!drag){pause();snapshot();}
+                num.setText(""+(min+v));change.accept(min+v);
+                if(!drag)commitSlider();
+            }
+            public void onStopTrackingTouch(SeekBar s){drag=false;commitSlider();}
+        });
+    }
+    void commitSlider(){
+        bypass=false;persist();toolbar();timeline.follow();preview();
+        if(page==1)inspector(false);
+    }
+    void inspector(boolean reset){
+        int y=reset?0:sideScroll.getScrollY();side.removeAllViews();scope=null;
+        Clip c=p.current();
+        if(page==3){delivery();}
+        else if(c==null){
+            header(side,"INSPECTOR");hint(side,"Import footage, drag along the timeline to seek, then split or trim at the playhead.");
+            hint(side,"Use Color for individual shots and Audio to mix a soundtrack. Your project saves automatically.");
+        }else{
+            header(side,(p.selected+1)+" / "+p.cuts.size()+"    "+c.name);
+            if(page==0)cutPanel(c);else if(page==1)colorPanel(c);else audioPanel(c);
+        }
+        sideScroll.post(()->sideScroll.scrollTo(0,y));
+    }
+    void cutPanel(Clip c){
+        full(side,c.title.isEmpty()?"＋  Add title":"Edit title  ·  "+c.title,()->input("Title for this shot",c.title,s->change(()->c.title=s)),BUTTON);
+        if(!c.title.isEmpty()){
+            slider("Title height (%)",5,15,c.textSize,v->c.textSize=v);
+            slider("Vertical position",5,95,c.textY,v->c.textY=v);
+        }
+        LinearLayout r=row(side);
+        button(r,c.fill?"Fill":"Fit",()->change(()->c.fill=!c.fill),c.fill?ACTIVE:BUTTON,1);
+        button(r,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON,1);
+        if(c.still())slider("Photo duration (s)",1,30,(int)Math.max(1,c.duration()/1000),v->{c.length=c.out=v*1000L;c.in=0;p.select(p.selected);});
+        else slider("Speed (%)",25,400,c.speed,v->{c.speed=v;p.select(p.selected);});
+        slider("Fade through black (ms)",0,2000,c.fade,v->c.fade=v);
+        slider("Zoom (%)",100,300,c.zoom,v->c.zoom=v);
+        slider("Position X",-100,100,c.panX,v->c.panX=v);slider("Position Y",-100,100,c.panY,v->c.panY=v);
+        full(side,"Reset framing",()->change(()->{c.panX=c.panY=c.turn=0;c.fill=false;c.zoom=100;}),BUTTON);
+        header(side,"SOURCE RANGE");
+        hint(side,Timeline.time(c.in)+" – "+Timeline.time(c.out));
+        full(side,"Restore full length",()->change(()->{c.in=0;c.out=c.length;p.select(p.selected);}),BUTTON);
+        if(binScroll.getVisibility()!=View.VISIBLE)full(side,"Append from media pool",()->{
+            String[] names=new String[p.bin.size()];for(int i=0;i<names.length;i++)names[i]=p.bin.get(i).name;
+            new AlertDialog.Builder(this).setItems(names,(d,i)->change(()->p.append(p.bin.get(i)))).show();
+        },BUTTON);
+    }
+    void colorPanel(Clip c){
+        LinearLayout bar=row(side);
+        button(bar,bypass?"Original":"Graded",()->{pause();bypass=!bypass;preview();inspector(false);},ACTIVE,1);
+        button(bar,"Reset",()->change(()->Arrays.fill(c.grade,0)),BUTTON,1);
+        LinearLayout chain=row(side);
+        for(int i=0;i<c.nodes.size();i++){
+            int n=i;String number=((c.disabled&(1<<i))!=0?"×":"0")+(i+1);
+            TextView node=button(chain,number,()->{c.selectNode(n);inspector(false);},c.activeNode==i?ACTIVE:BUTTON,1);
+            node.setPadding(0,0,0,0);node.setMinWidth(0);node.setContentDescription("Select serial node "+(i+1));
+        }
+        if(c.nodes.size()<6)btn(chain,"＋",()->change(c::addNode)).setContentDescription("Add serial node");
+        scope=new Scope(this);add(side,scope,MATCH_PARENT,76,0);
+        String[] wheels={"Shadows","Mids","Lights"};
+        LinearLayout labels=row(side),controls=row(side);
+        for(int i=0;i<3;i++){
+            TextView t=label(wheels[i],11,MUTED);t.setGravity(Gravity.CENTER);t.setPadding(0,0,0,0);
+            add(labels,t,0,21,1);add(controls,new Wheel(this,c.grade,SHADOW_X+2*i),0,84,1);
+        }
+        String[] names={"Exposure (50 = 1 stop)","Contrast","Saturation","Temperature","Tint","Shadows","Midtones","Highlights","Vignette"};
+        for(int i=0;i<names.length;i++){int j=i;slider(names[i],i==8?0:-100,100,c.grade[i],v->c.grade[j]=v);}
+        LinearLayout manage=row(side);
+        button(manage,(c.disabled&(1<<c.activeNode))!=0?"Enable node":"Bypass node",()->change(()->c.disabled^=1<<c.activeNode),BUTTON,1);
+        if(c.nodes.size()>1)button(manage,"Remove",()->change(c::removeNode),BUTTON,1);
+        LinearLayout copy=row(side);
+        button(copy,"Copy",()->{copied=c.grade.clone();toast("Grade copied");},BUTTON,1);
+        button(copy,"Paste",()->{if(copied!=null)change(()->c.replaceGrade(copied));else toast("Copy a grade first");},BUTTON,1);
+        full(side,"Apply grade to all shots",()->change(()->{for(Clip other:p.cuts)other.copyTree(c);}),BUTTON);
+        header(side,"LOOKS");
+        String[] looks={"Monochrome","Warm print","Cool shadows","Soft light"};
+        int[][] recipes={{0,12,-100},{3,14,7,30,4,-14,0,9,24},{0,16,-10,-14,0,-12,3,7,20,-28,28,0,0,20,-10},{9,-14,-8,8,2,12}};
+        for(int i=0;i<looks.length;i++){int k=i;full(side,looks[i],()->change(()->c.replaceGrade(Arrays.copyOf(recipes[k],COUNT))),BUTTON);}
+    }
+    void audioPanel(Clip c){
+        if(!c.still()){
+            slider("Clip volume (%)",0,150,c.gain,v->c.gain=v);
+            full(side,c.gain==0?"Restore audio":"Mute clip",()->change(()->c.gain=c.gain==0?100:0),BUTTON);
+        }
+        header(side,"A2    SOUNDTRACK");
+        full(side,p.music==null?"＋  Choose music":"Replace music",()->pick(MUSIC),ACTIVE);
+        if(p.music==null){hint(side,"Music plays once, starting at the beginning of the timeline. Move it to the playhead after importing.");return;}
+        hint(side,p.music.name+"   ·   "+Timeline.time(p.musicStart));
+        slider("Music volume (%)",0,100,p.musicGain,v->p.musicGain=v);
+        slider("Fade in and out (ms)",0,6000,p.musicFade,v->p.musicFade=v);
+        full(side,"Start at playhead",()->change(()->p.musicStart=p.cursor>=p.total()?0:p.cursor),BUTTON);
+        full(side,"Start at zero",()->change(()->p.musicStart=0),BUTTON);
+        full(side,"Remove music",()->change(()->p.music=null),BUTTON);
+    }
+    void delivery(){
+        header(side,"FORMAT   /   MP4");
+        hint(side,p.width()+" × "+p.height()+"   ·   H.264 / AAC\n"+Timeline.time(p.total())+"   ·   SDR");
+        LinearLayout shapes=row(side);
+        String[] ratios={"16:9","9:16","1:1"};
+        for(int i=0;i<3;i++){int j=i;button(shapes,ratios[i],()->change(()->p.shape=j),p.shape==i?ACTIVE:BUTTON,1);}
+        LinearLayout sizes=row(side);
+        for(int s:new int[]{720,1080,2160})button(sizes,s==2160?"4K":s+"p",()->change(()->p.resolution=s),p.resolution==s?ACTIVE:BUTTON,1);
+        hint(side,"Preview up to 720p. Export depends on available storage and the device encoder. Keep PrismCut open until it finishes.");
+        full(side,"Export movie",this::export,ACCENT);
+        full(side,"Save preview frame as PNG",()->{
+            if(p.current()==null)return;pause();
+            if(!screen.getHolder().getSurface().isValid()){toast("Wait for a preview frame");return;}
+            Bitmap frame=Bitmap.createBitmap(screen.getWidth(),screen.getHeight(),Bitmap.Config.ARGB_8888);
+            try{
+                PixelCopy.request(screen,frame,code->{
+                    if(code!=PixelCopy.SUCCESS){toast("Wait for a preview frame");return;}
+                    stillFrame=frame;
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("image/png").putExtra(Intent.EXTRA_TITLE,p.name+"-"+p.cursor+".png"),PHOTO);
+                },ui);
+            }catch(Exception e){error("Capture failed",e);}
+        },BUTTON);
+    }
+    void export(){
+        if(p.current()==null){toast("Add a clip first");return;}
+        pause();persist();
+        if(page!=3){page=3;expanded=false;layoutPanels();navigation();inspector(true);return;}
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,p.name+".mp4"),SAVE);
+    }
+    void showBusy(String message){
+        busy=true;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("PrismCut").setMessage(message).setCancelable(false);
+        if(encoder!=null)builder.setNegativeButton("Cancel render",(d,i)->{
+            if(encoder!=null){encoder.cancel();encoder=null;temp.delete();hideBusy();preview();toast("Render cancelled");}
+        });
+        progress=builder.create();progress.show();
+    }
+    void hideBusy(){
+        busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if(progress!=null){progress.dismiss();progress=null;}
+    }
+    void saveFrame(Uri to){
+        Bitmap bitmap=stillFrame;stillFrame=null;
+        if(bitmap==null){toast("Capture the frame again");return;}
+        showBusy("Saving frame…");
+        io.execute(()->{
+            try{
+                try(OutputStream out=getContentResolver().openOutputStream(to,"wt")){
+                    if(out==null||!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("Cannot write PNG");
+                }
+                ui.post(()->{if(!isDestroyed()){hideBusy();preview();toast("Frame saved");}});
+            }catch(Exception e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Save failed",e);}});}
+        });
+    }
+    void render(Uri to){
+        release();
+        try{
+            temp=File.createTempFile("render-",".mp4",getCacheDir());
+            encoder=new Transformer.Builder(this).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .addListener(new Transformer.Listener(){
+                    public void onCompleted(Composition graph,ExportResult result){
+                        if(encoder==null||isDestroyed())return;
+                        encoder=null;progress.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
+                        progress.setMessage("Writing MP4…");File movie=temp;
+                        io.execute(()->{
+                            try{
+                                try(InputStream in=new FileInputStream(movie);OutputStream out=getContentResolver().openOutputStream(to,"wt")){
+                                    if(out==null)throw new IOException("No writable destination");
+                                    byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+                                }
+                                movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();toast("Movie saved");}});
+                            }catch(Exception e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Copy failed",e);}});}
+                        });
+                    }
+                    public void onError(Composition graph,ExportResult result,ExportException ex){failed(ex);}
+                }).build();
+            showBusy("Preparing video…");
+            encoder.start(Render.graph(p,false,false),temp.getAbsolutePath());
+            ui.postDelayed(new Runnable(){
+                public void run(){
+                    if(encoder==null||isDestroyed())return;
+                    ProgressHolder state=new ProgressHolder();
+                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage("Rendering   "+state.progress+"%");
+                    ui.postDelayed(this,450);
+                }
+            },450);
+        }catch(Exception e){failed(e);}
+    }
+    void failed(Exception e){
+        if(isDestroyed())return;
+        if(encoder!=null)encoder.cancel();encoder=null;if(temp!=null)temp.delete();hideBusy();preview();error("Export failed. Try 720p or another source.",e);
+    }
+}

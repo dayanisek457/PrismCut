@@ -1,0 +1,55 @@
+package studio.prismcut;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ProjectTest {
+    private static Project demo(){
+        Project.Clip c=new Project.Clip(); c.name="One"; c.uri="content://example/1";c.mime="video/mp4";
+        c.length=12000;c.in=1000;c.out=11000;
+        Project p=new Project();p.bin.add(c);p.append(c);return p;
+    }
+    @Test public void splitUsesSourceTimeAndIsIndependent(){
+        Project p=demo();p.current().speed=200;p.current().grade[0]=23;
+        p.seek(1250);assertTrue(p.cut(0));assertEquals(5000,p.total());
+        assertEquals(3500,p.current().in);assertEquals(3500,p.cuts.get(0).out);
+        assertEquals(23,p.current().grade[0]);p.current().grade[0]=5;
+        assertEquals(23,p.cuts.get(0).grade[0]);assertEquals(0,p.bin.get(0).grade[0]);
+    }
+    @Test public void trimAndBoundary(){
+        Project p=demo();assertFalse(p.cut(0));p.seek(9970);assertFalse(p.cut(0));
+        p.seek(3000);assertTrue(p.cut(-1));assertEquals(7000,p.total());assertEquals(0,p.cursor);
+        p.seek(4500); assertTrue(p.cut(1));assertEquals(4500,p.total());assertEquals(8500,p.current().out);
+    }
+    @Test public void selectionAndReorder(){
+        Project p=demo();p.seek(2000);p.cut(0);assertEquals(1,p.selected);
+        p.move(-1);assertEquals(8000,p.current().duration());p.seek(8000);assertEquals(1,p.selected);
+        p.seek(99999);assertEquals(p.total(),p.cursor);p.remove();p.remove();assertNull(p.current());assertEquals(0,p.total());
+    }
+    @Test public void roundTrip() throws Exception{
+        Project p=demo();p.name="Pocket edit — été";p.music=p.bin.get(0).copy();p.musicStart=1300;
+        p.seek(1000);p.cut(0);p.markers.add(840L);p.current().grade[14]=-33;p.current().title="Act II";
+        Project loaded=Project.load(p.save());assertEquals(p.save(),loaded.save());assertEquals(1,loaded.selected);
+        assertEquals(-33,loaded.current().grade[14]);assertEquals("Act II",loaded.current().title);
+    }
+    @Test public void splitKeepsTotalWithinOneMillisecond(){
+        for(int speed=25;speed<=400;speed++){
+            Project p=demo();p.current().speed=speed;long length=p.total();
+            p.seek(length/2);assertTrue(p.cut(0));assertTrue(Math.abs(length-p.total())<=1);
+            assertEquals(p.cuts.get(0).out,p.cuts.get(1).in);
+        }
+    }
+    @Test public void frameShapes(){
+        Project p=demo();p.resolution=1080;assertEquals(1920,p.width());assertEquals(1080,p.height());
+        p.shape=1;assertEquals(1920,p.height());assertEquals(1080,p.width());p.shape=2;assertEquals(p.width(),p.height());
+    }
+
+    @Test public void serialGradesSurviveSplitAndBypass() throws Exception{
+        Project p=demo();Project.Clip c=p.current();c.grade[0]=22;c.addNode();
+        c.grade[1]=31;c.addNode();c.grade[3]=16;c.disabled=4;
+        c.selectNode(1);c.removeNode();assertEquals(2,c.disabled);
+        p.seek(500);p.cut(0);assertEquals(16,p.current().grade[3]);
+        p.current().grade[3]=0;assertEquals(16,p.cuts.get(0).grade[3]);
+        Project restored=Project.load(p.save());assertEquals(2,restored.current().nodes.size());
+        assertEquals(22,restored.current().nodes.get(0)[0]);
+    }
+}

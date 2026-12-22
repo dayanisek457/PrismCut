@@ -1,0 +1,125 @@
+package studio.prismcut;
+
+import java.util.*;
+import org.json.*;
+
+/** All stored times are milliseconds. A clip's in/out are source times, the cursor is timeline time. */
+final class Project {
+    static final int EXP=0, CONTRAST=1, SAT=2, TEMP=3, TINT=4, BLACK=5, MID=6, WHITE=7,
+        VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, COUNT=15;
+    static final class Clip {
+        String uri="", name="", mime="", title="";
+        long length, in, out;
+        int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
+        boolean fill;
+        int[] grade=new int[COUNT];
+        final ArrayList<int[]> nodes=new ArrayList<>(Collections.singletonList(grade));
+        int activeNode=0, disabled=0;
+        void selectNode(int n){activeNode=n;grade=nodes.get(n);}
+        void addNode(){if(nodes.size()<6){nodes.add(new int[COUNT]);selectNode(nodes.size()-1);}}
+        void removeNode(){
+            if(nodes.size()<=1)return;
+            nodes.remove(activeNode);
+            int lower=(1<<activeNode)-1;
+            disabled=(disabled&lower)|((disabled>>1)&~lower);
+            selectNode(Math.min(activeNode,nodes.size()-1));
+        }
+        void replaceGrade(int[] src){System.arraycopy(src,0,grade,0,COUNT);}
+        void copyTree(Clip from){
+            if(from==this)return;
+            nodes.clear();for(int[] a:from.nodes)nodes.add(a.clone());
+            disabled=from.disabled;selectNode(from.activeNode);
+        }
+        boolean still(){ return mime.startsWith("image/"); }
+        long duration(){return Math.round((out-in)*100.0/speed);}
+        long sourceAt(long offset){return in+Math.round(offset*speed/100.0);}
+        Clip(){}
+        Clip(JSONObject j) throws JSONException {
+            uri=j.getString("uri"); name=j.getString("name"); mime=j.getString("mime");
+            length=j.getLong("length"); in=j.getLong("in"); out=j.getLong("out");
+            speed=j.getInt("speed"); gain=j.getInt("gain"); turn=j.getInt("turn");
+            zoom=j.getInt("zoom"); fill=j.getBoolean("fill"); fade=j.getInt("fade");
+            title=j.getString("title"); textY=j.getInt("textY"); textSize=j.getInt("textSize");
+            panX=j.optInt("panX"); panY=j.optInt("panY");
+            JSONArray chain=j.optJSONArray("nodes");
+            if(chain==null)chain=new JSONArray().put(j.getJSONArray("grade"));
+            nodes.clear();
+            for(int n=0;n<chain.length();n++){
+                JSONArray a=chain.getJSONArray(n);int[] values=new int[COUNT];
+                for(int i=0;i<COUNT;i++)values[i]=a.optInt(i);
+                nodes.add(values);
+            }
+            disabled=j.optInt("disabled");selectNode(j.optInt("activeNode"));
+            if(in<0||out>length||out<=in||speed<25||speed>400) throw new JSONException("Invalid clip range");
+        }
+        JSONObject json() throws JSONException {
+            JSONArray chain=new JSONArray();
+            for(int[] values:nodes){JSONArray a=new JSONArray();for(int v:values)a.put(v);chain.put(a);}
+            return new JSONObject().put("uri",uri).put("name",name).put("mime",mime)
+                .put("length",length).put("in",in).put("out",out).put("speed",speed)
+                .put("gain",gain).put("turn",turn).put("zoom",zoom).put("fill",fill)
+                .put("fade",fade).put("title",title).put("textY",textY).put("textSize",textSize)
+                .put("panX",panX).put("panY",panY).put("nodes",chain).put("disabled",disabled).put("activeNode",activeNode);
+        }
+        Clip copy(){try{return new Clip(json());}catch(JSONException ex){throw new IllegalStateException(ex);}}
+    }
+
+    String name="Untitled film";
+    int shape=0, resolution=720, selected=0, musicGain=25, musicFade=1000;
+    long cursor, musicStart;
+    Clip music;
+    final ArrayList<Clip> bin=new ArrayList<>(), cuts=new ArrayList<>();
+    final TreeSet<Long> markers=new TreeSet<>();
+    Clip current(){return cuts.isEmpty()?null:cuts.get(selected);}
+    int width(){return shape==0?resolution*16/9:resolution;}
+    int height(){return shape==1?resolution*16/9:resolution;}
+    long start(int n){long t=0; for(int i=0;i<n;i++)t+=cuts.get(i).duration();return t;}
+    long total(){return start(cuts.size());}
+    void seek(long ms){
+        cursor=Math.max(0,Math.min(ms,total()));
+        selected=0; long t=0;
+        while(selected+1<cuts.size() && (t+=cuts.get(selected).duration())<=cursor)selected++;
+    }
+    void select(int i){selected=Math.max(0,Math.min(cuts.size()-1,i)); cursor=start(selected);}
+    void append(Clip c){cuts.add(c.copy());select(cuts.size()-1);}
+    boolean cut(int direction){
+        Clip c=current(); if(c==null)return false;
+        long pos=c.sourceAt(cursor-start(selected));
+        if(pos-c.in<80||c.out-pos<80)return false;
+        if(direction<0){c.in=pos;select(selected);}
+        else if(direction>0){c.out=pos;seek(start(selected)+c.duration()-1);}
+        else {
+            Clip tail=c.copy(); c.out=pos; tail.in=pos;
+            cuts.add(selected+1,tail); select(selected+1);
+        }
+        return true;
+    }
+    void move(int delta){
+        int next=selected+delta;
+        if(next>=0&&next<cuts.size()){Collections.swap(cuts,selected,next);select(next);}
+    }
+    void remove(){if(current()!=null){cuts.remove(selected);select(selected);}}
+    String save(){
+        try{
+            JSONArray b=new JSONArray(),t=new JSONArray(),m=new JSONArray();
+            for(Clip c:bin)b.put(c.json()); for(Clip c:cuts)t.put(c.json());
+            for(long x:markers)m.put(x);
+            JSONObject j=new JSONObject().put("name",name).put("bin",b).put("cuts",t)
+                .put("shape",shape).put("resolution",resolution).put("cursor",cursor)
+                .put("marks",m).put("gain",musicGain).put("fade",musicFade).put("at",musicStart);
+            if(music!=null)j.put("music",music.json());
+            return j.toString();
+        }catch(JSONException e){throw new IllegalStateException(e);}
+    }
+    static Project load(String s) throws JSONException {
+        JSONObject j=new JSONObject(s); Project p=new Project();
+        p.name=j.getString("name"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
+        JSONArray b=j.getJSONArray("bin"),t=j.getJSONArray("cuts"),m=j.getJSONArray("marks");
+        for(int i=0;i<b.length();i++)p.bin.add(new Clip(b.getJSONObject(i)));
+        for(int i=0;i<t.length();i++)p.cuts.add(new Clip(t.getJSONObject(i)));
+        for(int i=0;i<m.length();i++)p.markers.add(m.getLong(i));
+        p.musicGain=j.getInt("gain");p.musicFade=j.getInt("fade");p.musicStart=j.getLong("at");
+        if(j.has("music"))p.music=new Clip(j.getJSONObject("music"));
+        p.seek(j.getLong("cursor")); return p;
+    }
+}

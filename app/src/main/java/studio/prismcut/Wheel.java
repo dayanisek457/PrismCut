@@ -1,0 +1,32 @@
+package studio.prismcut;
+import android.graphics.*;
+import android.view.*;
+
+final class Wheel extends View {
+    final Editor host;final int[] values;final int slot;final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+    Wheel(Editor host,int[] values,int slot){
+        super(host);this.host=host;this.values=values;this.slot=slot;
+        setContentDescription((slot==9?"Shadow":slot==11?"Midtone":"Highlight")+" color balance");
+    }
+    float radius(){return Math.max(1,Math.min(getWidth(),getHeight())*.43f);}
+    protected void onDraw(Canvas c){
+        float r=radius(),x=getWidth()*.5f,y=getHeight()*.5f;
+        pen.setShader(new SweepGradient(x,y,new int[]{0xffee6464,0xffdc68df,0xff6578f6,0xff60d3d5,0xff71d97d,0xfff0d969,0xffee6464},null));
+        c.drawCircle(x,y,r,pen);
+        pen.setShader(new RadialGradient(x,y,r,0xff838994,0x40838994,Shader.TileMode.CLAMP));
+        c.drawCircle(x,y,r,pen);pen.setShader(null);
+        float px=x+r*values[slot]/100,py=y+r*values[slot+1]/100;
+        pen.setColor(Color.BLACK);c.drawCircle(px,py,host.dp(5),pen);
+        pen.setColor(Color.WHITE);c.drawCircle(px,py,host.dp(3),pen);
+    }
+    public boolean onTouchEvent(MotionEvent e){
+        if(e.getAction()==MotionEvent.ACTION_DOWN){
+            host.pause();host.snapshot();getParent().requestDisallowInterceptTouchEvent(true);
+        }
+        float x=(e.getX()-getWidth()*.5f)/radius(),y=(e.getY()-getHeight()*.5f)/radius();
+        float k=(float)Math.hypot(x,y);float scale=k<.09?0:100/Math.max(1,k);
+        values[slot]=Math.round(x*scale);values[slot+1]=Math.round(y*scale); invalidate();
+        if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL)host.commitSlider();
+        return true;
+    }
+}

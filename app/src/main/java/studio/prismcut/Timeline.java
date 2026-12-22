@@ -1,0 +1,120 @@
+package studio.prismcut;
+
+import android.graphics.*;
+import android.view.*;
+import java.util.Locale;
+import studio.prismcut.Project.Clip;
+
+/** Project overview plus a pannable detail ruler. Touch either to scrub. */
+final class Timeline extends View {
+    final Editor host;
+    final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+    final float d;
+    float zoom=1, scroll, initialX, initialScroll;
+    boolean panning, overview;
+    Timeline(Editor host){
+        super(host); this.host=host; d=getResources().getDisplayMetrics().density;
+        setContentDescription("Timeline. Drag the ruler to seek. Drag clips sideways to pan when zoomed.");
+    }
+    float viewWidth(){return Math.max(1,getWidth()-60*d);}
+    float scale(){return viewWidth()*zoom/Math.max(1,host.p.total());}
+    float x(long time){return 52*d+time*scale()-scroll;}
+    void zoomBy(float factor){
+        zoom=Math.min(128,Math.max(1,zoom*factor));scroll=host.p.cursor*scale()-viewWidth()/2;clamp();invalidate();
+    }
+    void clamp(){scroll=Math.min(Math.max(0,scroll),viewWidth()*(zoom-1));}
+    void follow(){
+        if(x(host.p.cursor)<52*d||x(host.p.cursor)>getWidth()-8*d){
+            scroll=host.p.cursor*scale()-viewWidth()*.35f;clamp();
+        }
+        invalidate();
+    }
+    void rect(Canvas canvas,int color,float l,float t,float r,float b){
+        brush.setColor(color);canvas.drawRect(l,t,r,b,brush);
+    }
+    void label(Canvas canvas,String text,float x,float y,int color){
+        brush.setTextSize(11*d);brush.setColor(color);canvas.drawText(text,x,y,brush);
+    }
+    static String time(long ms){
+        return String.format(Locale.US,"%02d:%02d:%02d.%02d",ms/3600000,ms/60000%60,ms/1000%60,ms%1000/10);
+    }
+    @Override public void onDraw(Canvas canvas){
+        Project p=host.p;
+        int w=getWidth(), h=getHeight();
+        canvas.drawColor(0xff14171d);
+        float start=52*d,bottom=h-6*d,audio=bottom-23*d,video=audio-23*d,top=43*d;
+        for(float line:new float[]{top,video,audio})rect(canvas,0xff252a33,0,line,w,line+d);
+        label(canvas,"ALL",10*d,16*d,Editor.MUTED);
+        label(canvas,"V1",14*d,(top+video)/2+4*d,0xffa0c4ff);
+        label(canvas,"A1",14*d,video+15*d,Editor.ACCENT);
+        label(canvas,"A2",14*d,audio+15*d,0xffc7afff);
+        rect(canvas,0xff282e38,start,5*d,w-8*d,19*d);
+        if(p.cuts.isEmpty()){label(canvas,"Import a video or photo to start a timeline",start+12*d,(top+video)/2+4*d,Editor.MUTED);return;}
+        canvas.save();canvas.clipRect(start,0,w-7*d,h);
+        long step=100;
+        while(step*scale()<75*d)step*=2;
+        for(long t=(long)(scroll/scale()/step)*step;t<=p.total()&&x(t)<w;t+=step){
+            float xx=x(t);
+            rect(canvas,0xff454b55,xx,29*d,xx+d,42*d);
+            label(canvas,String.format(Locale.US,"%d:%02d.%d",t/60000,t/1000%60,t/100%10),xx+4*d,37*d,Editor.MUTED);
+        }
+        long position=0;
+        for(int i=0;i<p.cuts.size();i++){
+            Clip c=p.cuts.get(i);long end=position+c.duration();
+            float l=x(position),r=x(end),mini=start+viewWidth()*position/p.total();
+            rect(canvas,i==p.selected?Editor.ACCENT:0xff546881,mini,5*d,start+viewWidth()*end/p.total()-d,19*d);
+            position=end;
+            if(r<start||l>w)continue;
+            canvas.save();canvas.clipRect(l,top,r,bottom);
+            rect(canvas,0xff32496b,l,top,r-d,video-d);
+            Bitmap thumb=host.thumbs.get(c.uri);
+            if(thumb!=null){
+                float wide=(video-top)*thumb.getWidth()/thumb.getHeight();
+                wide=Math.max(24*d,Math.min(wide,144*d));
+                for(float left=l+Math.max(0,(int)((start-l)/wide))*wide;left<Math.min(w,r);left+=wide){
+                    canvas.drawBitmap(thumb,null,new RectF(left,top,left+wide,video-d),null);
+                }
+            }
+            rect(canvas,0xa510131b,l,video-19*d,r-d,video);
+            label(canvas,(c.title.isEmpty()?"":"T  •  ")+c.name,Math.max(start,l)+7*d,video-6*d,Color.WHITE);
+            rect(canvas,c.still()?0xff202732:0xff18483f,l,video+d,r-d,audio-d);
+            label(canvas,c.still()?"Still":c.gain==0?"Muted":c.gain+"%   ·   "+c.speed+"%",Math.max(start,l)+7*d,video+15*d,Editor.ACCENT);
+            if(i==p.selected){
+                brush.setColor(Editor.ACCENT);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
+                canvas.drawRect(l+d,top+d,r-2*d,audio-d,brush);brush.setStyle(Paint.Style.FILL);
+            }
+            canvas.restore();
+        }
+        if(p.music!=null){
+            float l=x(p.musicStart),r=x(Math.min(p.total(),p.musicStart+p.music.out-p.music.in));
+            canvas.save();canvas.clipRect(l,audio,r,bottom);
+            rect(canvas,0xff4c376d,l,audio+d,r,bottom);
+            label(canvas,p.music.name+"   ·   "+p.musicGain+"%",Math.max(start,l)+7*d,audio+16*d,0xffe6d9ff);
+            canvas.restore();
+        }
+        for(long t:p.markers)if(t<=p.total())rect(canvas,0xffffbf58,x(t)-2*d,21*d,x(t)+2*d,32*d);
+        float head=x(p.cursor);
+        rect(canvas,0xffff6b66,head-d,22*d,head+d,h);
+        rect(canvas,0xffff6b66,head-5*d,21*d,head+5*d,26*d);
+        float mini=start+viewWidth()*p.cursor/p.total();
+        rect(canvas,Color.WHITE,mini-d,4*d,mini+d,20*d);
+        canvas.restore();
+    }
+    @Override public boolean onTouchEvent(MotionEvent event){
+        float px=event.getX();
+        if(host.p.cuts.isEmpty())return true;
+        switch(event.getActionMasked()){
+            case MotionEvent.ACTION_DOWN:
+                initialX=px; initialScroll=scroll; panning=false; overview=event.getY()<22*d;
+                host.pause(); break;
+            case MotionEvent.ACTION_MOVE:
+                if(zoom>1&&!overview&&event.getY()>43*d&&Math.abs(initialX-px)>6*d)panning=true;
+                if(panning){scroll=initialScroll+initialX-px;clamp();invalidate();return true;}break;
+            case MotionEvent.ACTION_CANCEL:return true;
+            case MotionEvent.ACTION_UP: if(panning)return true;break;
+            default:return true;
+        }
+        long t=(long)(overview?(px-52*d)*host.p.total()/viewWidth():(px-52*d+scroll)/scale());
+        host.seek(t);return true;
+    }
+}
