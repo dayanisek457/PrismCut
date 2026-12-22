@@ -65,10 +65,12 @@ final class Render {
                 matrix.postTranslate(c.panX*.01f,-c.panY*.01f);
                 fx.add((MatrixTransformation)time->matrix);
             }
+            if(c.blur>0)fx.add(new GaussianBlur(c.blur*.5f));
+            if(c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
-                .setEffects(new Effects(c.still()?Collections.emptyList():audio(c.gain,c.out-c.in,0),fx));
+                .setEffects(new Effects(c.still()?Collections.emptyList():audio(c.gain,c.out-c.in,c.soundFade),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
             if(c.speed!=100){
                 final float rate=c.speed*.01f;
@@ -82,6 +84,8 @@ final class Render {
             starts[index+1]=starts[index]+c.duration()*1000L; index++;
         }
         List<EditedMediaItemSequence> tracks=new ArrayList<>();
+        Composite overlay=p.layered()?new Composite(p,w,h):null;
+        if(overlay!=null)tracks.add(overlay.v2(p.total()));
         tracks.add(EditedMediaItemSequence.withAudioAndVideoFrom(list));
         if(p.music!=null && p.musicStart<p.total()){
             Clip song=p.music;
@@ -95,6 +99,7 @@ final class Render {
         }
         Composition.Builder composition=new Composition.Builder(tracks)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
+        if(overlay!=null)composition.setVideoCompositorSettings(overlay);
         if(Arrays.stream(fades).anyMatch(f->f>0)){
             RgbMatrix dip=(us,hdr)->{
                 int k=Arrays.binarySearch(starts,us);

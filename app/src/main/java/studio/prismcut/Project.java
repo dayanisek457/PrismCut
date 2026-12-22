@@ -10,6 +10,7 @@ final class Project {
     static final class Clip {
         String uri="", name="", mime="", title="";
         long length, in, out;
+        int soundFade,blur,grain,sharpen,glow,pixel,fringe;
         int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
         boolean fill;
         int[] grade=new int[COUNT];
@@ -35,6 +36,8 @@ final class Project {
         long sourceAt(long offset){return in+Math.round(offset*speed/100.0);}
         Clip(){}
         Clip(JSONObject j) throws JSONException {
+            soundFade=j.optInt("soundFade");blur=j.optInt("blur");grain=j.optInt("grain");
+            sharpen=j.optInt("sharpen");glow=j.optInt("glow");pixel=j.optInt("pixel");fringe=j.optInt("fringe");
             uri=j.getString("uri"); name=j.getString("name"); mime=j.getString("mime");
             length=j.getLong("length"); in=j.getLong("in"); out=j.getLong("out");
             speed=j.getInt("speed"); gain=j.getInt("gain"); turn=j.getInt("turn");
@@ -55,7 +58,8 @@ final class Project {
         JSONObject json() throws JSONException {
             JSONArray chain=new JSONArray();
             for(int[] values:nodes){JSONArray a=new JSONArray();for(int v:values)a.put(v);chain.put(a);}
-            return new JSONObject().put("uri",uri).put("name",name).put("mime",mime)
+            return new JSONObject().put("soundFade",soundFade).put("blur",blur).put("grain",grain)
+                .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
                 .put("length",length).put("in",in).put("out",out).put("speed",speed)
                 .put("gain",gain).put("turn",turn).put("zoom",zoom).put("fill",fill)
                 .put("fade",fade).put("title",title).put("textY",textY).put("textSize",textSize)
@@ -112,6 +116,21 @@ final class Project {
         if(next>=0&&next<cuts.size()){Collections.swap(cuts,selected,next);select(next);}
     }
     void remove(){if(current()!=null){cuts.remove(selected);select(selected);}}
+    final ArrayList<Layer> layers=new ArrayList<>();
+    boolean hideLayers;
+    boolean layered(){return !hideLayers&&!layers.isEmpty()&&layers.get(0).at<total();}
+    Layer layerAt(long ms){for(Layer l:layers)if(ms>=l.at&&ms<l.end())return l;return null;}
+    boolean place(Layer l,long start){
+        long limit=total();
+        for(Layer other:layers)if(other!=l){
+            if(other.at<=start&&other.end()>start)return false;
+            if(other.at>start)limit=Math.min(limit,other.at);
+        }
+        if(start<0||limit-start<80)return false;
+        l.at=start;l.clip.out=Math.min(l.clip.out,l.clip.in+limit-start);
+        if(!layers.contains(l))layers.add(l);
+        layers.sort(Comparator.comparingLong(a->a.at));return true;
+    }
     String save(){
         try{
             JSONArray b=new JSONArray(),t=new JSONArray(),m=new JSONArray();
@@ -120,6 +139,8 @@ final class Project {
             JSONObject j=new JSONObject().put("name",name).put("bin",b).put("cuts",t)
                 .put("mbps",mbps).put("codec",codec).put("fps",fps).put("shape",shape).put("resolution",resolution).put("cursor",cursor)
                 .put("marks",m).put("gain",musicGain).put("fade",musicFade).put("at",musicStart);
+            JSONArray v2=new JSONArray();for(Layer l:layers)v2.put(l.json());
+            j.put("layers",v2).put("hideLayers",hideLayers);
             if(music!=null)j.put("music",music.json());
             return j.toString();
         }catch(JSONException e){throw new IllegalStateException(e);}
@@ -132,6 +153,8 @@ final class Project {
         for(int i=0;i<t.length();i++)p.cuts.add(new Clip(t.getJSONObject(i)));
         for(int i=0;i<m.length();i++)p.markers.add(m.getLong(i));
         p.musicGain=j.getInt("gain");p.musicFade=j.getInt("fade");p.musicStart=j.getLong("at");
+        JSONArray layers=j.optJSONArray("layers");if(layers!=null)for(int i=0;i<layers.length();i++)p.layers.add(new Layer(layers.getJSONObject(i)));
+        p.hideLayers=j.optBoolean("hideLayers");
         if(j.has("music"))p.music=new Clip(j.getJSONObject("music"));
         p.seek(j.getLong("cursor")); return p;
     }

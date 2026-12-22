@@ -65,4 +65,24 @@ public class ProjectTest {
         Project copy=Project.load(p.save());assertEquals(20,copy.mbps);assertEquals(24,copy.fps);
         assertEquals(1,copy.codec);assertArrayEquals(p.current().grade,copy.current().grade);
     }
+    @Test public void twoShotsShareOverlayTrack(){
+        Project p=demo();Layer a=new Layer(p.current(),0),b=new Layer(p.current(),0);
+        assertTrue(p.place(a,7000));assertEquals(10000,a.end());
+        assertTrue(p.place(b,1000));assertEquals(7000,b.end());
+        assertFalse(p.place(a,2000));assertEquals(7000,a.at);
+        assertEquals(b,p.layers.get(0));
+    }
+    @Test public void opacityAndMotion(){
+        Layer l=new Layer(demo().current(),1000);l.motion=true;l.x=-100;l.endX=100;l.fade=500;
+        assertEquals(0,l.frame(6000)[0],.001);
+        assertEquals(.5,l.frame(1250)[3],.001);
+        assertEquals(0,l.frame(11000)[3],.001);
+    }
+    @Test public void layersAndEffectsPersist() throws Exception{
+        Project p=demo();p.current().glow=27;p.current().soundFade=600;
+        Layer l=new Layer(p.current(),0);p.place(l,500);l.endSize=80;l.motion=true;
+        Project q=Project.load(p.save());assertTrue(q.layered());assertEquals(80,q.layers.get(0).endSize);
+        assertEquals(27,q.current().glow);assertEquals(600,q.current().soundFade);
+        assertEquals(p.save(),q.save());
+    }
 }

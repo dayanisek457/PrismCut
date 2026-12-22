@@ -2,7 +2,15 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.2.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.3.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+
+## New in 0.3.0
+
+- **Cut → V2 Layers → Place at playhead** puts a media pool item over the main edit. Import adds a V1 copy too. Remove that copy from the timeline if you only want the source in the pool. Pick **Full frame** for B-roll with uninterrupted V1 sound or **Inset** for picture-in-picture.
+- Select an overlay from the list. Set the start position, size and opacity. Tap **Animate to end** to set a second transform. The motion eases in and out. **Dissolve edges** fades the overlay into and out of the main picture. Use **Trim end here** or move the overlay to an empty position. It stops at the next overlay or the timeline end. V2 positions stay at absolute times when you trim V1.
+- **Effects** changes the selected main shot. Combine blur, sharpening, glow, color fringing, pixelation and moving grain. **Reset effects** keeps your color nodes.
+- **Mixer** adds a paired fade to the selected shot's original audio independently of music fades.
+- Compositing needs concurrent video decoding. If preview fails, disable V2 and compare. A disabled V2 track is omitted on export too.
 
 ## First edit
 
@@ -30,7 +38,7 @@ Project metadata is saved in private app storage. Media stays at its original lo
 
 ## Current limits
 
-- One sequential video or photo track, its source audio, a music track and one single-line title per shot. There is no stacked video compositing or overlapping dissolve.
+- One main video or photo track, one silent overlay track, original audio, one music bed and a single-line title on each main shot. V2 shots cannot overlap each other. Main-track cuts have no cross-dissolve.
 - SDR H.264 or H.265 with AAC in an MP4 render. Codec and resolution availability depend on Android's decoders, GPU and encoder. 2160 is a requested short edge. Try 720p first. The preview uses a short edge up to 720 pixels and frame grabs use the displayed surface.
 - The color wheels approximate lift, gamma, gain and offset with three tonal masks and a global adjustment. The histogram samples a downscaled surface. This is not a calibrated monitoring system.
 - There is no BRAW pipeline, Fusion, Fairlight, motion tracking, neural masking, professional HDR mastering, shared cloud project library, or DRP and DRA exchange.
@@ -47,7 +55,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 On Windows use gradlew.bat. A debug build has its own local signing identity. To create a personal release, use Android Studio's signed APK wizard or run `./gradlew assembleRelease` and sign the unsigned APK with your own persistent keystore. Keep that key private and back it up. Android requires matching signing identities for in-place updates. The signing key used for the initial personal APK is outside this repository.
 
-The unit suite covers split timing, trim boundaries, selection, reordering, serialization, frame dimensions, node independence and bypass state. See [iPad workflow comparison](COMPARISON.md) for limitations by task. A device smoke test is described in [TESTING.md](TESTING.md).
+The unit suite covers split timing, trim boundaries, selection, reordering, serialization, frame dimensions, node independence, bypass state, V2 placement, animation, fades and effects persistence. See [iPad workflow comparison](COMPARISON.md) for limitations by task. A device smoke test is described in [TESTING.md](TESTING.md).
 
 ## Design references
 

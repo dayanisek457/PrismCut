@@ -1,0 +1,47 @@
+package studio.prismcut;
+import androidx.media3.common.*;
+import androidx.media3.common.util.Size;
+import androidx.media3.effect.*;
+import androidx.media3.transformer.*;
+import java.util.*;
+
+/** Media3 draws the first video sequence on top. Invisible gaps preserve the lower track. */
+final class Composite implements VideoCompositorSettings {
+    private final Size canvas;
+    private final List<Layer> layers;
+    private final OverlaySettings normal=new StaticOverlaySettings.Builder().build();
+    private final OverlaySettings clear=new StaticOverlaySettings.Builder().setAlphaScale(0).build();
+    Composite(Project p,int w,int h){
+        canvas=new Size(w,h);
+        try{layers=Project.load(p.save()).layers;}catch(Exception e){throw new IllegalStateException(e);}
+    }
+    EditedMediaItemSequence v2(long duration){
+        EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_VIDEO));
+        long position=0;
+        for(Layer l:layers){
+            if(l.at>=duration)break;
+            if(l.at>position)track.addGap((l.at-position)*1000);
+            long length=Math.min(duration,l.end())-l.at;
+            Project.Clip c=l.clip;
+            List<Effect> effects=new ArrayList<>();
+            effects.add(Presentation.createForWidthAndHeight(canvas.getWidth(),canvas.getHeight(),c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
+            EditedMediaItem.Builder media=new EditedMediaItem.Builder(Render.source(c,c.in,c.in+length))
+                .setDurationUs((c.still()?length:c.length)*1000).setRemoveAudio(true)
+                .setEffects(new Effects(Collections.emptyList(),effects));
+            if(c.still())media.setFrameRate(30);
+            track.addItem(media.build());position=l.at+length;
+        }
+        if(duration>position)track.addGap((duration-position)*1000);
+        return track.build();
+    }
+    public Size getOutputSize(List<Size> sizes){return canvas;}
+    public OverlaySettings getOverlaySettings(int inputId,long timeUs){
+        if(inputId!=0)return normal;
+        long ms=timeUs/1000;
+        for(Layer l:layers)if(ms>=l.at&&ms<l.end()){
+            float[] f=l.frame(ms);
+            return new StaticOverlaySettings.Builder().setScale(f[2],f[2]).setAlphaScale(f[3]).setBackgroundFrameAnchor(f[0],f[1]).build();
+        }
+        return clear;
+    }
+}

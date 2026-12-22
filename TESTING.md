@@ -21,3 +21,10 @@ adb push chart.mp4 /sdcard/Download/
 ```sh
 ffprobe -v error -show_entries stream=codec_name,width,height,duration -of json export.mp4
 ```
+
+## Compositing regression
+
+- Start with a ten-second V1 clip with visible motion and audio. Add a contrasting V2 source at two seconds and trim its end to six seconds. Confirm V1 sound continues and no V2 sound is audible.
+- Set an inset to travel from left to right with a 500 ms dissolve. Inspect 1.9, 2.25, 4, 5.75 and 6.1 seconds in preview and exported H.264. Check for black frames during the gaps and compare with V2 disabled.
+- Add a second overlay after a gap. Reopen the project and confirm both overlays retain their times. Try still overlays, portrait output, music and speed changes separately.
+- Apply each main clip effect in isolation. Reset the effects and confirm the grade remains. Check original audio fades with a steady tone while the music track plays.

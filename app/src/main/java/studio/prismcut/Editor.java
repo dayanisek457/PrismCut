@@ -153,6 +153,7 @@ public final class Editor extends Activity {
         boolean grade=colorPage()&&!expanded;
         dock.setVisibility(grade?View.VISIBLE:View.GONE);
         reel.setVisibility(grade&&getResources().getConfiguration().screenHeightDp>=560?View.VISIBLE:View.GONE);
+        timeline.getLayoutParams().height=dp(stripHeight+(p.layers.isEmpty()?0:26));timeline.requestLayout();
         timeline.setVisibility(expanded||grade?View.GONE:View.VISIBLE);
         strip.setVisibility(expanded||grade||page==3?View.GONE:View.VISIBLE);
         sideScroll.getLayoutParams().width=dp(page==1?Math.max(240,(int)(width*.34f)):Math.min(326,Math.max(232,width/4)));
@@ -165,7 +166,7 @@ public final class Editor extends Activity {
         if(screen.getWidth()!=sw||screen.getHeight()!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
     }
     void gotoPage(int k){
-        pause();page=k;expanded=false;layoutPanels();navigation();inspector(true);timeline.follow();
+        pause();page=k;expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
     }
     void navigation(){
         top.removeAllViews();bottom.removeAllViews();
@@ -180,7 +181,7 @@ public final class Editor extends Activity {
         project=button(top,p.name+"   ▾",this::projects,PANEL,1);
         btn(top,"↶",()->history(undo,redo)).setContentDescription("Undo");
         btn(top,"↷",()->history(redo,undo)).setContentDescription("Redo");
-        if(page==0)button(top,"Inspector",()->{showInspector=!showInspector;expanded=false;layoutPanels();navigation();},showInspector?ACTIVE:PANEL,0);
+        if(page==0||page>=5)button(top,"Inspector",()->{if(page>=5){showInspector=true;gotoPage(0);return;}showInspector=!showInspector;expanded=false;layoutPanels();navigation();},showInspector?ACTIVE:PANEL,0);
         if(page==1||page==4)button(top,bypass?"Original":"Graded",()->{pause();bypass=!bypass;preview();navigation();},bypass?ACTIVE:PANEL,0);
         if(width>=740)button(top,"Mixer",()->gotoPage(page==2?0:2),page==2?ACTIVE:PANEL,0);
         button(top,page==3?"Render":"Export",this::export,ACTIVE,0);
@@ -188,7 +189,7 @@ public final class Editor extends Activity {
         fill(bottom);
         String[] pages={"Photo","Cut","Color","Deliver"};int[] keys={4,0,1,3};
         for(int i=0;i<keys.length;i++){
-            int k=keys[i];TextView tab=button(bottom,pages[i],()->gotoPage(k),page==k||page==2&&k==0?ACTIVE:0xff121212,0);
+            int k=keys[i];TextView tab=button(bottom,pages[i],()->gotoPage(k),page==k||(page==2||page>=5)&&k==0?ACTIVE:0xff121212,0);
             tab.setMinWidth(dp(width>=830?100:70));
         }
         fill(bottom);
@@ -211,6 +212,8 @@ public final class Editor extends Activity {
         if(getResources().getConfiguration().screenWidthDp<740)btn(tools,"Mixer",()->gotoPage(2));
         btn(tools,"Source",()->{if(p.bin.isEmpty())pick(IMPORT);else new AlertDialog.Builder(this)
             .setTitle("Media pool").setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->source(p.bin.get(i))).show();});
+        button(tools,"V2 Layers",()->gotoPage(page==5?0:5),page==5?ACTIVE:BUTTON,0);
+        button(tools,"Effects",()->gotoPage(page==6?0:6),page==6?ACTIVE:BUTTON,0);
         btn(tools,"Trim in",()->cut(-1));btn(tools,"Split",()->cut(0));btn(tools,"Trim out",()->cut(1));
         btn(tools,"‹ Move",()->change(()->p.move(-1)));btn(tools,"Move ›",()->change(()->p.move(1)));
         btn(tools,"Duplicate",()->change(()->{int i=p.selected+1;p.cuts.add(i,p.current().copy());p.select(i);}));
@@ -257,8 +260,12 @@ public final class Editor extends Activity {
         status.setVisibility(View.GONE);
         if(p.current()==null){release();return;}
         try{
+            if(player!=null&&multi!=p.layered())release();
             if(player==null){
-                player=new CompositionPlayer.Builder(this).build();
+                multi=p.layered();
+                CompositionPlayer.Builder builder=new CompositionPlayer.Builder(this);
+                if(multi)builder.setVideoGraphFactory(new androidx.media3.effect.MultipleInputVideoGraph.Factory());
+                player=builder.build();
                 CompositionPlayer watched=player;
                 player.addListener(new Player.Listener(){
                     public void onPlayerError(PlaybackException ex){
@@ -501,9 +508,67 @@ public final class Editor extends Activity {
             hint(side,"Use Color for individual shots and Audio to mix a soundtrack. Your project saves automatically.");
         }else{
             header(side,(p.selected+1)+" / "+p.cuts.size()+"    "+c.name);
-            if(page==0)cutPanel(c);else if(colorPage())colorPanel(c);else audioPanel(c);
+            if(page==5)layersPanel();else if(page==6)fxPanel(c);else if(page==0)cutPanel(c);else if(colorPage())colorPanel(c);else audioPanel(c);
         }
         sideScroll.post(()->sideScroll.scrollTo(0,y));
+    }
+    Layer editing;
+    boolean multi;
+    void addLayer(){
+        if(p.current()==null){toast("Add the main footage first");return;}
+        pause();
+        if(p.layerAt(p.cursor)!=null){toast("Choose an empty V2 position");return;}
+        new AlertDialog.Builder(this).setTitle("Place on V2 at "+Timeline.time(p.cursor))
+          .setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->{
+              Layer next=new Layer(p.bin.get(i),p.cursor);
+              String before=p.save();
+              if(!p.place(next,p.cursor)){toast("Choose a longer empty range");return;}
+              undo.push(before);redo.clear();p.hideLayers=false;editing=next;page=5;applyEdit();
+          }).show();
+    }
+    void layersPanel(){
+        header(side,"V2    /    OVERLAYS");
+        full(side,"＋   Place at playhead",this::addLayer,ACTIVE);
+        if(p.layers.isEmpty()){hint(side,"Import footage into the pool first. Remove any unwanted V1 copies, then place a shot here.");return;}
+        full(side,p.hideLayers?"Enable V2":"Disable V2",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
+        if(!p.layers.contains(editing))editing=p.layers.get(0);
+        for(Layer item:p.layers)full(side,Timeline.time(item.at).substring(3)+"    "+item.clip.name,()->{
+            editing=item;seek(item.at);inspector(false);
+        },item==editing?ACTIVE:BUTTON);
+        Layer l=editing;
+        LinearLayout row=row(side);
+        button(row,"Full frame",()->change(()->{l.size=100;l.x=l.y=0;l.clip.fill=true;l.motion=false;}),BUTTON,1);
+        button(row,"Inset",()->change(()->{l.size=38;l.x=54;l.y=-54;l.clip.fill=false;l.motion=false;}),BUTTON,1);
+        full(side,"Move to playhead",()->change(()->{if(!p.place(l,p.cursor))toast("V2 is occupied or too short");}),BUTTON);
+        full(side,"Trim end here",()->change(()->{
+            if(p.cursor>l.at+80&&p.cursor<=l.end())l.clip.out=l.clip.in+p.cursor-l.at;
+            else toast("Seek inside this layer");
+        }),BUTTON);
+        full(side,"Remove layer",()->change(()->p.layers.remove(l)),BUTTON);
+        header(side,"TRANSFORM    /    START");
+        slider("Size (%)",5,160,l.size,v->l.size=v);
+        slider("X",-100,100,l.x,v->l.x=v);slider("Y",-100,100,l.y,v->l.y=v);
+        slider("Opacity",0,100,l.opacity,v->l.opacity=v);
+        slider("Dissolve edges (ms)",0,2500,l.fade,v->l.fade=v);
+        full(side,l.motion?"Disable motion":"Animate to end",()->{
+            snapshot();l.motion=!l.motion;persist();inspector(false);preview();
+        },l.motion?ACTIVE:BUTTON);
+        if(l.motion){
+            header(side,"TRANSFORM    /    END");
+            slider("Size (%)",5,160,l.endSize,v->l.endSize=v);
+            slider("X",-100,100,l.endX,v->l.endX=v);slider("Y",-100,100,l.endY,v->l.endY=v);
+            slider("Opacity",0,100,l.endOpacity,v->l.endOpacity=v);
+        }
+    }
+    void fxPanel(Clip c){
+        header(side,"CLIP EFFECTS");
+        full(side,"Reset effects",()->change(()->{c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
+        slider("Gaussian blur",0,40,c.blur,v->c.blur=v);
+        slider("Sharpen",0,100,c.sharpen,v->c.sharpen=v);
+        slider("Highlight glow",0,100,c.glow,v->c.glow=v);
+        slider("Film grain",0,100,c.grain,v->c.grain=v);
+        slider("RGB separation",0,100,c.fringe,v->c.fringe=v);
+        slider("Mosaic (px)",0,90,c.pixel,v->c.pixel=v);
     }
     void cutPanel(Clip c){
         full(side,c.title.isEmpty()?"＋  Add title":"Edit title  ·  "+c.title,()->input("Title for this shot",c.title,s->change(()->c.title=s)),BUTTON);
@@ -612,6 +677,7 @@ public final class Editor extends Activity {
     }
     void audioPanel(Clip c){
         if(!c.still()){
+            slider("Clip fade in/out (ms)",0,3000,c.soundFade,v->c.soundFade=v);
             slider("Clip volume (%)",0,150,c.gain,v->c.gain=v);
             full(side,c.gain==0?"Restore audio":"Mute clip",()->change(()->c.gain=c.gain==0?100:0),BUTTON);
         }

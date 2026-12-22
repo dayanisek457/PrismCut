@@ -43,6 +43,18 @@ final class Timeline extends View {
         int w=getWidth(), h=getHeight();
         canvas.drawColor(0xff191919);
         float start=52*d,bottom=h-6*d,audio=bottom-23*d,video=audio-23*d,top=43*d;
+        if(!p.layers.isEmpty()){
+            label(canvas,"V2",14*d,60*d,0xffd9b2ef);
+            canvas.save();canvas.clipRect(start,top,w-7*d,top+25*d);
+            for(Layer l:p.layers){
+                float a=x(l.at),b=x(Math.min(l.end(),p.total()));
+                canvas.save();canvas.clipRect(a,top,b,top+24*d);
+                rect(canvas,p.hideLayers?0xff393939:l==host.editing?0xff8247af:0xff574079,a,top,b-d,top+24*d);
+                label(canvas,(l.motion?"◆  ":"")+l.clip.name,Math.max(a,start)+5*d,top+16*d,Color.WHITE);
+                canvas.restore();
+            }
+            canvas.restore();top+=26*d;
+        }
         for(float line:new float[]{top,video,audio})rect(canvas,0xff393939,0,line,w,line+d);
         label(canvas,"ALL",10*d,16*d,Editor.MUTED);
         label(canvas,"V1",14*d,(top+video)/2+4*d,0xffa0c4ff);
@@ -123,6 +135,10 @@ final class Timeline extends View {
             default:return true;
         }
         long t=(long)(overview?(px-52*d)*host.p.total()/viewWidth():(px-52*d+scroll)/scale());
-        host.seek(t);return true;
+        host.seek(t);
+        if(event.getActionMasked()==MotionEvent.ACTION_UP&&event.getY()>=43*d&&event.getY()<69*d&&host.p.layerAt(t)!=null){
+            host.editing=host.p.layerAt(t);host.gotoPage(5);
+        }
+        return true;
     }
 }
