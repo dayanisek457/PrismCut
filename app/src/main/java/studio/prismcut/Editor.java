@@ -23,18 +23,26 @@ import static studio.prismcut.Project.*;
 import static android.view.ViewGroup.LayoutParams.*;
 
 public final class Editor extends Activity {
-    static final int PANEL=0xff1a1e25, BG=0xff101216, BUTTON=0xff2a303a, TEXT=0xffe6ebf2,
-        MUTED=0xff9caabf, ACCENT=0xff70e8c4, ACTIVE=0xff20433e;
+    static final int PANEL=0xff242424, BG=0xff151515, BUTTON=0xff323232, TEXT=0xffeeeeee,
+        MUTED=0xffaaaaaa, ACCENT=0xffff824a, ACTIVE=0xff3a302c;
     static final int IMPORT=10, MUSIC=11, SAVE=12, PHOTO=13;
     final Handler ui=new Handler(Looper.getMainLooper());
     final ExecutorService io=Executors.newSingleThreadExecutor();
     final Map<String,Bitmap> thumbs=new HashMap<>();
+    final Map<String,Bitmap[]> strips=new HashMap<>();
     final HashSet<String> requested=new HashSet<>();
     final ArrayDeque<String> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
     Project p=new Project();
     String key;
     SharedPreferences prefs;
-    int page=0;
+    int page=0, palette=0, scopeMode=1;
+    boolean poolOpen=true, showInspector=false;
+    LinearLayout dock, bottom, film;
+    HorizontalScrollView reel, strip;
+
+    
+    int stripHeight;
+    boolean colorPage(){return page==1||page==4;}
     int[] copied;
     Bitmap stillFrame;
     boolean bypass,active,busy,expanded;
@@ -69,7 +77,7 @@ public final class Editor extends Activity {
     TextView button(LinearLayout row,String name,Runnable action,int bg,float weight){
         TextView v=label(name,13,bg==ACCENT?BG:bg==ACTIVE?ACCENT:TEXT);
         v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.create("sans-serif-medium",0));
-        GradientDrawable shape=new GradientDrawable();shape.setColor(bg);shape.setCornerRadius(dp(6));
+        GradientDrawable shape=new GradientDrawable();shape.setColor(bg);shape.setCornerRadius(dp(3));
         v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x4470e8c4),shape,null));
         v.setOnClickListener(x->action.run());v.setFocusable(true);v.setMinWidth(dp(40));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(weight>0?0:WRAP_CONTENT,dp(38),weight);
@@ -99,12 +107,12 @@ public final class Editor extends Activity {
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
         });
         setContentView(root);
-        top=box(true,PANEL);top.setPadding(dp(6),0,dp(6),0);add(root,top,MATCH_PARENT,50,0);
+        top=box(true,PANEL);top.setPadding(dp(6),0,dp(6),0);add(root,top,MATCH_PARENT,44,0);
         LinearLayout center=box(true,BG);add(root,center,MATCH_PARENT,0,1);
         binScroll=new ScrollView(this);bin=box(false,PANEL);binScroll.addView(bin);binScroll.setBackgroundColor(PANEL);
         sideScroll=new ScrollView(this);side=box(false,PANEL);sideScroll.addView(side);sideScroll.setBackgroundColor(PANEL);
         int width=getResources().getConfiguration().screenWidthDp;
-        add(center,binScroll,Math.min(214,Math.max(148,width/5)),MATCH_PARENT,0);
+        add(center,binScroll,Math.min(326,Math.max(158,width/4)),MATCH_PARENT,0);
         LinearLayout viewer=box(false,BG);add(center,viewer,0,MATCH_PARENT,1);
         monitor=new FrameLayout(this);monitor.setBackgroundColor(0xff08090b);add(viewer,monitor,MATCH_PARENT,0,1);
         screen=new SurfaceView(this);monitor.addView(screen);
@@ -124,18 +132,31 @@ public final class Editor extends Activity {
         btn(transport,"−",()->seek(p.cursor-33)).setContentDescription("Back 33 milliseconds");
         play=button(transport,"▶",this::toggle,ACCENT,0);play.setContentDescription("Play or pause");
         btn(transport,"+",()->seek(p.cursor+33)).setContentDescription("Advance 33 milliseconds");
-        btn(transport,"⛶",()->{expanded=!expanded;layoutPanels();}).setContentDescription("Toggle side panels");
+        btn(transport,"⛶",()->{expanded=!expanded;layoutPanels();navigation();inspector(false);}).setContentDescription("Toggle side panels");
         side.setPadding(dp(6),0,dp(6),dp(12));bin.setPadding(dp(5),0,dp(5),dp(12));
         add(center,sideScroll,Math.min(328,Math.max(232,width/4)),MATCH_PARENT,0);
-        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+        reel=new HorizontalScrollView(this);film=box(true,0xff121212);reel.addView(film);
+        add(root,reel,MATCH_PARENT,75,0);
+        dock=box(true,PANEL);int sh=getResources().getConfiguration().screenHeightDp;
+        add(root,dock,MATCH_PARENT,Math.max(168,Math.min(286,(int)(sh*.34f))),0);
+        strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
         tools=box(true,BG);strip.addView(tools);add(root,strip,MATCH_PARENT,44,0);
-        timeline=new Timeline(this);add(root,timeline,MATCH_PARENT,Math.max(130,Math.min(186,getResources().getConfiguration().screenHeightDp/4)),0);
+        timeline=new Timeline(this);stripHeight=Math.max(126,Math.min(234,(int)(sh*.28f)));
+        add(root,timeline,MATCH_PARENT,stripHeight,0);
+        bottom=box(true,0xff121212);add(root,bottom,MATCH_PARENT,44,0);
         refresh();persist();
     }
     void layoutPanels(){
         int width=getResources().getConfiguration().screenWidthDp;
-        binScroll.setVisibility(!expanded&&page==0&&width>=880?View.VISIBLE:View.GONE);
-        sideScroll.setVisibility(expanded?View.GONE:View.VISIBLE);
+        binScroll.setVisibility(!expanded&&poolOpen&&(page==0||page==4)&&width>=840&&(!showInspector||width>=1000)?View.VISIBLE:View.GONE);
+        sideScroll.setVisibility(expanded||(!showInspector&&page==0)?View.GONE:View.VISIBLE);
+        boolean grade=colorPage()&&!expanded;
+        dock.setVisibility(grade?View.VISIBLE:View.GONE);
+        reel.setVisibility(grade&&getResources().getConfiguration().screenHeightDp>=560?View.VISIBLE:View.GONE);
+        timeline.setVisibility(expanded||grade?View.GONE:View.VISIBLE);
+        strip.setVisibility(expanded||grade||page==3?View.GONE:View.VISIBLE);
+        sideScroll.getLayoutParams().width=dp(page==1?Math.max(240,(int)(width*.34f)):Math.min(326,Math.max(232,width/4)));
+        sideScroll.requestLayout();
     }
     void fit(){
         int w=monitor.getWidth(),h=monitor.getHeight();if(w*h==0)return;
@@ -143,30 +164,63 @@ public final class Editor extends Activity {
         int sw=Math.round(p.width()*scale),sh=Math.round(p.height()*scale);
         if(screen.getWidth()!=sw||screen.getHeight()!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
     }
+    void gotoPage(int k){
+        pause();page=k;expanded=false;layoutPanels();navigation();inspector(true);timeline.follow();
+    }
     void navigation(){
-        top.removeAllViews();
-        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.prism);add(top,logo,36,36,0);
+        top.removeAllViews();bottom.removeAllViews();
+        int width=getResources().getConfiguration().screenWidthDp;
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.prism);add(top,logo,32,32,0);
         logo.setOnClickListener(v->projects());logo.setContentDescription("Projects");
-        project=button(top,p.name+"  ▾",this::projects,PANEL,1);project.setGravity(Gravity.CENTER_VERTICAL);
-        for(int i=0;i<tabs.length;i++){
-            int k=i;button(top,tabs[i],()->{page=k;expanded=false;layoutPanels();navigation();inspector(true);},page==i?ACTIVE:PANEL,0);
-        }
+        if(width>=840&&(page==0||page==4&&width>=1000))button(top,"Media Pool",()->{
+            poolOpen=!poolOpen;if(poolOpen&&width<1000&&page==0)showInspector=false;
+            expanded=false;layoutPanels();navigation();
+        },binScroll.getVisibility()==View.VISIBLE?ACTIVE:PANEL,0);
+        if(width>=920)button(top,"Import",()->pick(IMPORT),PANEL,0);
+        project=button(top,p.name+"   ▾",this::projects,PANEL,1);
         btn(top,"↶",()->history(undo,redo)).setContentDescription("Undo");
         btn(top,"↷",()->history(redo,undo)).setContentDescription("Redo");
-        button(top,"Export",this::export,ACCENT,0);
+        if(page==0)button(top,"Inspector",()->{showInspector=!showInspector;expanded=false;layoutPanels();navigation();},showInspector?ACTIVE:PANEL,0);
+        if(page==1||page==4)button(top,bypass?"Original":"Graded",()->{pause();bypass=!bypass;preview();navigation();},bypass?ACTIVE:PANEL,0);
+        if(width>=740)button(top,"Mixer",()->gotoPage(page==2?0:2),page==2?ACTIVE:PANEL,0);
+        button(top,page==3?"Render":"Export",this::export,ACTIVE,0);
+        if(width>=830)button(bottom,"Projects",this::projects,0xff121212,0);
+        fill(bottom);
+        String[] pages={"Photo","Cut","Color","Deliver"};int[] keys={4,0,1,3};
+        for(int i=0;i<keys.length;i++){
+            int k=keys[i];TextView tab=button(bottom,pages[i],()->gotoPage(k),page==k||page==2&&k==0?ACTIVE:0xff121212,0);
+            tab.setMinWidth(dp(width>=830?100:70));
+        }
+        fill(bottom);
+        if(width>=830)add(bottom,label(p.width()+" × "+p.height(),12,MUTED),WRAP_CONTENT,40,0);
+    }
+    void filmstrip(){
+        film.removeAllViews();if(!colorPage())return;
+        for(int i=0;i<p.cuts.size();i++){
+            int index=i;Clip c=p.cuts.get(i);
+            LinearLayout card=box(false,i==p.selected?0xffff5d4d:0xff141414);card.setPadding(dp(2),dp(2),dp(2),dp(2));
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(thumbs.get(c.uri));image.setBackgroundColor(BG);
+            add(card,image,96,48,0);TextView text=label((i+1)+"  "+c.name,10,TEXT);text.setBackgroundColor(PANEL);add(card,text,96,18,0);
+            card.setOnClickListener(v->seek(p.start(index)));add(film,card,100,70,0);
+        }
+        reel.post(()->reel.scrollTo(Math.max(0,dp(100)*p.selected-reel.getWidth()/2+dp(50)),0));
     }
     void toolbar(){
         tools.removeAllViews();
         button(tools,"＋ Media",()->pick(IMPORT),ACTIVE,0);
+        if(getResources().getConfiguration().screenWidthDp<740)btn(tools,"Mixer",()->gotoPage(2));
+        btn(tools,"Source",()->{if(p.bin.isEmpty())pick(IMPORT);else new AlertDialog.Builder(this)
+            .setTitle("Media pool").setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->source(p.bin.get(i))).show();});
         btn(tools,"Trim in",()->cut(-1));btn(tools,"Split",()->cut(0));btn(tools,"Trim out",()->cut(1));
         btn(tools,"‹ Move",()->change(()->p.move(-1)));btn(tools,"Move ›",()->change(()->p.move(1)));
         btn(tools,"Duplicate",()->change(()->{int i=p.selected+1;p.cuts.add(i,p.current().copy());p.select(i);}));
         btn(tools,"Delete",()->change(p::remove));
-        btn(tools,"Marker",()->{snapshot();if(!p.markers.add(p.cursor))p.markers.remove(p.cursor);persist();timeline.invalidate();});
+        btn(tools,"Marker",this::toggleMarker);
         btn(tools,"Next mark",()->{Long n=p.markers.higher(p.cursor);if(n==null&&!p.markers.isEmpty())n=p.markers.first();if(n!=null)seek(n);});
         btn(tools,"Zoom −",()->timeline.zoomBy(.5f));btn(tools,"Zoom +",()->timeline.zoomBy(2));
         if(!p.cuts.isEmpty())add(tools,label(Timeline.time(p.total()),12,MUTED),WRAP_CONTENT,40,0);
     }
+    void toggleMarker(){snapshot();if(!p.markers.add(p.cursor))p.markers.remove(p.cursor);persist();timeline.invalidate();}
     void persist(){prefs.edit().putString("current",key).putString(key,p.save()).apply();}
     void snapshot(){undo.push(p.save());if(undo.size()>50)undo.removeLast();redo.clear();}
     void history(ArrayDeque<String> from,ArrayDeque<String> to){
@@ -228,7 +282,7 @@ public final class Editor extends Activity {
                 int old=p.selected;p.seek(player.getCurrentPosition());timeline.follow();if(p.selected!=old)inspector(true);
             }
             updateTime();
-            if(page==1&&scope!=null&&SystemClock.elapsedRealtime()-lastScope>400){
+            if(colorPage()&&scope!=null&&SystemClock.elapsedRealtime()-lastScope>400){
                 lastScope=SystemClock.elapsedRealtime();scope.sample(screen,ui);
             }
             ui.postDelayed(this,65);
@@ -247,7 +301,7 @@ public final class Editor extends Activity {
             case KeyEvent.KEYCODE_DPAD_LEFT:seek(p.cursor-33);return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:seek(p.cursor+33);return true;
             case KeyEvent.KEYCODE_B:cut(0);return true;
-            case KeyEvent.KEYCODE_M:tools.getChildAt(8).performClick();return true;
+            case KeyEvent.KEYCODE_M:toggleMarker();return true;
             case KeyEvent.KEYCODE_Z:if(e.isCtrlPressed()){if(e.isShiftPressed())history(redo,undo);else history(undo,redo);return true;}
         }
         return super.onKeyDown(k,e);
@@ -270,13 +324,14 @@ public final class Editor extends Activity {
           .setNegativeButton("Close",null).show();
     }
     void open(String id,Project go){
-        release();key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
+        release();key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
     }
     void pick(int kind){
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         if(kind==MUSIC)intent.setType("audio/*");
+        else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         startActivityForResult(intent,kind);
     }
@@ -300,6 +355,17 @@ public final class Editor extends Activity {
         if(c.length<=0)throw new IOException("Duration unavailable");
         c.out=c.length;return c;
     }
+    void decodeStrip(Clip c,String projectId){
+        if(c.still()||c.length<500)return;
+        Bitmap[] result=new Bitmap[6];
+        MediaMetadataRetriever m=new MediaMetadataRetriever();
+        try{
+            m.setDataSource(this,Uri.parse(c.uri));
+            for(int i=0;i<result.length;i++)result[i]=m.getScaledFrameAtTime(c.length*1000*(2*i+1)/(2*result.length),
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,130,80);
+            ui.post(()->{if(!isDestroyed()&&key.equals(projectId)){strips.put(c.uri,result);timeline.invalidate();}});
+        }catch(Exception ignored){}finally{try{m.release();}catch(Exception ignored){}}
+    }
     void thumbnail(Clip media){
         if(!requested.add(media.uri))return;
         String id=key;
@@ -316,22 +382,63 @@ public final class Editor extends Activity {
                     MediaMetadataRetriever m=new MediaMetadataRetriever();
                     try{m.setDataSource(this,uri);bitmap=m.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,180,112);}finally{m.release();}
                 }
-                if(bitmap!=null)ui.post(()->{if(!isDestroyed()&&key.equals(id)){thumbs.put(media.uri,bitmap);pool();timeline.invalidate();}});
+                if(bitmap!=null)ui.post(()->{if(!isDestroyed()&&key.equals(id)){thumbs.put(media.uri,bitmap);pool();timeline.invalidate();if(colorPage())filmstrip();if(p.bin.size()<=64)io.execute(()->decodeStrip(media,id));}});
             }catch(Exception ignored){}
         });
+    }
+    void source(Clip asset){
+        pause();
+        Clip copy=asset.copy();
+        LinearLayout l=box(false,PANEL);
+        ImageView still=new ImageView(this);still.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        still.setImageBitmap(thumbs.get(asset.uri));add(l,still,MATCH_PARENT,112,0);
+        TextView time=label("",13,TEXT);add(l,time,MATCH_PARENT,36,0);
+        Runnable update=()->time.setText("In   "+Timeline.time(copy.in)+"     Out   "+Timeline.time(copy.out));
+        update.run();
+        if(!copy.still()&&copy.length>100){
+            for(int i=0;i<2;i++){
+                boolean left=i==0;
+                SeekBar b=new SeekBar(this);b.setMax(10000);b.setProgress(left?0:10000);
+                b.setContentDescription(left?"Source in":"Source out");add(l,b,MATCH_PARENT,40,0);
+                b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    public void onStartTrackingTouch(SeekBar s){}
+                    public void onProgressChanged(SeekBar s,int v,boolean user){
+                        if(!user)return;long pos=v*copy.length/10000;
+                        if(left)copy.in=Math.min(copy.out-80,pos);else copy.out=Math.max(copy.in+80,pos);
+                        update.run();
+                    }
+                    public void onStopTrackingTouch(SeekBar s){
+                        long at=left?copy.in:copy.out-1;
+                        s.setProgress((int)((left?copy.in:copy.out)*10000/copy.length));
+                        io.execute(()->{
+                            MediaMetadataRetriever r=new MediaMetadataRetriever();
+                            try{
+                                r.setDataSource(Editor.this,Uri.parse(asset.uri));
+                                Bitmap img=r.getScaledFrameAtTime(at*1000,MediaMetadataRetriever.OPTION_CLOSEST,480,270);
+                                if(img!=null)ui.post(()->still.setImageBitmap(img));
+                            }catch(Exception ignored){}finally{try{r.release();}catch(Exception ignored){}}
+                        });
+                    }
+                });
+            }
+        }
+        new AlertDialog.Builder(this).setTitle(asset.name).setView(l)
+            .setPositiveButton("Append",(d,n)->{snapshot();p.append(copy);applyEdit();})
+            .setNeutralButton("Insert",(d,n)->{snapshot();p.insert(copy,false);applyEdit();})
+            .setNegativeButton("Replace",(d,n)->{snapshot();p.insert(copy,true);applyEdit();}).show();
     }
     void pool(){
         bin.removeAllViews();header(bin,"MEDIA POOL   /   "+p.bin.size());
         full(bin,"＋  Import",()->pick(IMPORT),BUTTON);
         if(p.bin.isEmpty())hint(bin,"Choose videos and photos from your tablet. Edits keep the originals intact.");
-        else hint(bin,"Tap a shot to append it.");
+        else hint(bin,"Tap a shot to set source in and out.");
         for(Clip c:p.bin){
             thumbnail(c);LinearLayout r=row(bin);r.setPadding(dp(3),dp(5),dp(3),dp(5));
             ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(thumbs.get(c.uri));image.setBackgroundColor(BG);
             add(r,image,58,46,0);LinearLayout meta=box(false,0);add(r,meta,0,WRAP_CONTENT,1);
             add(meta,label(c.name,12,TEXT),MATCH_PARENT,23,0);
             add(meta,label(c.still()?"Photo":Timeline.time(c.length).substring(3),11,MUTED),MATCH_PARENT,20,0);
-            r.setOnClickListener(v->{pause();snapshot();p.append(c);applyEdit();});
+            r.setOnClickListener(v->source(c));
         }
     }
     @Override public void onActivityResult(int request,int result,Intent data){
@@ -357,7 +464,7 @@ public final class Editor extends Activity {
                 else{
                     int first=p.cuts.size();
                     for(Clip c:loaded){p.bin.add(c);p.append(c);}
-                    p.select(first);page=0;
+                    p.select(first);page=request==14?4:0;
                 }
                 applyEdit();
             });
@@ -382,18 +489,19 @@ public final class Editor extends Activity {
     }
     void commitSlider(){
         bypass=false;persist();toolbar();timeline.follow();preview();
-        if(page==1)inspector(false);
+        if(colorPage()){navigation();inspector(false);}
     }
     void inspector(boolean reset){
-        int y=reset?0:sideScroll.getScrollY();side.removeAllViews();scope=null;
+        int y=reset?0:sideScroll.getScrollY();side.removeAllViews();dock.removeAllViews();scope=null;filmstrip();
         Clip c=p.current();
         if(page==3){delivery();}
         else if(c==null){
+            if(page==4)full(side,"Import stills",()->pick(14),ACCENT);
             header(side,"INSPECTOR");hint(side,"Import footage, drag along the timeline to seek, then split or trim at the playhead.");
             hint(side,"Use Color for individual shots and Audio to mix a soundtrack. Your project saves automatically.");
         }else{
             header(side,(p.selected+1)+" / "+p.cuts.size()+"    "+c.name);
-            if(page==0)cutPanel(c);else if(page==1)colorPanel(c);else audioPanel(c);
+            if(page==0)cutPanel(c);else if(colorPage())colorPanel(c);else audioPanel(c);
         }
         sideScroll.post(()->sideScroll.scrollTo(0,y));
     }
@@ -417,40 +525,90 @@ public final class Editor extends Activity {
         full(side,"Restore full length",()->change(()->{c.in=0;c.out=c.length;p.select(p.selected);}),BUTTON);
         if(binScroll.getVisibility()!=View.VISIBLE)full(side,"Append from media pool",()->{
             String[] names=new String[p.bin.size()];for(int i=0;i<names.length;i++)names[i]=p.bin.get(i).name;
-            new AlertDialog.Builder(this).setItems(names,(d,i)->change(()->p.append(p.bin.get(i)))).show();
+            new AlertDialog.Builder(this).setItems(names,(d,i)->source(p.bin.get(i))).show();
         },BUTTON);
     }
     void colorPanel(Clip c){
-        LinearLayout bar=row(side);
-        button(bar,bypass?"Original":"Graded",()->{pause();bypass=!bypass;preview();inspector(false);},ACTIVE,1);
-        button(bar,"Reset",()->change(()->Arrays.fill(c.grade,0)),BUTTON,1);
-        LinearLayout chain=row(side);
-        for(int i=0;i<c.nodes.size();i++){
-            int n=i;String number=((c.disabled&(1<<i))!=0?"×":"0")+(i+1);
-            TextView node=button(chain,number,()->{c.selectNode(n);inspector(false);},c.activeNode==i?ACTIVE:BUTTON,1);
-            node.setPadding(0,0,0,0);node.setMinWidth(0);node.setContentDescription("Select serial node "+(i+1));
+        if(page==4){
+            LinearLayout gallery=row(side);
+            button(gallery,"Import stills",()->pick(14),ACTIVE,1);
+            button(gallery,"Save PNG",this::captureFrame,BUTTON,1);
         }
-        if(c.nodes.size()<6)btn(chain,"＋",()->change(c::addNode)).setContentDescription("Add serial node");
-        scope=new Scope(this);add(side,scope,MATCH_PARENT,76,0);
-        String[] wheels={"Shadows","Mids","Lights"};
-        LinearLayout labels=row(side),controls=row(side);
-        for(int i=0;i<3;i++){
-            TextView t=label(wheels[i],11,MUTED);t.setGravity(Gravity.CENTER);t.setPadding(0,0,0,0);
-            add(labels,t,0,21,1);add(controls,new Wheel(this,c.grade,SHADOW_X+2*i),0,84,1);
-        }
-        String[] names={"Exposure (50 = 1 stop)","Contrast","Saturation","Temperature","Tint","Shadows","Midtones","Highlights","Vignette"};
-        for(int i=0;i<names.length;i++){int j=i;slider(names[i],i==8?0:-100,100,c.grade[i],v->c.grade[j]=v);}
+        header(side,"NODES    /    SERIAL");
+        add(side,new Nodes(this,c),MATCH_PARENT,88,0);
         LinearLayout manage=row(side);
-        button(manage,(c.disabled&(1<<c.activeNode))!=0?"Enable node":"Bypass node",()->change(()->c.disabled^=1<<c.activeNode),BUTTON,1);
-        if(c.nodes.size()>1)button(manage,"Remove",()->change(c::removeNode),BUTTON,1);
+        button(manage,(c.disabled&(1<<c.activeNode))!=0?"Enable":"Bypass",()->change(()->c.disabled^=1<<c.activeNode),BUTTON,1);
+        button(manage,"Reset",()->change(()->Arrays.fill(c.grade,0)),BUTTON,1);
+        if(c.nodes.size()>1)button(manage,"Delete",()->change(c::removeNode),BUTTON,1);
         LinearLayout copy=row(side);
-        button(copy,"Copy",()->{copied=c.grade.clone();toast("Grade copied");},BUTTON,1);
-        button(copy,"Paste",()->{if(copied!=null)change(()->c.replaceGrade(copied));else toast("Copy a grade first");},BUTTON,1);
+        button(copy,"Copy",()->{copied=c.grade.clone();toast("Node copied");},BUTTON,1);
+        button(copy,"Paste",()->{if(copied!=null)change(()->c.replaceGrade(copied));else toast("Copy a node first");},BUTTON,1);
         full(side,"Apply grade to all shots",()->change(()->{for(Clip other:p.cuts)other.copyTree(c);}),BUTTON);
+        if(page==4){
+            full(side,c.fill?"Fill frame":"Fit frame",()->change(()->c.fill=!c.fill),BUTTON);
+            full(side,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON);
+            slider("Zoom (%)",100,300,c.zoom,v->c.zoom=v);
+            slider("Position X",-100,100,c.panX,v->c.panX=v);slider("Position Y",-100,100,c.panY,v->c.panY=v);
+        }
         header(side,"LOOKS");
         String[] looks={"Monochrome","Warm print","Cool shadows","Soft light"};
         int[][] recipes={{0,12,-100},{3,14,7,30,4,-14,0,9,24},{0,16,-10,-14,0,-12,3,7,20,-28,28,0,0,20,-10},{9,-14,-8,8,2,12}};
         for(int i=0;i<looks.length;i++){int k=i;full(side,looks[i],()->change(()->c.replaceGrade(Arrays.copyOf(recipes[k],COUNT))),BUTTON);}
+        LinearLayout main=box(false,0xff262626);add(dock,main,0,MATCH_PARENT,2);
+        LinearLayout selector=row(main);
+        String[] names={"Primaries","Curves","Qualifier","Window"};
+        for(int i=0;i<4;i++){int n=i;TextView v=button(selector,names[i],()->{palette=n;inspector(false);},i==palette?ACTIVE:PANEL,1);v.setPadding(0,0,0,0);}
+        LinearLayout scopes=box(false,BG);add(dock,scopes,0,MATCH_PARENT,1);
+        String[] scopesList={"Histogram","Waveform","RGB parade","Vectorscope"};
+        full(scopes,"Scopes    /    "+scopesList[scopeMode]+"  ▾",()->new AlertDialog.Builder(this).setItems(scopesList,(d,v)->{scopeMode=v;inspector(false);}).show(),PANEL);
+        scope=new Scope(this,scopeMode);add(scopes,scope,MATCH_PARENT,0,1);
+        if(palette==0){
+            LinearLayout bank=row(main);
+            int size=Math.min(118,Math.max(52,(int)(dock.getLayoutParams().height/getResources().getDisplayMetrics().density)-100));
+            String[] wheels={"Lift","Gamma","Gain","Offset"};
+            for(int i=0;i<4;i++){
+                LinearLayout column=box(false,0);add(bank,column,0,WRAP_CONTENT,1);
+                int pos=SHADOW_X+2*i,lum=i==3?OFFSET:BLACK+i;
+                TextView l=label(wheels[i]+"   "+c.grade[lum],11,TEXT);l.setGravity(Gravity.CENTER);
+                l.setOnClickListener(v->change(()->{c.grade[pos]=c.grade[pos+1]=c.grade[lum]=0;}));add(column,l,MATCH_PARENT,21,0);
+                add(column,new Wheel(this,c.grade,pos),MATCH_PARENT,size,0);
+                SeekBar b=new SeekBar(this);b.setMax(200);b.setProgress(c.grade[lum]+100);b.setContentDescription(wheels[i]+" master");
+                String wheel=wheels[i];
+                b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    public void onStartTrackingTouch(SeekBar s){pause();snapshot();}
+                    public void onProgressChanged(SeekBar s,int v,boolean user){if(user){c.grade[lum]=v-100;l.setText(wheel+"   "+(v-100));}}
+                    public void onStopTrackingTouch(SeekBar s){commitSlider();}
+                });add(column,b,MATCH_PARENT,31,0);
+            }
+            header(side,"PRIMARY CONTROLS");
+            String[] controls={"Exposure (50 = 1 stop)","Contrast","Saturation","Temperature","Tint"};
+            for(int i=0;i<controls.length;i++){int k=i;slider(controls[i],-100,100,c.grade[i],v->c.grade[k]=v);}
+            slider("Vignette",0,100,c.grade[VIGNETTE],v->c.grade[VIGNETTE]=v);
+            slider("Node strength",0,100,100-c.grade[MIX],v->c.grade[MIX]=100-v);
+        }else if(palette==1){
+            add(main,new Curves(this,c.grade),MATCH_PARENT,0,1);
+            header(side,"CUSTOM RGB CURVE");
+            hint(side,"Drag the quarter, middle and three-quarter points in the graph. The ends stay anchored at black and white.");
+            full(side,"Reset curve",()->change(()->Arrays.fill(c.grade,CURVE,CURVE+3,0)),BUTTON);
+        }else{
+            ScrollView scroll=new ScrollView(this);LinearLayout params=box(false,PANEL);scroll.addView(params);add(main,scroll,MATCH_PARENT,0,1);
+            LinearLayout restore=side;side=params;
+            if(palette==2){
+                slider("Hue center (degrees)",0,359,c.grade[HUE],v->c.grade[HUE]=v);
+                slider("Hue range (0 disables)",0,180,c.grade[WIDTH],v->c.grade[WIDTH]=v);
+                full(side,"Clear selection",()->change(()->c.grade[WIDTH]=0),BUTTON);
+            }else{
+                LinearLayout choices=row(side);
+                for(int w:new int[]{0,1,-1})button(choices,w==0?"Off":w==1?"Inside":"Outside",()->change(()->c.grade[WINDOW]=w),c.grade[WINDOW]==w?ACTIVE:BUTTON,1);
+                slider("Center X",-100,100,c.grade[CX],v->c.grade[CX]=v);
+                slider("Center Y",-100,100,c.grade[CY],v->c.grade[CY]=v);
+                slider("Radius (%)",5,100,35+c.grade[RADIUS]/2,v->c.grade[RADIUS]=(v-35)*2);
+            }
+            side=restore;header(side,"SECONDARY CORRECTION");
+            hint(side,"The selection limits this node. Use Primaries to adjust its color and brightness.");
+            slider("Exposure",-100,100,c.grade[EXP],v->c.grade[EXP]=v);
+            slider("Saturation",-100,100,c.grade[SAT],v->c.grade[SAT]=v);
+        }
     }
     void audioPanel(Clip c){
         if(!c.still()){
@@ -469,15 +627,24 @@ public final class Editor extends Activity {
     }
     void delivery(){
         header(side,"FORMAT   /   MP4");
-        hint(side,p.width()+" × "+p.height()+"   ·   H.264 / AAC\n"+Timeline.time(p.total())+"   ·   SDR");
+        hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+"   ·   SDR");
         LinearLayout shapes=row(side);
         String[] ratios={"16:9","9:16","1:1"};
         for(int i=0;i<3;i++){int j=i;button(shapes,ratios[i],()->change(()->p.shape=j),p.shape==i?ACTIVE:BUTTON,1);}
         LinearLayout sizes=row(side);
         for(int s:new int[]{720,1080,2160})button(sizes,s==2160?"4K":s+"p",()->change(()->p.resolution=s),p.resolution==s?ACTIVE:BUTTON,1);
+        LinearLayout formats=row(side);
+        button(formats,"H.264",()->change(()->p.codec=0),p.codec==0?ACTIVE:BUTTON,1);
+        button(formats,"H.265",()->change(()->p.codec=1),p.codec==1?ACTIVE:BUTTON,1);
+        header(side,"FRAME RATE LIMIT");
+        LinearLayout rates=row(side);
+        for(int fps:new int[]{0,24,30,60}){TextView rate=button(rates,fps==0?"Auto":""+fps,()->change(()->p.fps=fps),p.fps==fps?ACTIVE:BUTTON,1);rate.setPadding(0,0,0,0);}
+        slider("Video Mb/s  ·  0 auto",0,80,p.mbps,v->p.mbps=v);
         hint(side,"Preview up to 720p. Export depends on available storage and the device encoder. Keep PrismCut open until it finishes.");
         full(side,"Export movie",this::export,ACCENT);
-        full(side,"Save preview frame as PNG",()->{
+        full(side,"Save preview frame as PNG",this::captureFrame,BUTTON);
+    }
+    void captureFrame(){
             if(p.current()==null)return;pause();
             if(!screen.getHolder().getSurface().isValid()){toast("Wait for a preview frame");return;}
             Bitmap frame=Bitmap.createBitmap(screen.getWidth(),screen.getHeight(),Bitmap.Config.ARGB_8888);
@@ -489,12 +656,11 @@ public final class Editor extends Activity {
                         .setType("image/png").putExtra(Intent.EXTRA_TITLE,p.name+"-"+p.cursor+".png"),PHOTO);
                 },ui);
             }catch(Exception e){error("Capture failed",e);}
-        },BUTTON);
     }
     void export(){
         if(p.current()==null){toast("Add a clip first");return;}
         pause();persist();
-        if(page!=3){page=3;expanded=false;layoutPanels();navigation();inspector(true);return;}
+        if(page!=3){gotoPage(3);return;}
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,p.name+".mp4"),SAVE);
     }
@@ -527,7 +693,10 @@ public final class Editor extends Activity {
         release();
         try{
             temp=File.createTempFile("render-",".mp4",getCacheDir());
-            encoder=new Transformer.Builder(this).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+            Transformer.Builder builder=new Transformer.Builder(this);
+            if(p.mbps>0)builder.setEncoderFactory(new DefaultEncoderFactory.Builder(this)
+                .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder().setBitrate(p.mbps*1000000).build()).build());
+            encoder=builder.setVideoMimeType(p.codec==1?MimeTypes.VIDEO_H265:MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .addListener(new Transformer.Listener(){
                     public void onCompleted(Composition graph,ExportResult result){
                         if(encoder==null||isDestroyed())return;

@@ -52,4 +52,17 @@ public class ProjectTest {
         Project restored=Project.load(p.save());assertEquals(2,restored.current().nodes.size());
         assertEquals(22,restored.current().nodes.get(0)[0]);
     }
+
+    @Test public void insertAtPlayheadAndReplace(){
+        Project p=demo();p.seek(4500);Project.Clip src=p.bin.get(0).copy();src.in=2500;src.out=3500;
+        p.insert(src,false);assertEquals(3,p.cuts.size());assertEquals(4500,p.cursor);
+        assertEquals(11000,p.total());assertEquals(5500,p.cuts.get(2).in);
+        p.insert(p.bin.get(0),true);assertEquals(20000,p.total());assertEquals(1,p.selected);
+    }
+    @Test public void deliveryAndSecondarySettings() throws Exception{
+        Project p=demo();p.codec=1;p.mbps=20;p.fps=24;p.current().grade[Project.WIDTH]=37;
+        p.current().grade[Project.CURVE]=11;p.current().grade[Project.WINDOW]=-1;
+        Project copy=Project.load(p.save());assertEquals(20,copy.mbps);assertEquals(24,copy.fps);
+        assertEquals(1,copy.codec);assertArrayEquals(p.current().grade,copy.current().grade);
+    }
 }

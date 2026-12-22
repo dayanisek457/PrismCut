@@ -6,7 +6,7 @@ import org.json.*;
 /** All stored times are milliseconds. A clip's in/out are source times, the cursor is timeline time. */
 final class Project {
     static final int EXP=0, CONTRAST=1, SAT=2, TEMP=3, TINT=4, BLACK=5, MID=6, WHITE=7,
-        VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, COUNT=15;
+        VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, COUNT=28;
     static final class Clip {
         String uri="", name="", mime="", title="";
         long length, in, out;
@@ -65,6 +65,7 @@ final class Project {
     }
 
     String name="Untitled film";
+    int mbps=0, codec=0, fps=0;
     int shape=0, resolution=720, selected=0, musicGain=25, musicFade=1000;
     long cursor, musicStart;
     Clip music;
@@ -82,6 +83,18 @@ final class Project {
     }
     void select(int i){selected=Math.max(0,Math.min(cuts.size()-1,i)); cursor=start(selected);}
     void append(Clip c){cuts.add(c.copy());select(cuts.size()-1);}
+    void insert(Clip incoming,boolean replace){
+        Clip next=incoming.copy();
+        if(cuts.isEmpty()){append(next);return;}
+        if(replace){cuts.set(selected,next);select(selected);return;}
+        if(cursor==total()){append(next);return;}
+        int point=selected;
+        if(cursor!=start(point)){
+            if(cut(0))point=selected;
+            else if(cursor-start(point)>current().duration()/2)point++;
+        }
+        cuts.add(point,next);select(point);
+    }
     boolean cut(int direction){
         Clip c=current(); if(c==null)return false;
         long pos=c.sourceAt(cursor-start(selected));
@@ -105,7 +118,7 @@ final class Project {
             for(Clip c:bin)b.put(c.json()); for(Clip c:cuts)t.put(c.json());
             for(long x:markers)m.put(x);
             JSONObject j=new JSONObject().put("name",name).put("bin",b).put("cuts",t)
-                .put("shape",shape).put("resolution",resolution).put("cursor",cursor)
+                .put("mbps",mbps).put("codec",codec).put("fps",fps).put("shape",shape).put("resolution",resolution).put("cursor",cursor)
                 .put("marks",m).put("gain",musicGain).put("fade",musicFade).put("at",musicStart);
             if(music!=null)j.put("music",music.json());
             return j.toString();
@@ -113,7 +126,7 @@ final class Project {
     }
     static Project load(String s) throws JSONException {
         JSONObject j=new JSONObject(s); Project p=new Project();
-        p.name=j.getString("name"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
+        p.name=j.getString("name");p.mbps=j.optInt("mbps");p.codec=j.optInt("codec");p.fps=j.optInt("fps"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
         JSONArray b=j.getJSONArray("bin"),t=j.getJSONArray("cuts"),m=j.getJSONArray("marks");
         for(int i=0;i<b.length();i++)p.bin.add(new Clip(b.getJSONObject(i)));
         for(int i=0;i<t.length();i++)p.cuts.add(new Clip(t.getJSONObject(i)));

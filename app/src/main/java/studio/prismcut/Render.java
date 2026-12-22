@@ -69,7 +69,7 @@ final class Render {
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
                 .setEffects(new Effects(c.still()?Collections.emptyList():audio(c.gain,c.out-c.in,0),fx));
-            if(c.still())item.setFrameRate(30);
+            if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
             if(c.speed!=100){
                 final float rate=c.speed*.01f;
                 item.setSpeed(new SpeedParameters(new SpeedProvider(){

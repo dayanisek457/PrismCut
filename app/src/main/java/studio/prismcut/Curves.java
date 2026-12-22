@@ -1,0 +1,37 @@
+package studio.prismcut;
+import android.graphics.*;
+import android.view.*;
+
+final class Curves extends View {
+    final Editor host;final int[] grade;final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+    int target=0;
+    Curves(Editor host,int[] grade){super(host);this.host=host;this.grade=grade;setContentDescription("Drag the three points to adjust the RGB curve");}
+    protected void onDraw(Canvas c){
+        c.drawColor(0xff171717);
+        float pad=host.dp(10),w=getWidth()-2*pad,h=getHeight()-2*pad;
+        brush.setColor(0xff393939);brush.setStrokeWidth(1);
+        for(int i=0;i<9;i++){
+            float x=pad+w*i/8,y=pad+h*i/8;
+            c.drawLine(x,pad,x,pad+h,brush);c.drawLine(pad,y,pad+w,y,brush);
+        }
+        c.drawLine(pad,pad+h,pad+w,pad,brush);
+        float lx=pad,ly=pad+h;
+        for(int i=1;i<=4;i++){
+            float x=pad+w*i*.25f,y=pad+h*(1-i*.25f-(i==4?0:grade[Project.CURVE+i-1]*.01f));
+            brush.setColor(Color.WHITE);brush.setStrokeWidth(host.dp(1.5f));c.drawLine(lx,ly,x,y,brush);
+            brush.setColor(Editor.ACCENT);c.drawCircle(x,y,host.dp(5),brush);lx=x;ly=y;
+        }
+    }
+    public boolean onTouchEvent(MotionEvent e){
+        int pad=host.dp(10);
+        if(e.getActionMasked()==0){
+            host.pause();host.snapshot();getParent().requestDisallowInterceptTouchEvent(true);
+            target=Math.max(1,Math.min(3,Math.round((e.getX()-pad)*4/(getWidth()-2*pad))));
+        }
+        if(target==0)return true;
+        int value=Math.round(100*(1-(e.getY()-pad)/(getHeight()-2*pad)));
+        grade[Project.CURVE+target-1]=Math.max(0,Math.min(100,value))-target*25;invalidate();
+        if(e.getActionMasked()==1||e.getActionMasked()==3){target=0;host.commitSlider();}
+        return true;
+    }
+}

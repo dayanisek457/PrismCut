@@ -20,7 +20,22 @@ final class Grade implements GlEffect {
         precision highp float;
         varying vec2 uv;
         uniform sampler2D frame;
-        uniform vec3 balance,low,mid,high;
+        uniform vec3 balance,low,mid,high,offset,curve,qualifier;
+        uniform vec4 windowMask;
+        float mapTone(float x){
+            if(x<.25)return mix(0.,curve.x,x*4.);
+            if(x<.5)return mix(curve.x,curve.y,x*4.-1.);
+            if(x<.75)return mix(curve.y,curve.z,x*4.-2.);
+            return mix(curve.z,1.,x*4.-3.);
+        }
+        float hueGate(vec3 rgb){
+            if(qualifier.y<=0.)return 1.;
+            vec2 chroma=vec2(2.*rgb.r-rgb.g-rgb.b,1.73205*(rgb.g-rgb.b));
+            if(length(chroma)<.003)return 0.;
+            float angle=atan(chroma.y,chroma.x);
+            float distanceToHue=abs(atan(sin(angle-qualifier.x),cos(angle-qualifier.x)));
+            return (1.-smoothstep(qualifier.y*.6,qualifier.y,distanceToHue))*smoothstep(.0,.08,length(chroma));
+        }
         uniform float contrast,saturation,vignette;
         void main(){
             vec4 source=texture2D(frame,uv);
@@ -29,11 +44,19 @@ final class Grade implements GlEffect {
             float y=clamp(dot(c,luma),0.,1.);
             float a=1.-smoothstep(.0,.56,y);
             float b=smoothstep(.44,1.,y);
-            c+=low*a+mid*(1.-a-b)+high*b;
+            c+=offset+low*a+mid*(1.-a-b)+high*b;
             c=(c-.46)*contrast+.46;
             c=mix(vec3(dot(c,luma)),c,saturation);
             c*=1.-vignette*smoothstep(.16,.71,distance(uv,vec2(.5)));
-            gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(2.2)),source.a);
+            c=clamp(c,0.,1.);
+            c=vec3(mapTone(c.r),mapTone(c.g),mapTone(c.b));
+            float windowWeight=1.;
+            if(windowMask.w!=0.){
+                float outWeight=smoothstep(.72,1.,length(uv-windowMask.xy)/windowMask.z);
+                windowWeight=windowMask.w>0.?1.-outWeight:outWeight;
+            }
+            float weight=windowWeight*hueGate(source.rgb)*qualifier.z;
+            gl_FragColor=vec4(mix(source.rgb,pow(c,vec3(2.2)),weight),source.a);
         }
         """;
     static float[] tone(int[] v,int slot,int light){
@@ -55,6 +78,10 @@ final class Grade implements GlEffect {
                 p.setFloatsUniform("low",tone(g,SHADOW_X,BLACK));
                 p.setFloatsUniform("mid",tone(g,MID_X,MID));
                 p.setFloatsUniform("high",tone(g,LIGHT_X,WHITE));
+                p.setFloatsUniform("offset",tone(g,OFFSET_X,OFFSET));
+                p.setFloatsUniform("curve",new float[]{.25f+g[CURVE]*.01f,.50f+g[CURVE+1]*.01f,.75f+g[CURVE+2]*.01f});
+                p.setFloatsUniform("qualifier",new float[]{(float)Math.toRadians(g[HUE]),(float)Math.toRadians(g[WIDTH]),1-g[MIX]*.01f});
+                p.setFloatsUniform("windowMask",new float[]{.5f+.005f*g[CX],.5f-.005f*g[CY],.35f+.005f*g[RADIUS],g[WINDOW]});
                 p.setFloatUniform("contrast",1+g[CONTRAST]*.01f);
                 p.setFloatUniform("saturation",1+g[SAT]*.01f);
                 p.setFloatUniform("vignette",g[VIGNETTE]*.01f);
