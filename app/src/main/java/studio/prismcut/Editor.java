@@ -452,6 +452,7 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){stillFrame=null;return;}
+        if(request==18){if(data.getData()!=null)writeSrt(data.getData());return;}
         if(request==17){importLut(data.getData());return;}
         if(request==SAVE||request==PHOTO){
             if(data.getData()!=null){if(request==PHOTO)saveFrame(data.getData());else render(data.getData());}return;
@@ -531,6 +532,37 @@ public final class Editor extends Activity {
               undo.push(before);redo.clear();p.hideLayers=false;editing=next;page=5;applyEdit();
           }).show();
     }
+    int selectedPass;
+    void stack(Layer layer){
+        header(side,"COMPOSITE   /   SERIAL NODES");
+        slider("Rotation (°)",-180,180,layer.rotation,v->layer.rotation=v);
+        full(side,"＋   Add node",()->new AlertDialog.Builder(this).setTitle("Apply after cutout")
+            .setItems(NodePass.types,(d,i)->change(()->{layer.passes.add(NodePass.create(i));selectedPass=layer.passes.size()-1;})).show(),BUTTON);
+        if(layer.passes.isEmpty())return;
+        selectedPass=Math.max(0,Math.min(selectedPass,layer.passes.size()-1));
+        for(int i=0;i<layer.passes.size();i++){
+            int index=i;int[] node=layer.passes.get(i);
+            full(side,(i+1)+"    "+NodePass.types[node[0]]+(node[1]==0?"":"    ·   Off"),()->{selectedPass=index;inspector(false);},selectedPass==index?ACTIVE:BUTTON);
+        }
+        int[] v=layer.passes.get(selectedPass);
+        LinearLayout row=row(side);
+        if(selectedPass>0)button(row,"↑",()->change(()->{Collections.swap(layer.passes,selectedPass,selectedPass-1);selectedPass--;}),BUTTON,1);
+        if(selectedPass+1<layer.passes.size())button(row,"↓",()->change(()->{Collections.swap(layer.passes,selectedPass,selectedPass+1);selectedPass++;}),BUTTON,1);
+        button(row,v[1]==0?"Bypass":"Enable",()->change(()->v[1]=1-v[1]),BUTTON,2);
+        button(row,"Delete",()->change(()->layer.passes.remove(v)),BUTTON,2);
+        if(v[0]<2){
+            slider("X",-100,100,v[3],x->v[3]=x);slider("Y",-100,100,v[4],x->v[4]=x);
+            slider("Width",1,200,v[5],x->v[5]=x);slider("Height",1,200,v[6],x->v[6]=x);
+        }
+        if(v[0]==2)slider("Luma threshold",0,100,v[2],x->v[2]=x);
+        if(v[0]<=2){
+            slider("Feather",0,100,v[7],x->v[7]=x);
+            full(side,"Invert matte",()->change(()->v[8]=1-v[8]),v[8]==1?ACTIVE:BUTTON);
+        }
+        if(v[0]==3)slider("Exposure (EV × 100)",-300,300,v[2],x->v[2]=x);
+        if(v[0]==4)slider("Saturation (%)",0,200,v[2],x->v[2]=x);
+        if(v[0]==5)slider("Blur",1,100,v[2],x->v[2]=x);
+    }
     void layersPanel(){
         lane=Math.min(lane,p.highest()+1);
         header(side,"VIDEO    /    OVERLAYS");
@@ -565,6 +597,7 @@ public final class Editor extends Activity {
         full(side,"Cutout  ·  "+Cutout.names[l.keyMode],()->new AlertDialog.Builder(this).setTitle("Keep subject or key out color").setItems(Cutout.names,(d,i)->change(()->l.keyMode=i)).show(),l.keyMode==0?BUTTON:ACTIVE);
         if(l.keyMode!=0)slider("Threshold",0,100,l.edge,v->l.edge=v);
         if(l.keyMode>=3)hint(side,"Local AI runs on every frame. Playback may be slow. All subjects in this category are kept.");
+        stack(l);
         header(side,"TRANSFORM    /    START");
         slider("Size (%)",5,160,l.size,v->l.size=v);
         slider("X",-100,100,l.x,v->l.x=v);slider("Y",-100,100,l.y,v->l.y=v);
@@ -677,7 +710,47 @@ public final class Editor extends Activity {
             .setNeutralButton("Add markers",(d,w)->apply.accept(false))
             .setNegativeButton("Cancel",null).show();
     }
+    void transcribe(Clip clip,boolean french){
+        pause();release();showBusy("Offline captions  ·  "+(french?"French":"English"));
+        java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
+        progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);
+        progress.setOnCancelListener(d->stop.set(true));
+        Clip source=clip.copy();
+        io.execute(()->{
+            try{
+                List<Cue> lines=Speech.run(this,source,french,stop);
+                ui.post(()->{
+                    if(isDestroyed())return;hideBusy();
+                    if(stop.get()||p.current()!=clip){preview();return;}
+                    if(lines.isEmpty()){toast("No speech detected");preview();return;}
+                    change(()->{clip.cues.clear();clip.cues.addAll(lines);p.burn=true;});
+                    toast(lines.size()+" captions generated");
+                });
+            }catch(Exception|LinkageError e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Caption analysis failed",e);}});}
+        });
+    }
+    void subtitlePanel(Clip c){
+        full(side,"Auto captions   ·   Offline",()->new AlertDialog.Builder(this)
+            .setTitle(c.cues.isEmpty()?"Speech language":"Replace captions for this shot?")
+            .setItems(new String[]{"English (US)","Français"},(d,i)->transcribe(c,i==1)).show(),ACTIVE);
+        if(c.cues.isEmpty())return;
+        full(side,"Edit captions   ·   "+c.cues.size(),()->{
+            String[] lines=new String[c.cues.size()];
+            for(int i=0;i<lines.length;i++){Cue q=c.cues.get(i);lines[i]=Timeline.time(q.from)+"   "+q.text;}
+            new AlertDialog.Builder(this).setTitle("Source time  ·  clear text to delete").setItems(lines,(d,i)->{
+                Cue q=c.cues.get(i);
+                input("Caption",q.text,s->change(()->{if(s.isEmpty())c.cues.remove(q);else q.text=s;}));
+            }).show();
+        },BUTTON);
+        full(side,"Clear shot captions",()->change(c.cues::clear),BUTTON);
+    }
+    void writeSrt(Uri uri){
+        try(OutputStream stream=getContentResolver().openOutputStream(uri,"wt")){
+            stream.write(Cue.srt(p).getBytes(java.nio.charset.StandardCharsets.UTF_8));toast("Subtitles saved");
+        }catch(Exception e){error("Could not save subtitles",e);}
+    }
     void cutPanel(Clip c){
+        if(!c.still())subtitlePanel(c);
         if(!c.still())full(side,"Detect scene cuts",()->new AlertDialog.Builder(this)
             .setTitle("Scene detection sensitivity")
             .setItems(new String[]{"High","Balanced","Strong cuts only"},(d,i)->scan(c,new float[]{.26f,.39f,.53f}[i]))
@@ -692,6 +765,7 @@ public final class Editor extends Activity {
         button(r,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON,1);
         if(c.still())slider("Photo duration (s)",1,30,(int)Math.max(1,c.duration()/1000),v->{c.length=c.out=v*1000L;c.in=0;p.select(p.selected);});
         else slider("Speed (%)",25,400,c.speed,v->{c.speed=v;p.select(p.selected);});
+        if(!c.still())full(side,c.flow?"Optical flow  ·  2× frames":"Optical flow  ·  Off",()->change(()->c.flow=!c.flow),c.flow?ACTIVE:BUTTON);
         if(!c.still()&&c.out-c.in>=160){
             full(side,c.endRate==0?"＋   Speed ramp":"Remove ramp",()->change(()->{
                 c.endRate=c.endRate==0?(c.speed==100?200:100):0;c.rampIn=c.in;c.rampOut=c.out;p.select(p.selected);
@@ -823,10 +897,12 @@ public final class Editor extends Activity {
     }
     void channel(Clip c,String name){
         header(side,name+"    /    EQ + DYNAMICS");
+        slider("Dialogue focus (%)",0,100,c.voice,v->c.voice=v);
+        hint(side,"Emphasizes centered speech and reduces wide stereo and low-level noise.");
         int[] v=c.strip;
         LinearLayout presets=row(side);
         button(presets,"Speech",()->change(()->System.arraycopy(new int[]{-4,3,2,18,2},0,v,0,5)),BUTTON,1);
-        button(presets,"Reset",()->change(()->Arrays.fill(v,0)),BUTTON,1);
+        button(presets,"Reset",()->change(()->{Arrays.fill(v,0);c.voice=0;}),BUTTON,1);
         slider("120 Hz (dB)",-12,12,v[0],x->v[0]=x);
         slider("1.2 kHz (dB)",-12,12,v[1],x->v[1]=x);
         slider("6.5 kHz (dB)",-12,12,v[2],x->v[2]=x);
@@ -865,33 +941,95 @@ public final class Editor extends Activity {
     }
     void delivery(){
         header(side,"FORMAT   /   MP4");
-        hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+"   ·   SDR");
+        hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+(p.hdr?"   ·   Keep HDR":"   ·   SDR"));
         LinearLayout shapes=row(side);
         String[] ratios={"16:9","9:16","1:1"};
         for(int i=0;i<3;i++){int j=i;button(shapes,ratios[i],()->change(()->p.shape=j),p.shape==i?ACTIVE:BUTTON,1);}
         LinearLayout sizes=row(side);
         for(int s:new int[]{720,1080,2160})button(sizes,s==2160?"4K":s+"p",()->change(()->p.resolution=s),p.resolution==s?ACTIVE:BUTTON,1);
         LinearLayout formats=row(side);
-        button(formats,"H.264",()->change(()->p.codec=0),p.codec==0?ACTIVE:BUTTON,1);
+        button(formats,"H.264",()->change(()->{p.codec=0;p.hdr=false;}),p.codec==0?ACTIVE:BUTTON,1);
         button(formats,"H.265",()->change(()->p.codec=1),p.codec==1?ACTIVE:BUTTON,1);
+        full(side,p.hdr?"Keep source HDR   ·   HEVC":"SDR   ·   Tap to preserve HDR",()->change(()->{
+            p.hdr=!p.hdr;if(p.hdr)p.codec=1;
+        }),p.hdr?ACTIVE:BUTTON);
+        if(p.hdr)hint(side,"HDR sources only. Clean export without grades, overlays, captions or effects. SDR preview. Unsupported HDR output will be rejected.");
+        if(!Cue.timeline(p).isEmpty()){
+            full(side,p.burn?"Burn captions   ·   On":"Burn captions   ·   Off",()->change(()->p.burn=!p.burn),BUTTON);
+            full(side,"Save subtitles (.srt)",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE,p.name+".srt"),18),BUTTON);
+        }
         header(side,"FRAME RATE LIMIT");
         LinearLayout rates=row(side);
         for(int fps:new int[]{0,24,30,60}){TextView rate=button(rates,fps==0?"Auto":""+fps,()->change(()->p.fps=fps),p.fps==fps?ACTIVE:BUTTON,1);rate.setPadding(0,0,0,0);}
         slider("Video Mb/s  ·  0 auto",0,80,p.mbps,v->p.mbps=v);
         hint(side,"Preview up to 720p. Export depends on available storage and the device encoder. Keep PrismCut open until it finishes.");
         full(side,"Export movie",this::export,ACCENT);
+        header(side,"FRAME TOOLS    /    PREVIEW PNG");
+        full(side,"AI upscale 4×   ·   ESRGAN",()->captureFrame(1),BUTTON);
+        full(side,"Remove object   ·   Texture fill",()->captureFrame(2),BUTTON);
+        hint(side,"These tools create separate still images. They leave the movie unchanged.");
         full(side,"Save preview frame as PNG",this::captureFrame,BUTTON);
     }
-    void captureFrame(){
+    void savePng(Bitmap image){
+        stillFrame=image;
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("image/png").putExtra(Intent.EXTRA_TITLE,p.name+"-"+p.cursor+".png"),PHOTO);
+    }
+    void upscale(Bitmap frame){
+        java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
+        showBusy("4× ESRGAN  ·  Starting…");
+        progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);progress.setOnCancelListener(d->stop.set(true));
+        AlertDialog dialog=progress;
+        io.execute(()->{
+            try{
+                Bitmap out=Enlarge.run(this,frame,stop,n->ui.post(()->{if(dialog.isShowing())dialog.setMessage("4× ESRGAN   "+n+"%   ·   Back to cancel");}));
+                ui.post(()->{if(!isDestroyed()){hideBusy();if(out!=null&&!stop.get())savePng(out);}});
+            }catch(Exception|LinkageError|OutOfMemoryError e){ui.post(()->{if(!isDestroyed()){hideBusy();error("Unable to enlarge frame",e);}});}
+            finally{frame.recycle();}
+        });
+    }
+    void repair(Bitmap frame){
+        int w=frame.getWidth(),h=frame.getHeight();
+        Rect selection=new Rect();
+        View view=new View(this){
+            final Paint brush=new Paint();final RectF dst=new RectF();int sx,sy;
+            protected void onDraw(Canvas canvas){
+                float scale=Math.min(getWidth()/(float)w,getHeight()/(float)h);
+                dst.set(0,0,w*scale,h*scale);dst.offset((getWidth()-dst.width())/2,(getHeight()-dst.height())/2);
+                canvas.drawBitmap(frame,null,dst,null);
+                brush.setColor(0x99ff762d);
+                canvas.drawRect(dst.left+selection.left*scale,dst.top+selection.top*scale,dst.left+selection.right*scale,dst.top+selection.bottom*scale,brush);
+            }
+            public boolean onTouchEvent(MotionEvent event){
+                int x=Math.max(3,Math.min(w-3,(int)((event.getX()-dst.left)*w/dst.width())));
+                int y=Math.max(3,Math.min(h-3,(int)((event.getY()-dst.top)*h/dst.height())));
+                if(event.getAction()==MotionEvent.ACTION_DOWN){sx=x;sy=y;}
+                selection.set(Math.min(sx,x),Math.min(sy,y),Math.max(sx,x),Math.max(sy,y));invalidate();return true;
+            }
+        };
+        view.setMinimumHeight((int)(getResources().getDisplayMetrics().heightPixels*.48));
+        new AlertDialog.Builder(this).setTitle("Drag over a small object  ·  Texture fill").setView(view)
+            .setNegativeButton("Cancel",null).setPositiveButton("Fill and save PNG",(d,i)->{
+                if(selection.isEmpty()||selection.width()*selection.height()>w*h/4){toast("Select up to a quarter of the frame");return;}
+                showBusy("Synthesizing texture…");
+                io.execute(()->{
+                    int[] rgb=new int[w*h];frame.getPixels(rgb,0,w,0,0,w,h);
+                    PatchFill.apply(rgb,w,h,selection.left,selection.top,selection.right,selection.bottom);
+                    frame.setPixels(rgb,0,w,0,0,w,h);
+                    ui.post(()->{if(!isDestroyed()){hideBusy();savePng(frame);}});
+                });
+            }).show();
+    }
+    void captureFrame(){captureFrame(0);}
+    void captureFrame(int action){
             if(p.current()==null)return;pause();
             if(!screen.getHolder().getSurface().isValid()){toast("Wait for a preview frame");return;}
             Bitmap frame=Bitmap.createBitmap(screen.getWidth(),screen.getHeight(),Bitmap.Config.ARGB_8888);
             try{
                 PixelCopy.request(screen,frame,code->{
                     if(code!=PixelCopy.SUCCESS){toast("Wait for a preview frame");return;}
-                    stillFrame=frame;
-                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("image/png").putExtra(Intent.EXTRA_TITLE,p.name+"-"+p.cursor+".png"),PHOTO);
+                    if(action==1)upscale(frame);else if(action==2)repair(frame);else savePng(frame);
                 },ui);
             }catch(Exception e){error("Capture failed",e);}
     }
@@ -899,6 +1037,7 @@ public final class Editor extends Activity {
         if(p.current()==null){toast("Add a clip first");return;}
         pause();persist();
         if(page!=3){gotoPage(3);return;}
+        if(p.hdr)try{Hdr.validate(this,p);}catch(Exception e){error("HDR export unavailable",e);return;}
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,p.name+".mp4"),SAVE);
     }
@@ -942,6 +1081,7 @@ public final class Editor extends Activity {
                         progress.setMessage("Writing MP4…");File movie=temp;
                         io.execute(()->{
                             try{
+                                if(p.hdr)Hdr.verify(movie);
                                 try(InputStream in=new FileInputStream(movie);OutputStream out=getContentResolver().openOutputStream(to,"wt")){
                                     if(out==null)throw new IOException("No writable destination");
                                     byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);

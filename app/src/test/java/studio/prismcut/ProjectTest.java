@@ -175,4 +175,39 @@ public class ProjectTest {
         Motion shake=new Motion();shake.update(a,b,1);assertEquals(-3.4,shake.x,.001);assertEquals(2.55,shake.y,.001);
         shake.update(b,new int[b.length],1);assertEquals(0,shake.x,0);
     }
+    @Test public void captionTimingSurvivesSplit()throws Exception{
+        Project p=demo();p.current().speed=200;p.current().cues.add(new Cue(1500,3500,"Bonjour"));
+        assertTrue(Cue.srt(p).contains("00:00:00,250 --> 00:00:01,250"));
+        p.seek(750);assertTrue(p.cut(0));
+        java.util.List<Cue> lines=Cue.timeline(Project.load(p.save()));
+        assertEquals(2,lines.size());assertEquals(750,lines.get(0).to);
+        assertEquals(750,lines.get(1).from);assertEquals(1250,lines.get(1).to);
+    }
+    @Test public void wordGapsStartNewCaptions()throws Exception{
+        java.util.List<Cue> lines=new java.util.ArrayList<>();
+        Cue.collect(lines,"{'result':[{'word':'one','start':0,'end':0.4},{'word':'two','start':0.5,'end':0.9},{'word':'three','start':1.8,'end':2.2}]}",2300);
+        assertEquals(2,lines.size());assertEquals("one two",lines.get(0).text);
+        assertEquals(4100,lines.get(1).from);
+    }
+    @Test public void layerPassesPersist()throws Exception{
+        Project p=demo();p.current().voice=68;p.current().flow=true;p.burn=false;p.hdr=true;
+        Layer l=new Layer(p.current(),0);p.place(l,0);l.rotation=35;
+        l.passes.add(new int[]{1,0,20,0,0,50,45,3,1});
+        Project q=Project.load(p.save());assertTrue(q.hdr);assertFalse(q.burn);
+        assertTrue(q.current().flow);assertEquals(68,q.current().voice);
+        assertEquals(35,q.layers.get(0).rotation);
+        assertArrayEquals(l.passes.get(0),q.layers.get(0).passes.get(0));
+    }
+    @Test public void sideChannelSuppressed(){
+        float[] frame={.5f,-.5f};new Focus(48000,100).process(frame);
+        assertEquals(0,frame[0],.0001);assertEquals(0,frame[1],.0001);
+        frame=new float[]{.5f,-.5f};new Focus(48000,0).process(frame);
+        assertEquals(.5,frame[0],.0001);
+    }
+    @Test public void patchDoesNotCopyMaskedPixels(){
+        int[] pixels=new int[64*64];java.util.Arrays.fill(pixels,0xff123456);
+        for(int y=26;y<42;y++)for(int x=20;x<40;x++)pixels[y*64+x]=0xffff0000;
+        PatchFill.apply(pixels,64,64,20,26,40,42);
+        for(int color:pixels)assertEquals(0xff123456,color);
+    }
 }

@@ -7,6 +7,7 @@ final class Layer {
     Project.Clip clip;
     long at;
     int x=54,y=-54,size=38,opacity=100,endX=54,endY=-54,endSize=38,endOpacity=100,fade=0;
+    final ArrayList<int[]> passes=new ArrayList<>();int rotation;
     boolean motion=false;
     Layer(Project.Clip source,long start){clip=source.copy();at=start;clip.speed=100;}
     long end(){return at+clip.duration();}
@@ -47,11 +48,20 @@ final class Layer {
             for(int v:entry.getValue())arr.put(v);
             stops.put(arr);
         }
-        return new JSONObject().put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
+        JSONArray stack=new JSONArray();
+        for(int[] n:passes){JSONArray row=new JSONArray();for(int x:n)row.put(x);stack.put(row);}
+        return new JSONObject().put("passes",stack).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
             .put("opacity",opacity).put("motion",motion).put("endX",endX).put("endY",endY)
             .put("endSize",endSize).put("endOpacity",endOpacity).put("fade",fade);
     }
     Layer(JSONObject j)throws JSONException{
+        rotation=j.optInt("rotation");
+        JSONArray stack=j.optJSONArray("passes");
+        if(stack!=null)for(int i=0;i<stack.length();i++){
+            JSONArray row=stack.getJSONArray(i);int[] pass=new int[row.length()];
+            for(int k=0;k<pass.length;k++)pass[k]=row.getInt(k);
+            passes.add(pass);
+        }
         keyMode=j.optInt("keyMode");edge=j.optInt("edge",50);track=j.optInt("track");interpolation=j.optInt("interpolation");
         JSONArray stops=j.optJSONArray("keys");
         if(stops!=null)for(int i=0;i<stops.length();i++){

@@ -17,3 +17,8 @@ for artifact in litert litert-api; do
   if [ "$artifact" = litert-api ]; then digest=6308d3789d7905d36f7aa98111295dde3e57f094f16b76794d5c41f1e1919865; fi
   fetch "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/$artifact/1.4.0/$file" "app/libs/$file" "$digest"
 done
+fetch https://repo.maven.apache.org/maven2/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar app/libs/vosk-android-0.3.75.aar ab2f8b91ac8051561aa325546b35fed9a68b36b8121bac5c6fb927525c4adfad
+fetch https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.aar app/libs/jna-5.17.0.aar 4dbeffffa665d97ad5aa7eee297531d3c841a86716ab7f774fd6956422b3cf38
+fetch https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip app/src/main/assets/vosk-model-small-en-us-0.15.zip 30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498
+fetch https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip app/src/main/assets/vosk-model-small-fr-0.22.zip cabf6180e177eb9b3a9a9d43a437bd5e549f3a7d09525e5d69a3fed787be12ad
+fetch https://storage.googleapis.com/download.tensorflow.org/models/tflite/esrgan/ESRGAN.tflite app/src/main/assets/ESRGAN.tflite 1a380d3744103e11ef343534aaff54815cae40769dcd00c023652a7e5bc47f4b

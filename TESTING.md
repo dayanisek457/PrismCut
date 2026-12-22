@@ -44,3 +44,12 @@ ffprobe -v error -show_entries stream=codec_name,width,height,duration -of json 
 3. Apply an identity cube and a red/blue swap cube separately. Compare the export with bypass at 0 and 100 percent mix. Test reopening after moving the original cube.
 4. Track a textured center patch, then stabilize separately. Compare full playback and exported motion, and check for ghosting with denoise. Try a short speed ramp, split halfway and compare duration.
 5. Record model, OS, memory, input codecs, resolution, decode failures, preview frame rate and render duration. Include a 16 KB page-size device when checking native library compatibility.
+
+## 0.6.0 device checks
+
+1. Enable airplane mode, import a short local clip in each supported language and generate captions. Correct one line and compare the SRT and burned result before and after a split and speed change. Test silence, missing audio and cancellation.
+2. Check centered and panned dialogue, mono input and full bypass. Listen for changes to background music.
+3. Save a frame normally and through ESRGAN. Confirm exact 4× width and height, inspect tile boundaries, then test cancellation. Mark a small object for patch repair. Compare pixels outside the rectangle.
+4. Use a slow pan with a visible timestamp. Compare exported frame timestamps and image content at half speed with flow enabled and disabled. Inspect cuts, seeks and end of stream.
+5. Apply two mattes, rotate a layer and swap blur and luma key. Test bypass, undo, project reopening and export.
+6. Render a clean HLG clip and separately a PQ clip. Use ffprobe to inspect codec, pixel format, transfer and primaries. Confirm SDR input is rejected and check mixed transfer sources. Treat SDR preview as non-reference.

@@ -2,9 +2,23 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.5.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.6.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## New in 0.5.0
+## New in 0.6.0
+
+**Offline captions** — Open Cut, select a video, then Inspector → Auto captions. Choose English (US) or Français for the original audio. First use extracts the selected model to internal storage. Allow space for both language packs and the rendered movie. Review recognition errors in Edit captions. Clear a line to delete it. Captions follow main-track trims, splits, speed changes and shot order. In Deliver, toggle burned captions or save a UTF-8 SRT. The recognizer works on one V1 shot at a time, before mixer effects. It does not transcribe overlay or soundtrack files.
+
+**Dialogue focus** — In Mixer, increase focus to emphasize the stereo center and reduce bass, high frequencies and low-level noise. It can attenuate off-center voices. It cannot separate speakers or remove centered music.
+
+**Frame tools** — Pause on the desired frame and open Deliver. AI upscale runs the bundled ESRGAN model in overlapping tiles and saves a 4× PNG. It may invent detail and take minutes. Use Back to cancel. Remove object lets you mark a small rectangle and reconstruct it from surrounding texture. Try uniform backgrounds first. Both operations work on the preview capture, with its resolution limits, and leave the timeline and source unchanged. Neither provides generative video editing.
+
+**Optical flow** — In Cut → Inspector, enable Optical flow to request one motion-compensated midpoint between adjacent source frames. Try 50% speed and Auto frame rate first. Local gradient estimates favor small motions. Large displacements, cuts, occlusions and fast pans can cause doubled edges or repeated frames. Actual cadence depends on Media3 and the encoder.
+
+**Compositing** — Select an overlay under Layers. Add serial ellipse or box mattes, luma keys, exposure, saturation and Gaussian blur. Select a node, move it up or down, bypass it or delete it. Mattes multiply existing alpha after cutout. The layer can rotate independently. There is no branching graph, 3D scene or Fusion file support.
+
+**HDR preservation** — Deliver → Keep source HDR requests HEVC output from matching BT.2020 HLG or PQ sources. Disable overlays, burned captions and SDR effects. The app checks source transfer tags and rejects untagged/SDR output before copying it to the destination. A failed render may leave an empty destination. Preview remains SDR. Check the exported stream on a calibrated device. No metadata authoring, brightness certification or HDR mastering is provided.
+
+## 0.5.0 tools
 
 - **Cut → Layers → Track** selects the overlay lane shown on the timeline. Pick the next numbered track to stack an overlay. Higher tracks appear in front. Clips on the same lane cannot overlap. Turning off overlays hides all overlay lanes.
 - **Layers → Cutout** applies a matte to the selected overlay. Put a background on V1, put a subject on V2 and choose Full frame, then Person. The bundled DeepLab v3 model runs on the CPU for every processed frame and keeps all instances of the selected category. It can miss hair, fine edges and small subjects. Increase Threshold for a tighter AI mask. Green and blue screen use a separate color key. This feature has no upload or sign-in step. The app does not request internet access. Android file providers can themselves use cloud storage, so select local footage for an entirely offline edit.
@@ -66,7 +80,7 @@ Project metadata is saved in private app storage. Media stays at its original lo
 
 ## Build and test
 
-Run `bash prepare-model.sh` from the repository root before building. It retrieves the model and LiteRT 1.4.0 Android libraries with pinned SHA-256 checksums. Gradle also runs it if files are missing. Bash, curl and sha256sum are required for initial setup. These files are packaged into the APK. No model download is needed on the tablet.
+Run `bash prepare-model.sh` from the repository root before building. It retrieves the vision and speech models, Vosk, JNA and LiteRT 1.4.0 Android libraries with pinned SHA-256 checksums. Gradle also runs it if files are missing. Bash, curl and sha256sum are required for initial setup. These files are packaged into the APK. No model download is needed on the tablet.
 
 Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Open the root with Android Studio or set ANDROID_HOME and run the wrapper.
 

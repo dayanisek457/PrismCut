@@ -1,0 +1,42 @@
+package studio.prismcut;
+import org.json.*;
+import java.util.*;
+
+final class Cue {
+    long from,to;
+    String text;
+    Cue(long start,long end,String value){from=start;to=end;text=value;}
+    Cue(JSONArray a)throws JSONException{this(a.getLong(0),a.getLong(1),a.getString(2));}
+    JSONArray json(){return new JSONArray().put(from).put(to).put(text);}
+    static void collect(List<Cue> list,String result,long origin)throws JSONException{
+        JSONArray words=new JSONObject(result).optJSONArray("result");
+        if(words==null)return;
+        Cue line=null;
+        for(int i=0;i<words.length();i++){
+            JSONObject word=words.getJSONObject(i);
+            long start=origin+Math.round(word.getDouble("start")*1000),end=origin+Math.round(word.getDouble("end")*1000);
+            String s=word.getString("word");
+            if(line==null||start-line.to>550||end-line.from>3200||line.text.length()+1+s.length()>40){
+                line=new Cue(start,Math.max(start+1,end),s);list.add(line);
+            }else{line.text+=" "+s;line.to=end;}
+        }
+    }
+    static List<Cue> timeline(Project p){
+        ArrayList<Cue> all=new ArrayList<>();long at=0;
+        for(Project.Clip c:p.cuts){
+            Ramp r=new Ramp(c);
+            for(Cue q:c.cues){
+                long a=Math.max(q.from,c.in),b=Math.min(q.to,c.out);
+                if(a<b&&!q.text.trim().isEmpty())all.add(new Cue(at+r.duration(c.in,a),at+r.duration(c.in,b),q.text));
+            }
+            at+=c.duration();
+        }
+        return all;
+    }
+    static String stamp(long t){return String.format(Locale.ROOT,"%02d:%02d:%02d,%03d",t/3600000,t/60000%60,t/1000%60,t%1000);}
+    static String srt(Project p){
+        StringBuilder out=new StringBuilder();int i=0;
+        for(Cue cue:timeline(p))out.append(++i).append("\n").append(stamp(cue.from)).append(" --> ").append(stamp(cue.to)).append("\n").append(cue.text).append("\n\n");
+        return out.toString();
+    }
+}

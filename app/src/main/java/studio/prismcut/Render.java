@@ -20,6 +20,7 @@ final class Render {
     }
     static List<AudioProcessor> audio(Clip clip,int volume,long duration,int fade){
         List<AudioProcessor> chain=new ArrayList<>();
+        if(clip.voice>0)chain.add(new VoiceProcessor(clip.voice));
         if(!Arrays.equals(clip.strip,new int[5]))chain.add(new StripProcessor(clip.strip));
         if(volume==100 && fade==0)return chain;
         float gain=volume/100f;
@@ -56,6 +57,7 @@ final class Render {
         int index=0;
         for(Clip c:p.cuts){
             ArrayList<Effect> fx=new ArrayList<>();
+            if(c.flow&&!c.still())fx.add(new Interpolate());
             if(c.noise>0||c.motionMode!=0)fx.add(new Clean(c));
             if(!bypass)for(int n=0;n<c.nodes.size();n++){
                 int[] settings=c.nodes.get(n);
@@ -119,7 +121,8 @@ final class Render {
             tracks.add(lane.addItem(extra).build());
         }
         Composition.Builder composition=new Composition.Builder(tracks)
-            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
+            .setHdrMode(p.hdr&&!preview?Composition.HDR_MODE_KEEP_HDR:Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
+        List<Effect> finish=new ArrayList<>();
         if(overlay!=null)composition.setVideoCompositorSettings(overlay);
         if(Arrays.stream(fades).anyMatch(f->f>0)){
             RgbMatrix dip=(us,hdr)->{
@@ -128,8 +131,11 @@ final class Render {
                 float a=fades[i]==0?1:Math.min(1f,Math.max(0f,(float)Math.min(us-starts[i],starts[i+1]-us)/fades[i]));
                 return new float[]{a,0,0,0,0,a,0,0,0,0,a,0,0,0,0,1};
             };
-            composition.setEffects(new Effects(Collections.emptyList(),Collections.singletonList(dip)));
+            finish.add(dip);
         }
+        List<Cue> lines=Cue.timeline(p);
+        if(p.burn&&!lines.isEmpty())finish.add(new OverlayEffect(Collections.singletonList(new Captions(lines))));
+        if(!finish.isEmpty())composition.setEffects(new Effects(Collections.emptyList(),finish));
         return composition.build();
     }
 }

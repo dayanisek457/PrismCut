@@ -9,3 +9,4 @@ local.properties
 
 app/libs/*.aar
 app/src/main/assets/*.tflite
+app/src/main/assets/vosk*.zip

@@ -9,12 +9,13 @@ final class Project {
         VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, SAT_MIN=28, SAT_CUT=29, LUM_MIN=30, LUM_CUT=31, SOFT=32, INVERT=33, COUNT=34;
     static final class Clip {
         String uri="", name="", mime="", title="";
+        final ArrayList<Cue> cues=new ArrayList<>();int voice;
         String lut="";int amount=100,endRate;long rampIn,rampOut;
         long length, in, out;
         final int[] strip=new int[5];
         int noise,motionMode,soundFade,blur,grain,sharpen,glow,pixel,fringe;
         int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
-        boolean fill;
+        boolean fill,flow;
         int[] grade=new int[COUNT];
         final ArrayList<int[]> nodes=new ArrayList<>(Collections.singletonList(grade));
         int activeNode=0, disabled=0;
@@ -44,10 +45,13 @@ final class Project {
             sharpen=j.optInt("sharpen");glow=j.optInt("glow");pixel=j.optInt("pixel");fringe=j.optInt("fringe");
             uri=j.getString("uri"); name=j.getString("name"); mime=j.getString("mime");
             length=j.getLong("length"); in=j.getLong("in"); out=j.getLong("out");
+            voice=j.optInt("voice");
+            JSONArray subtitles=j.optJSONArray("cues");
+            if(subtitles!=null)for(int i=0;i<subtitles.length();i++)cues.add(new Cue(subtitles.getJSONArray(i)));
             lut=j.optString("lut","");amount=j.optInt("amount",100);
             endRate=j.optInt("endRate");rampIn=j.optLong("rampIn");rampOut=j.optLong("rampOut");
             speed=j.getInt("speed"); gain=j.getInt("gain"); turn=j.getInt("turn");
-            zoom=j.getInt("zoom"); fill=j.getBoolean("fill"); fade=j.getInt("fade");
+            zoom=j.getInt("zoom"); flow=j.optBoolean("flow");fill=j.getBoolean("fill"); fade=j.getInt("fade");
             title=j.getString("title"); textY=j.getInt("textY"); textSize=j.getInt("textSize");
             panX=j.optInt("panX"); panY=j.optInt("panY");
             JSONArray chain=j.optJSONArray("nodes");
@@ -65,10 +69,11 @@ final class Project {
             JSONArray chain=new JSONArray();
             for(int[] values:nodes){JSONArray a=new JSONArray();for(int v:values)a.put(v);chain.put(a);}
             JSONArray settings=new JSONArray();for(int n:strip)settings.put(n);
-            return new JSONObject().put("strip",settings).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
+            JSONArray subtitles=new JSONArray();for(Cue cue:cues)subtitles.put(cue.json());
+            return new JSONObject().put("cues",subtitles).put("voice",voice).put("strip",settings).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
                 .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
                 .put("length",length).put("in",in).put("out",out).put("speed",speed).put("endRate",endRate).put("rampIn",rampIn).put("rampOut",rampOut).put("lut",lut).put("amount",amount)
-                .put("gain",gain).put("turn",turn).put("zoom",zoom).put("fill",fill)
+                .put("gain",gain).put("turn",turn).put("zoom",zoom).put("flow",flow).put("fill",fill)
                 .put("fade",fade).put("title",title).put("textY",textY).put("textSize",textSize)
                 .put("panX",panX).put("panY",panY).put("nodes",chain).put("disabled",disabled).put("activeNode",activeNode);
         }
@@ -126,7 +131,7 @@ final class Project {
     final ArrayList<Layer> layers=new ArrayList<>();
     final ArrayList<Bed> audio=new ArrayList<>();
     int highest(){int n=0;for(Layer l:layers)n=Math.max(n,l.track);return n;}
-    boolean hideLayers;
+    boolean hideLayers,hdr,burn=true;
     boolean layered(){return !hideLayers&&!layers.isEmpty()&&layers.get(0).at<total();}
     Layer layerAt(long ms){return layerAt(ms,0);}
     Layer layerAt(long ms,int track){for(Layer l:layers)if(l.track==track&&ms>=l.at&&ms<l.end())return l;return null;}
@@ -151,7 +156,7 @@ final class Project {
                 .put("marks",m).put("gain",musicGain).put("fade",musicFade).put("at",musicStart);
             JSONArray beds=new JSONArray();for(Bed bed:audio)beds.put(bed.json());j.put("audio",beds);
             JSONArray v2=new JSONArray();for(Layer l:layers)v2.put(l.json());
-            j.put("layers",v2).put("hideLayers",hideLayers);
+            j.put("hdr",hdr).put("burn",burn).put("layers",v2).put("hideLayers",hideLayers);
             if(music!=null)j.put("music",music.json());
             return j.toString();
         }catch(JSONException e){throw new IllegalStateException(e);}
@@ -166,6 +171,7 @@ final class Project {
         p.musicGain=j.getInt("gain");p.musicFade=j.getInt("fade");p.musicStart=j.getLong("at");
         JSONArray beds=j.optJSONArray("audio");if(beds!=null)for(int i=0;i<beds.length();i++)p.audio.add(new Bed(beds.getJSONObject(i)));
         JSONArray layers=j.optJSONArray("layers");if(layers!=null)for(int i=0;i<layers.length();i++)p.layers.add(new Layer(layers.getJSONObject(i)));
+        p.hdr=j.optBoolean("hdr");p.burn=j.optBoolean("burn",true);
         p.hideLayers=j.optBoolean("hideLayers");
         if(j.has("music"))p.music=new Clip(j.getJSONObject("music"));
         p.seek(j.getLong("cursor")); return p;

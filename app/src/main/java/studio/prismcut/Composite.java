@@ -33,6 +33,10 @@ final class Composite implements VideoCompositorSettings {
             Project.Clip c=l.clip;
             List<Effect> effects=new ArrayList<>();
             if(l.keyMode!=0)effects.add(new Cutout(l));
+            for(int[] pass:l.passes)if(pass[1]==0){
+                if(pass[0]==5)effects.add(new GaussianBlur(pass[2]*.2f));
+                else effects.add(new NodePass(pass));
+            }
             effects.add(Presentation.createForWidthAndHeight(canvas.getWidth(),canvas.getHeight(),c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
             EditedMediaItem.Builder media=new EditedMediaItem.Builder(Render.source(c,c.in,c.in+length))
                 .setDurationUs((c.still()?length:c.length)*1000).setRemoveAudio(true)
@@ -49,7 +53,7 @@ final class Composite implements VideoCompositorSettings {
         long ms=timeUs/1000;
         for(Layer l:channels.get(inputId))if(ms>=l.at&&ms<l.end()){
             float[] f=l.frame(ms);
-            return new StaticOverlaySettings.Builder().setScale(f[2],f[2]).setAlphaScale(f[3]).setBackgroundFrameAnchor(f[0],f[1]).build();
+            return new StaticOverlaySettings.Builder().setRotationDegrees(l.rotation).setScale(f[2],f[2]).setAlphaScale(f[3]).setBackgroundFrameAnchor(f[0],f[1]).build();
         }
         return clear;
     }
