@@ -53,3 +53,15 @@ ffprobe -v error -show_entries stream=codec_name,width,height,duration -of json 
 4. Use a slow pan with a visible timestamp. Compare exported frame timestamps and image content at half speed with flow enabled and disabled. Inspect cuts, seeks and end of stream.
 5. Apply two mattes, rotate a layer and swap blur and luma key. Test bypass, undo, project reopening and export.
 6. Render a clean HLG clip and separately a PQ clip. Use ffprobe to inspect codec, pixel format, transfer and primaries. Confirm SDR input is rejected and check mixed transfer sources. Treat SDR preview as non-reference.
+
+## 0.7.0 acceptance
+
+- Test Original, Speech and Residual separately with mono 16 kHz, stereo 44.1 kHz and 48 kHz dialogue over music. Compare sync across splits, trims, seeks and the last word. Check export after cancelling midway.
+- Enable Neural 2× on a 960 × 540 clip. Render at 1920 × 1080 and compare frame count, fine edges and color against the same shot with the switch off. Check portrait input too.
+- Place Neural fill over a small mark. Inspect the first, middle and last frames in a normal-speed render with distinct start and end positions. Check the unmasked area and moving backgrounds for artifacts.
+- Use a full-frame overlay with a masked, brightened B branch. Test every merge mode and 0 and 100 percent mix. Blur the merged output. Save, reopen and switch to Serial and back.
+- Render matching PQ clips with a 1000-nit ceiling, then repeat with HLG and relative levels. Inspect HEVC profile, bit depth, transfer, primaries, HDR metadata and highlight behavior externally. Confirm mixed transfers and SDR effects are rejected.
+
+### Development checks
+
+A software GLES run on 12 shifted frames from the astronaut fixture measured mean squared RGB error of 83.86 with the 2× model and 86.47 with bilinear resizing after 2× box downsampling. For a synthetic green 20 × 20 obstruction on that sequence, full-frame error fell from 29.61 to 7.54 with a 28 × 28 fill. The speech models ran separately on a workstation using a 16 kHz recording mixed at equal RMS with noise and a synthesized melody. These checks cover isolated components. Tablet playback, thermals, codec support and exported file quality still need device tests.

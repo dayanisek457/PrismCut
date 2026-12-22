@@ -22,3 +22,5 @@ fetch https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.
 fetch https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip app/src/main/assets/vosk-model-small-en-us-0.15.zip 30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498
 fetch https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip app/src/main/assets/vosk-model-small-fr-0.22.zip cabf6180e177eb9b3a9a9d43a437bd5e549f3a7d09525e5d69a3fed787be12ad
 fetch https://storage.googleapis.com/download.tensorflow.org/models/tflite/esrgan/ESRGAN.tflite app/src/main/assets/ESRGAN.tflite 1a380d3744103e11ef343534aaff54815cae40769dcd00c023652a7e5bc47f4b
+fetch https://raw.githubusercontent.com/breizhn/DTLN/master/pretrained_model/model_1.tflite app/src/main/assets/dt1.tflite 91281a38e80fe9fd330e28eda7e16fe4e483ee5199a3e687a099939013c25de0
+fetch https://raw.githubusercontent.com/breizhn/DTLN/master/pretrained_model/model_2.tflite app/src/main/assets/dt2.tflite 7ae37ec802862d8a65b5cdabfbcbbe22caaf7cd39e79adf574d15837d1520830

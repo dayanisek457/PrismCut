@@ -2,9 +2,19 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.6.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.7.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## New in 0.6.0
+## New in 0.7.0
+
+- **Mixer → Neural separation** runs the two recurrent DTLN models locally before the channel strip. Choose Speech for the mono speech estimate or Residual to subtract it from each input channel. Duplicate a source on an audio track to mix them separately. Use audio sampled at 16 kHz or higher. Speech bandwidth is limited to 8 kHz. Expect leakage with music, reverb or overlapping talkers. This does not identify individual voices.
+- **Cut → Neural 2×** applies a small 24-unit subpixel network to every exported SDR frame of the selected V1 shot. Input is limited to 2048 pixels per side. Set Deliver above the original resolution to retain the extra samples. For example, choose 1080p for a 960 × 540 clip. Preview skips this pass. The model predicts luma detail from a 3 × 3 neighborhood and retains interpolated chroma. It was trained on synthetic edges and waves. It can introduce ringing or flicker.
+- **Cut → Neural fill** predicts RGB inside a movable rectangle from eight surrounding samples. Leave a margin around the object and keep the rectangle inside the source. Set start and end coordinates, or tap Hold this position for a stationary mask. Play from the start to evaluate motion. A seek or a speed change can affect timing. This small network learned lines and edges. Try a mark on a wall or a logo over sky. It has no scene understanding, temporal memory or automatic tracking and can smear texture or flicker.
+- **Layers → Merge** forks the cutout into A and B. Use independent node lists for each path. Merge with B over A, Screen, Multiply, Add or B as matte. The Output list applies after the merge. For a selective brightening effect, keep A empty, add an ellipse and exposure to B and choose B over A. Serial uses A alone and keeps the remaining settings for later. The graph has one fixed fork and merge.
+- **Deliver → Keep source HDR → HDR trim** adjusts linear exposure, BT.2020 saturation, peak and highlight roll-off during export. Peak uses thousandths of the linear range. With PQ, 100 means 1000 nits. HLG is relative. Matching BT.2020 transfer and HEVC are checked before copying. Use a separate HDR monitor and bitstream inspection for delivery. Metadata authoring, calibrated preview and mastering certification remain unavailable.
+
+The small video networks ship as GLSL. Run `python train_zoom.py` and `python train_fill.py` with NumPy to regenerate their weights. The trained shaders are already included in the repository. The DTLN models are fetched at build time with pinned hashes. No network permission is required on the device.
+
+## 0.6.0 tools
 
 **Offline captions** — Open Cut, select a video, then Inspector → Auto captions. Choose English (US) or Français for the original audio. First use extracts the selected model to internal storage. Allow space for both language packs and the rendered movie. Review recognition errors in Edit captions. Clear a line to delete it. Captions follow main-track trims, splits, speed changes and shot order. In Deliver, toggle burned captions or save a UTF-8 SRT. The recognizer works on one V1 shot at a time, before mixer effects. It does not transcribe overlay or soundtrack files.
 

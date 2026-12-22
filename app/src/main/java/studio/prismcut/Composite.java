@@ -33,7 +33,8 @@ final class Composite implements VideoCompositorSettings {
             Project.Clip c=l.clip;
             List<Effect> effects=new ArrayList<>();
             if(l.keyMode!=0)effects.add(new Cutout(l));
-            for(int[] pass:l.passes)if(pass[1]==0){
+            if(l.mode!=0)effects.add(new Fork(l));
+            for(int[] pass:(l.mode==0?l.passes:l.post))if(pass[1]==0){
                 if(pass[0]==5)effects.add(new GaussianBlur(pass[2]*.2f));
                 else effects.add(new NodePass(pass));
             }

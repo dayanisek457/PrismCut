@@ -18,8 +18,9 @@ final class Render {
             new MediaItem.ClippingConfiguration.Builder().setStartPositionMs(from).setEndPositionMs(to).build());
         return b.build();
     }
-    static List<AudioProcessor> audio(Clip clip,int volume,long duration,int fade){
+    static List<AudioProcessor> audio(android.content.Context ctx,Clip clip,int volume,long duration,int fade){
         List<AudioProcessor> chain=new ArrayList<>();
+        if(clip.stem!=0)chain.add(new SpeechNet(ctx,clip.stem));
         if(clip.voice>0)chain.add(new VoiceProcessor(clip.voice));
         if(!Arrays.equals(clip.strip,new int[5]))chain.add(new StripProcessor(clip.strip));
         if(volume==100 && fade==0)return chain;
@@ -49,7 +50,7 @@ final class Render {
         StaticOverlaySettings settings=new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0,anchor).build();
         return new OverlayEffect(Collections.singletonList(BitmapOverlay.createStaticBitmapOverlay(bitmap,settings)));
     }
-    static Composition graph(Project p, boolean bypass, boolean preview){
+    static Composition graph(android.content.Context ctx,Project p, boolean bypass, boolean preview){
         int w=p.width(),h=p.height();
         if(preview && p.resolution>720){w=w*720/p.resolution;h=h*720/p.resolution;}
         ArrayList<EditedMediaItem> list=new ArrayList<>();
@@ -59,6 +60,9 @@ final class Render {
             ArrayList<Effect> fx=new ArrayList<>();
             if(c.flow&&!c.still())fx.add(new Interpolate());
             if(c.noise>0||c.motionMode!=0)fx.add(new Clean(c));
+            if(c.repair)fx.add(new Finish(c));
+            if(c.ai&&!preview)fx.add(new Finish());
+            if(p.hdr&&p.master&&!preview)fx.add(new Finish(p));
             if(!bypass)for(int n=0;n<c.nodes.size();n++){
                 int[] settings=c.nodes.get(n);
                 if((c.disabled&(1<<n))==0&&!Arrays.equals(settings,new int[Project.COUNT]))fx.add(new Grade(settings));
@@ -80,7 +84,7 @@ final class Render {
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
-                .setEffects(new Effects(c.still()?Collections.emptyList():audio(c,c.gain,c.out-c.in,c.soundFade),fx));
+                .setEffects(new Effects(c.still()?Collections.emptyList():audio(ctx,c,c.gain,c.out-c.in,c.soundFade),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
             if(c.speed!=100||c.endRate!=0){
                 Ramp ramp=new Ramp(c);long first=c.in,last=c.out;
@@ -105,7 +109,7 @@ final class Render {
             long len=Math.min(p.total()-p.musicStart,song.out-song.in);
             EditedMediaItem bg=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
                 .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(audio(song,p.musicGain,len,p.musicFade),Collections.emptyList())).build();
+                .setEffects(new Effects(audio(ctx,song,p.musicGain,len,p.musicFade),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(p.musicStart>0)track.addGap(p.musicStart*1000L);
             tracks.add(track.addItem(bg).build());
@@ -115,7 +119,7 @@ final class Render {
             long len=Math.min(p.total()-bed.at,song.out-song.in);
             EditedMediaItem extra=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
                 .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(audio(song,song.gain,len,song.soundFade),Collections.emptyList())).build();
+                .setEffects(new Effects(audio(ctx,song,song.gain,len,song.soundFade),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder lane=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(bed.at>0)lane.addGap(bed.at*1000L);
             tracks.add(lane.addItem(extra).build());

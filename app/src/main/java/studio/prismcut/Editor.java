@@ -278,7 +278,7 @@ public final class Editor extends Activity {
                 });
                 player.setVideoSurfaceView(screen);
             }
-            player.pause();player.setComposition(Render.graph(p,bypass,true),Math.min(p.cursor,Math.max(0,p.total()-1)));
+            player.pause();player.setComposition(Render.graph(this,p,bypass,true),Math.min(p.cursor,Math.max(0,p.total()-1)));
             player.prepare();updateTime();
         }catch(Exception e){release();error("Unable to prepare preview",e);}
     }
@@ -532,24 +532,36 @@ public final class Editor extends Activity {
               undo.push(before);redo.clear();p.hideLayers=false;editing=next;page=5;applyEdit();
           }).show();
     }
-    int selectedPass;
+    int selectedPass,bank;
     void stack(Layer layer){
-        header(side,"COMPOSITE   /   SERIAL NODES");
+        header(side,"COMPOSITE   /   NODE GRAPH");
         slider("Rotation (°)",-180,180,layer.rotation,v->layer.rotation=v);
-        full(side,"＋   Add node",()->new AlertDialog.Builder(this).setTitle("Apply after cutout")
-            .setItems(NodePass.types,(d,i)->change(()->{layer.passes.add(NodePass.create(i));selectedPass=layer.passes.size()-1;})).show(),BUTTON);
-        if(layer.passes.isEmpty())return;
-        selectedPass=Math.max(0,Math.min(selectedPass,layer.passes.size()-1));
-        for(int i=0;i<layer.passes.size();i++){
-            int index=i;int[] node=layer.passes.get(i);
+        full(side,"Merge    ·    "+Fork.modes[layer.mode],()->new AlertDialog.Builder(this).setTitle("Source → A + B → Merge → Output")
+            .setItems(Fork.modes,(d,i)->change(()->{layer.mode=i;bank=0;selectedPass=0;})).show(),layer.mode==0?BUTTON:ACTIVE);
+        if(layer.mode!=0){
+            slider("B mix (%)",0,100,layer.mix,v->layer.mix=v);
+            LinearLayout lanes=row(side);
+            String[] labels={"A  ·  "+layer.passes.size(),"B  ·  "+layer.branch.size(),"Output  ·  "+layer.post.size()};
+            for(int i=0;i<3;i++){
+                int n=i;button(lanes,labels[i],()->{bank=n;selectedPass=0;inspector(false);},bank==i?ACTIVE:BUTTON,1);
+            }
+            hint(side,"A and B start from the same cutout. Output runs after the merge.");
+        }
+        ArrayList<int[]> list=layer.mode==0||bank==0?layer.passes:bank==1?layer.branch:layer.post;
+        full(side,"＋   Add node",()->new AlertDialog.Builder(this).setTitle("Add to selected path")
+            .setItems(NodePass.types,(d,i)->change(()->{list.add(NodePass.create(i));selectedPass=list.size()-1;})).show(),BUTTON);
+        if(list.isEmpty())return;
+        selectedPass=Math.max(0,Math.min(selectedPass,list.size()-1));
+        for(int i=0;i<list.size();i++){
+            int index=i;int[] node=list.get(i);
             full(side,(i+1)+"    "+NodePass.types[node[0]]+(node[1]==0?"":"    ·   Off"),()->{selectedPass=index;inspector(false);},selectedPass==index?ACTIVE:BUTTON);
         }
-        int[] v=layer.passes.get(selectedPass);
+        int[] v=list.get(selectedPass);
         LinearLayout row=row(side);
-        if(selectedPass>0)button(row,"↑",()->change(()->{Collections.swap(layer.passes,selectedPass,selectedPass-1);selectedPass--;}),BUTTON,1);
-        if(selectedPass+1<layer.passes.size())button(row,"↓",()->change(()->{Collections.swap(layer.passes,selectedPass,selectedPass+1);selectedPass++;}),BUTTON,1);
+        if(selectedPass>0)button(row,"↑",()->change(()->{Collections.swap(list,selectedPass,selectedPass-1);selectedPass--;}),BUTTON,1);
+        if(selectedPass+1<list.size())button(row,"↓",()->change(()->{Collections.swap(list,selectedPass,selectedPass+1);selectedPass++;}),BUTTON,1);
         button(row,v[1]==0?"Bypass":"Enable",()->change(()->v[1]=1-v[1]),BUTTON,2);
-        button(row,"Delete",()->change(()->layer.passes.remove(v)),BUTTON,2);
+        button(row,"Delete",()->change(()->list.remove(v)),BUTTON,2);
         if(v[0]<2){
             slider("X",-100,100,v[3],x->v[3]=x);slider("Y",-100,100,v[4],x->v[4]=x);
             slider("Width",1,200,v[5],x->v[5]=x);slider("Height",1,200,v[6],x->v[6]=x);
@@ -766,6 +778,16 @@ public final class Editor extends Activity {
         if(c.still())slider("Photo duration (s)",1,30,(int)Math.max(1,c.duration()/1000),v->{c.length=c.out=v*1000L;c.in=0;p.select(p.selected);});
         else slider("Speed (%)",25,400,c.speed,v->{c.speed=v;p.select(p.selected);});
         if(!c.still())full(side,c.flow?"Optical flow  ·  2× frames":"Optical flow  ·  Off",()->change(()->c.flow=!c.flow),c.flow?ACTIVE:BUTTON);
+        full(side,c.ai?"Neural 2×  ·  Export on":"Neural 2×  ·  Off",()->change(()->c.ai=!c.ai),c.ai?ACTIVE:BUTTON);
+        if(c.ai)hint(side,"Every frame of this shot. Select a larger SDR output in Deliver. Maximum source edge 2048 px.");
+        full(side,c.repair?"Neural fill  ·  On":"Neural fill  ·  Off",()->change(()->c.repair=!c.repair),c.repair?ACTIVE:BUTTON);
+        if(c.repair){
+            hint(side,"Cover a small object with margin. The box travels between positions in source coordinates. Keep edges inside the image.");
+            slider("Width (%)",2,60,c.rw,v->c.rw=v);slider("Height (%)",2,60,c.rh,v->c.rh=v);
+            slider("Start X",-96,96,c.rx,v->c.rx=v);slider("Start Y",-96,96,c.ry,v->c.ry=v);
+            full(side,"Hold this position",()->change(()->{c.ex=c.rx;c.ey=c.ry;}),BUTTON);
+            slider("End X",-96,96,c.ex,v->c.ex=v);slider("End Y",-96,96,c.ey,v->c.ey=v);
+        }
         if(!c.still()&&c.out-c.in>=160){
             full(side,c.endRate==0?"＋   Speed ramp":"Remove ramp",()->change(()->{
                 c.endRate=c.endRate==0?(c.speed==100?200:100):0;c.rampIn=c.in;c.rampOut=c.out;p.select(p.selected);
@@ -897,12 +919,16 @@ public final class Editor extends Activity {
     }
     void channel(Clip c,String name){
         header(side,name+"    /    EQ + DYNAMICS");
+        String[] stems={"Original","Speech","Residual"};
+        full(side,"Neural separation  ·  "+stems[c.stem],()->new AlertDialog.Builder(this)
+            .setTitle("Local DTLN  ·  16 kHz speech").setItems(stems,(d,i)->change(()->c.stem=i)).show(),c.stem==0?BUTTON:ACTIVE);
+        if(c.stem!=0)hint(side,"Speech is mono. Residual subtracts the estimate. Music and voices may bleed through. Requires 16 kHz or higher.");
         slider("Dialogue focus (%)",0,100,c.voice,v->c.voice=v);
         hint(side,"Emphasizes centered speech and reduces wide stereo and low-level noise.");
         int[] v=c.strip;
         LinearLayout presets=row(side);
         button(presets,"Speech",()->change(()->System.arraycopy(new int[]{-4,3,2,18,2},0,v,0,5)),BUTTON,1);
-        button(presets,"Reset",()->change(()->{Arrays.fill(v,0);c.voice=0;}),BUTTON,1);
+        button(presets,"Reset",()->change(()->{Arrays.fill(v,0);c.voice=c.stem=0;}),BUTTON,1);
         slider("120 Hz (dB)",-12,12,v[0],x->v[0]=x);
         slider("1.2 kHz (dB)",-12,12,v[1],x->v[1]=x);
         slider("6.5 kHz (dB)",-12,12,v[2],x->v[2]=x);
@@ -953,7 +979,18 @@ public final class Editor extends Activity {
         full(side,p.hdr?"Keep source HDR   ·   HEVC":"SDR   ·   Tap to preserve HDR",()->change(()->{
             p.hdr=!p.hdr;if(p.hdr)p.codec=1;
         }),p.hdr?ACTIVE:BUTTON);
-        if(p.hdr)hint(side,"HDR sources only. Clean export without grades, overlays, captions or effects. SDR preview. Unsupported HDR output will be rejected.");
+        if(p.hdr){
+            hint(side,"Matching BT.2020 sources only. Disable SDR grades, overlays, captions and effects. Preview is SDR.");
+            full(side,p.master?"HDR trim  ·  On":"HDR trim  ·  Off",()->change(()->p.master=!p.master),p.master?ACTIVE:BUTTON);
+            if(p.master){
+                slider("Exposure (EV × 100)",-300,300,p.ev,v->p.ev=v);
+                slider("BT.2020 saturation (%)",0,200,p.chroma,v->p.chroma=v);
+                slider("Peak (‰ of linear range)",10,1000,p.peak,v->p.peak=v);
+                slider("Knee (% of peak)",10,99,p.knee,v->p.knee=v);
+                hint(side,"PQ 100‰ = 1000 nits. HLG uses relative scene light. Export only. Verify on an HDR monitor.");
+                full(side,"PQ  ·  1000 nit ceiling",()->change(()->{p.peak=100;p.knee=75;}),BUTTON);
+            }
+        }
         if(!Cue.timeline(p).isEmpty()){
             full(side,p.burn?"Burn captions   ·   On":"Burn captions   ·   Off",()->change(()->p.burn=!p.burn),BUTTON);
             full(side,"Save subtitles (.srt)",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -1069,6 +1106,7 @@ public final class Editor extends Activity {
     void render(Uri to){
         release();
         try{
+            final int expected=p.hdr?Hdr.validate(this,p):0;
             temp=File.createTempFile("render-",".mp4",getCacheDir());
             Transformer.Builder builder=new Transformer.Builder(this);
             if(p.mbps>0)builder.setEncoderFactory(new DefaultEncoderFactory.Builder(this)
@@ -1081,7 +1119,7 @@ public final class Editor extends Activity {
                         progress.setMessage("Writing MP4…");File movie=temp;
                         io.execute(()->{
                             try{
-                                if(p.hdr)Hdr.verify(movie);
+                                if(expected!=0)Hdr.verify(movie,expected);
                                 try(InputStream in=new FileInputStream(movie);OutputStream out=getContentResolver().openOutputStream(to,"wt")){
                                     if(out==null)throw new IOException("No writable destination");
                                     byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
@@ -1093,7 +1131,7 @@ public final class Editor extends Activity {
                     public void onError(Composition graph,ExportResult result,ExportException ex){failed(ex);}
                 }).build();
             showBusy("Preparing video…");
-            encoder.start(Render.graph(p,false,false),temp.getAbsolutePath());
+            encoder.start(Render.graph(this,p,false,false),temp.getAbsolutePath());
             ui.postDelayed(new Runnable(){
                 public void run(){
                     if(encoder==null||isDestroyed())return;

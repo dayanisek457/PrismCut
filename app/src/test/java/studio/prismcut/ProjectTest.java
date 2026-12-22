@@ -210,4 +210,34 @@ public class ProjectTest {
         PatchFill.apply(pixels,64,64,20,26,40,42);
         for(int color:pixels)assertEquals(0xff123456,color);
     }
+    @Test public void speechTransformMatchesToneAndRoundTrips(){
+        float[] x=new float[512],y=new float[512];
+        for(int i=0;i<512;i++)x[i]=(float)Math.cos(2*Math.PI*17*i/512);
+        float[] original=x.clone();
+        SpeechNet.fft(x,y,false);
+        assertEquals(256,x[17],.001);assertEquals(256,x[495],.001);
+        SpeechNet.fft(x,y,true);assertArrayEquals(original,x,.00001f);
+    }
+    @Test public void branchAndOutputKeepSeparateSettings()throws Exception{
+        Project p=demo();Layer l=new Layer(p.current(),0);p.layers.add(l);
+        l.mode=3;l.mix=42;l.passes.add(NodePass.create(4));l.branch.add(NodePass.create(2));l.post.add(NodePass.create(5));
+        Layer copy=Project.load(p.save()).layers.get(0);
+        assertEquals(3,copy.mode);assertEquals(42,copy.mix);
+        assertArrayEquals(l.passes.get(0),copy.passes.get(0));
+        assertArrayEquals(l.branch.get(0),copy.branch.get(0));
+        assertArrayEquals(l.post.get(0),copy.post.get(0));
+        copy.branch.get(0)[2]=75;assertEquals(40,l.branch.get(0)[2]);
+    }
+    @Test public void localEffectsFollowShotCopies()throws Exception{
+        Project p=demo();Project.Clip c=p.current();c.ai=c.repair=true;c.rx=-31;c.ey=33;c.rw=27;c.stem=2;
+        Project.Clip d=Project.load(p.save()).current();
+        assertTrue(d.ai&&d.repair);assertEquals(-31,d.rx);assertEquals(33,d.ey);
+        assertEquals(27,d.rw);assertEquals(2,d.stem);
+        assertFalse(p.bin.get(0).ai);
+    }
+    @Test public void hdrTrimIsOptInAndPersistent()throws Exception{
+        Project p=demo();assertFalse(p.master);p.hdr=p.master=true;p.peak=100;p.ev=-100;p.chroma=85;p.knee=62;
+        Project q=Project.load(p.save());assertTrue(q.master&&q.hdr);
+        assertEquals(100,q.peak);assertEquals(-100,q.ev);assertEquals(85,q.chroma);assertEquals(62,q.knee);
+    }
 }
