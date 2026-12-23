@@ -4,9 +4,9 @@ PrismCut is an independent tablet video editor. It uses AndroidX Media3 for play
 
 Version 0.13.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut Next 0.13.0
+## Installing PrismCut 0.13.0
 
-This release uses a new signing certificate and the package `studio.prismcut.next`. It installs alongside 0.12.0. Keep the existing app and its data. Local snapshots require the original installation. For a simple edit, export legacy timeline XML from 0.12.0, import the original videos into Next and open the XML in Deliver. Keep a rendered reference because graphics, grading, audio changes and effects do not transfer.
+Install over the signed 0.12.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
 
 ## New in 0.13.0
 

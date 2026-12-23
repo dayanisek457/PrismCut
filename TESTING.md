@@ -129,7 +129,7 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 
 ## 0.13.0 verification on the target tablet
 
-1. Install Next alongside PrismCut. Check that the old projects still open in the original app. Relink a short XML timeline in Next.
+1. Install over PrismCut 0.12.0. Check that existing projects still open. Relink a short XML timeline.
 2. Test the same event recorded on four cameras. Compare suggested offsets against a clap. Check a repeated beat, silent input and unrelated recordings. Open two, three and four views. Monitor for drift and watch for decoder failures on resume.
 3. Compare rigid and deformable mask keys on a turning subject. Inspect vertices where the subject disappears. Merge two separate videos into an overlay using two Merge nodes and check the last frame and seek behavior in preview and export.
 4. Send two overlapping voices to the same group. Compare threshold response with separate groups, then test solo, mute and master limiting. Compare preview, MP4 and M4A and listen for clipping. Add a delayed track and confirm the bypass warning.

@@ -7,7 +7,7 @@ android {
     namespace 'studio.prismcut'
     compileSdk 36
     defaultConfig {
-        applicationId 'studio.prismcut.next'
+        applicationId 'studio.prismcut'
         minSdk 28
         targetSdk 35
         versionCode 14
