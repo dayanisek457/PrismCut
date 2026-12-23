@@ -28,7 +28,7 @@ final class Captions extends CanvasOverlay {
     static void draw(Canvas c,Title t,long now,Map<String,Typeface> faces,int w,int h){
         if(t.text.isEmpty()||t.hidden||t.alpha==0)return;
         float k=t.animate?t.fraction(now):0,px=w*(t.x+(t.endX-t.x)*k)*.01f,py=h*(t.y+(t.endY-t.y)*k)*.01f;
-        float em=h*(t.size+(t.endSize-t.size)*k)*.01f,alpha=t.alpha*.01f,scale=1;
+        float em=h*(t.size+(t.endSize-t.size)*k)*.01f,alpha=t.alpha*.01f,scale=1,angle=t.rotation;
         String s=t.upper?t.text.toUpperCase(Locale.ROOT):t.text;
         for(int i=0;i<2;i++){
             int effect=i==0?t.enter:t.exit;if(effect==0)continue;
@@ -42,6 +42,12 @@ final class Captions extends CanvasOverlay {
                 if(effect==2)py+=d*h*.14f;
                 if(effect==3)px+=(i==0?-1:1)*d*w*.3f;
                 if(effect==4)scale*=1-.55f*d;
+                if(effect==6)py-=h*.25f*(1-a)*Math.abs((float)Math.cos(8*a));
+                if(effect==7){angle+=d*(i==0?-160:160);scale*=1-.75f*d;}
+                if(effect==8){px+=w*(i==0?1:-1)*d;angle-=12*d;}
+                if(effect==9)py-=h*.7f*d;
+                if(effect==10)scale*=1-.8f*d*(float)Math.cos(11*a);
+                if(effect==11){px-=w*.08f*d;py+=h*.08f*d;scale*=1+.15f*d;}
             }
         }
         if(alpha<=0)return;
@@ -62,7 +68,7 @@ final class Captions extends CanvasOverlay {
         float pad=em*.24f,hh=layout.getHeight();
         scale*=Math.min(1,h*.94f/(hh+pad*2));
         int save=c.save();
-        c.translate(px,py);c.rotate(t.rotation);c.scale(scale,scale);c.translate(-width*.5f,-hh*.5f);
+        c.translate(px,py);c.rotate(angle);c.scale(scale,scale);c.translate(-width*.5f,-hh*.5f);
         if(t.shade>0){
             Paint b=new Paint(Paint.ANTI_ALIAS_FLAG);b.setColor(t.box);b.setAlpha(Math.round(alpha*t.shade*2.55f));
             float r=t.round*.01f*em;

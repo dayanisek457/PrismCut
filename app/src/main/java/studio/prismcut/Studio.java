@@ -7,6 +7,7 @@ final class Studio {
     static final String[] groups={"Direct","Dialogue","Music","Effects"};
     final int[] levels={100,100,100,100};
     final int[][] fx=new int[5][5];
+    final int[][] sends=new int[4][4];
     boolean liveMix;
     int output=4;
     int mute,solo,master=100;
@@ -14,11 +15,14 @@ final class Studio {
     JSONObject json()throws JSONException{
         JSONArray a=new JSONArray();for(int x:levels)a.put(x);
         JSONObject offsets=new JSONObject();for(String id:sync.keySet())offsets.put(id,sync.get(id));
-        return new JSONObject().put("liveMix",liveMix).put("busFx",new JSONArray(fx)).put("levels",a).put("mute",mute).put("solo",solo).put("master",master).put("sync",offsets);
+        return new JSONObject().put("sends",new JSONArray(sends)).put("liveMix",liveMix).put("busFx",new JSONArray(fx)).put("levels",a).put("mute",mute).put("solo",solo).put("master",master).put("sync",offsets);
     }
     void read(JSONObject j)throws JSONException{
         if(j==null)return;
         for(int i=0;i<4;i++)levels[i]=j.getJSONArray("levels").getInt(i);
+        JSONArray matrix=j.optJSONArray("sends");
+        if(matrix!=null)for(int i=0;i<4;i++)for(int k=0;k<4;k++)
+            sends[i][k]=k==i?0:Math.min(100,Math.max(0,matrix.getJSONArray(i).optInt(k)));
         liveMix=j.optBoolean("liveMix");
         JSONArray rows=j.optJSONArray("busFx");
         if(rows!=null)for(int i=0;i<5;i++)for(int k=0;k<5;k++)fx[i][k]=rows.getJSONArray(i).getInt(k);

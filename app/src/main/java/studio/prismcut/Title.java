@@ -7,7 +7,7 @@ final class Title {
     static final String[] styles={"Studio","Headline","Lower third","Editorial","Neon","Subtitles","Sticker"};
     static final String[] fonts={"Sans","Condensed","Serif","Mono","Rounded","Script"};
     static final String[] faces={"sans-serif","sans-serif-condensed","serif","monospace","sans-serif-rounded","cursive"};
-    static final String[] moves={"None","Fade","Rise","Slide","Pop","Typewriter"};
+    static final String[] moves={"None","Fade","Rise","Slide","Pop","Typewriter","Bounce","Spin in","Whip","Drop","Elastic zoom","Drift"};
     int x=50,y=50,size=8,rotation=0,alpha=100,spacing=0,leading=10,width=90;
     int font=0,align=1,ink=-1,outline=0,edge=0xff000000,box=0xff11151b,shade=0,round=18,shadow=35;
     int enter=0,exit=0,ms=350,endX=50,endY=50,endSize=8;

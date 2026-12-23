@@ -71,7 +71,7 @@ final class Follow {
     static void scan(Editor e,Layer l,int direction){
         long start=e.p.cursor-l.at;
         if(start<0||start>=l.clip.duration()||l.clip.still()){e.toast("Seek inside a video overlay");return;}
-        Roto r=l.roto;Long boundary=direction>0?r.keys.higherKey(start):r.keys.lowerKey(start);
+        Roto r=l.activeMask();Long boundary=direction>0?r.keys.higherKey(start):r.keys.lowerKey(start);
         long limit=boundary==null?60000:Math.abs(boundary-start)-1;
         long len=Math.min(Math.min(limit,60000),direction>0?l.clip.duration()-start-1:start);
         if(len<100){e.toast("Less than 100 ms before the next key or edge");return;}

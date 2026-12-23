@@ -18,6 +18,41 @@ final class Response {
         }
         return result;
     }
+    static String profile(Project p)throws Exception{
+        if(p.response==null)throw new IllegalArgumentException("Fit a PQ response before saving");
+        return new org.json.JSONArray().put(p.red).put(p.green).put(p.blue).put(new org.json.JSONArray(p.response)).toString();
+    }
+    static void restore(Project p,String raw)throws Exception{
+        org.json.JSONArray values=new org.json.JSONArray(raw);
+        int[] gains=new int[3];float[] curve=new float[4];
+        for(int i=0;i<3;i++){
+            gains[i]=values.getInt(i);if(gains[i]<750||gains[i]>1250)throw new IllegalArgumentException("Invalid monitor gain");
+        }
+        for(int i=0;i<4;i++){
+            curve[i]=(float)values.getJSONArray(3).getDouble(i);
+            if(!Float.isFinite(curve[i])||curve[i]<=0||curve[i]>.10001f||i>0&&curve[i]<curve[i-1])
+                throw new IllegalArgumentException("Invalid response curve");
+        }
+        p.red=gains[0];p.green=gains[1];p.blue=gains[2];p.response=curve;
+    }
+    static void profiles(Editor e){
+        try{
+            if(Hdr.validate(e,e.p)!=MediaFormat.COLOR_TRANSFER_ST2084){e.toast("PQ only");return;}
+            android.view.Display display=e.getWindowManager().getDefaultDisplay();
+            String key="meter:"+display.getDisplayId()+":"+display.getName()+":"+display.getMode().getModeId();
+            boolean exists=e.prefs.contains(key);
+            new android.app.AlertDialog.Builder(e).setTitle("PQ monitor · "+display.getName())
+                .setMessage("Use the same display, brightness and picture mode. Verify after loading. This profile affects preview only.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton(exists?"Replace profile":"Save profile",(d,i)->{
+                    try{e.prefs.edit().putString(key,profile(e.p)).apply();e.toast("Monitor profile saved");}
+                    catch(Exception ex){e.error("Fit the PQ response first",ex);}
+                }).setNeutralButton(exists?"Load":null,(d,i)->{
+                    try{restore(e.p,e.prefs.getString(key,""));e.preview();e.inspector(false);}
+                    catch(Exception ex){e.error("Profile unavailable",ex);}
+                }).show();
+        }catch(Exception ex){e.error("PQ preview unavailable",ex);}
+    }
     static void enter(Editor e){
         try{
             if(Hdr.validate(e,e.p)!=MediaFormat.COLOR_TRANSFER_ST2084){e.toast("PQ only");return;}

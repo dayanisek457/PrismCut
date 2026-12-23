@@ -10,7 +10,7 @@ import static android.opengl.GLES20.*;
 import java.util.*;
 
 final class Fork implements GlEffect {
-    static final String[] modes={"Serial","B over A","Screen","Multiply","Add","B as matte","Difference","Darken","Lighten","Overlay","Exclusion","Subtract","Luma matte","Hard light"};
+    static final String[] modes={"Serial","B over A","Screen","Multiply","Add","B as matte","Difference","Darken","Lighten","Overlay","Exclusion","Subtract","Luma matte","Hard light","Color dodge","Color burn","Divide","Linear burn","Inverse matte"};
     static final String MERGE="""
         precision highp float;
         varying vec2 uv;
@@ -24,7 +24,12 @@ final class Fork implements GlEffect {
             if(mode>4.5&&mode<5.5){
                 gl_FragColor=vec4(a.rgb,a.a*mix(1.,b.a,mixMode.y));return;
             }
-            if(mode>12.5)blend=mix(2.*a.rgb*b.rgb,1.-2.*(1.-a.rgb)*(1.-b.rgb),step(vec3(.5),b.rgb));
+            if(mode>17.5){gl_FragColor=vec4(a.rgb,a.a*(1.-beta));return;}
+            if(mode>16.5)blend=max(vec3(0.),a.rgb+b.rgb-1.);
+            else if(mode>15.5)blend=min(vec3(1.),a.rgb/max(vec3(.00001),b.rgb));
+            else if(mode>14.5)blend=1.-min(vec3(1.),(1.-a.rgb)/max(vec3(.00001),b.rgb));
+            else if(mode>13.5)blend=min(vec3(1.),a.rgb/max(vec3(.00001),1.-b.rgb));
+            else if(mode>12.5)blend=mix(2.*a.rgb*b.rgb,1.-2.*(1.-a.rgb)*(1.-b.rgb),step(vec3(.5),b.rgb));
             else if(mode>11.5){gl_FragColor=vec4(a.rgb,a.a*mix(1.,dot(b.rgb,vec3(.2126,.7152,.0722))*b.a,mixMode.y));return;}
             else if(mode>10.5)blend=max(vec3(0.),a.rgb-b.rgb);
             else if(mode>9.5)blend=a.rgb+b.rgb-2.*a.rgb*b.rgb;

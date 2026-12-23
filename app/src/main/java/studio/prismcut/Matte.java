@@ -7,13 +7,15 @@ import static android.opengl.GLES20.*;
 
 final class Matte implements GlEffect {
     final Layer layer;
-    Matte(Layer l){layer=l;}
+    final Roto mask;
+    Matte(Layer l){this(l,l.roto);}
+    Matte(Layer l,Roto r){layer=l;mask=r;}
     static final String FRAG="""
         precision highp float;
         varying vec2 uv;
         uniform sampler2D frame;
         uniform vec4 p0,p1,p2,p3;
-        uniform vec3 controls;
+        uniform vec4 controls;
         void edge(vec2 a,vec2 b,vec2 p,inout float dist,inout float inside){
             vec2 v=b-a;vec2 q=p-a;
             float k=clamp(dot(q,v)/max(dot(v,v),.0000001),0.,1.);
@@ -30,7 +32,7 @@ final class Matte implements GlEffect {
             edge(p2.xy,p2.zw,p,d,a);edge(p2.zw,p3.xy,p,d,a);
             edge(p3.xy,p3.zw,p,d,a);edge(p3.zw,p0.xy,p,d,a);
             float f=max(.00001,controls.x);
-            float alpha=smoothstep(-f,f,d*(a*2.-1.));
+            float alpha=smoothstep(-f,f,d*(a*2.-1.)+controls.w);
             vec4 source=texture2D(frame,uv);
             gl_FragColor=vec4(source.rgb,source.a*abs(controls.y-alpha));
         }
@@ -44,12 +46,12 @@ final class Matte implements GlEffect {
             catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
         public Size configure(int w,int h){
-            p.setFloatsUniform("controls",new float[]{layer.roto.feather*.01f,layer.roto.inverse?1:0,w/(float)h});
+            p.setFloatsUniform("controls",new float[]{mask.feather*.01f,mask.inverse?1:0,w/(float)h,mask.grow*.01f});
             return new Size(w,h);
         }
         public void drawFrame(int texture,long time)throws VideoFrameProcessingException{
             try{
-                p.use();int[] xy=layer.roto.at(Math.max(0,time/1000-layer.at));
+                p.use();int[] xy=mask.at(Math.max(0,time/1000-layer.at));
                 for(int i=0;i<4;i++){float[] v=new float[4];for(int k=0;k<4;k++)v[k]=xy[i*4+k]*.001f;p.setFloatsUniform("p"+i,v);}
                 p.setSamplerTexIdUniform("frame",texture,0);p.bindAttributesAndUniforms();glDrawArrays(GL_TRIANGLE_STRIP,0,4);
             }catch(Exception e){throw new VideoFrameProcessingException(e);}

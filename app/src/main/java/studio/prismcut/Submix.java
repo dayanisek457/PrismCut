@@ -9,9 +9,15 @@ final class Submix extends BaseAudioProcessor {
     final int bus;
     final int[][] settings=new int[4][];
     final ChannelStrip[] strips=new ChannelStrip[4];
+    final float[][] sends=new float[4][4];
+    final float[] mix=new float[8];
     final float[] pair=new float[2];
     Submix(int bus){this.bus=bus;}
-    Submix(Studio s){bus=-1;for(int i=0;i<4;i++)settings[i]=s.fx[i].clone();}
+    Submix(Studio s){bus=-1;for(int i=0;i<4;i++){
+        settings[i]=s.fx[i].clone();
+        for(int k=0;k<4;k++)if(i!=k&&(s.mute&(1<<k))==0&&(s.solo==0||(s.solo&(1<<k))!=0))
+            sends[i][k]=s.sends[i][k]*s.levels[k]*.0001f;
+    }}
     static boolean supported(Project p){
         if(p.music!=null&&p.musicStart!=0)return false;
         for(Bed b:p.audio)if(b.at!=0)return false;
@@ -44,8 +50,17 @@ final class Submix extends BaseAudioProcessor {
                 for(int i=0;i<4;i++){put(out,fp,i==bus?l:0);put(out,fp,i==bus?r:0);}
             }else{
                 float l=0,r=0;
+                Arrays.fill(mix,0);
                 for(int i=0;i<4;i++){
-                    pair[0]=read(src,fp);pair[1]=read(src,fp);
+                    float a=read(src,fp),b=read(src,fp);
+                    mix[i*2]+=a;mix[i*2+1]+=b;
+                    // One hop only. Destinations never feed their received audio back.
+                    for(int k=0;k<4;k++)if(sends[i][k]!=0){
+                        mix[k*2]+=a*sends[i][k];mix[k*2+1]+=b*sends[i][k];
+                    }
+                }
+                for(int i=0;i<4;i++){
+                    pair[0]=mix[2*i];pair[1]=mix[2*i+1];
                     if(strips[i]!=null)strips[i].process(pair);
                     l+=pair[0];r+=pair[1];
                 }

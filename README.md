@@ -2,11 +2,33 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.14.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.15.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.14.0
+## Installing PrismCut 0.15.0
 
-Install over the signed 0.13.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.14.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.15.0
+
+Back up projects before upgrading. Keep source files available. This is a prerelease for testing.
+
+| Location | How to use it | Scope |
+|---|---|---|
+| Cut → Track locks and ripple | Enable ripple for contiguous V1 inserts, trims and deletions. Lock V1, individual overlays, titles, markers, music or the audio bed group. | Fixed timing remains the default. Locks protect saved lane content. Locked material beyond the new V1 end stays in the project but is clipped at playback and export. Global mixer settings, relinking and undo have separate behavior. |
+| Cut → More → Auto reframe | Choose the project ratio first, then a subject class. Review the generated keys under Keys. | Offline DeepLab analysis, four samples per second on up to 60 seconds of unrotated SDR. Replaces camera keys and motion correction. Same-class subjects can swap. Gaps interpolate. Matching source and project aspect ratios leave no pan room. |
+| Cut → More → Generate 540p proxy | Transcode the selected full source to a local cache file. Switch back to originals for grading, frame grabs and final review. | V1 SDR preview only. Movie exports use originals. Cache eviction falls back to original footage. No automatic proxy generation for other tracks. |
+| Cut → Expand nested cuts in a copy | Select a rendered child and expand the current source trim to editable V1 shots. | Normal-speed V1 only. The original linked project remains available. Child overlays and outer effects do not transfer. |
+| Text → animation | Apply bounce, spin, whip, drop, elastic zoom or drift to entrances and exits. | Shared preview and burn-in renderer. |
+| Layers → Polygon mask | Switch between A and B. Track each separately. Adjust growth, easing, feather and inversion. | Two eight-point polygons per overlay. Both active masks intersect. Invert B for a hole. Review occlusions manually. |
+| Layers → Merge | Add color dodge, color burn, divide, linear burn or inverse matte. | Existing graph limits and hardware constraints apply. |
+| Audio → Live submix | Choose a source group, then send a percentage to another group before group processing. | One hop after source fader, before EQ. Check levels when summing. Requires supported live mix timelines. Isolated group exports exclude sends. |
+| Deliver → Batch export projects | Select saved timelines and grant a destination folder. Keep the editor open for serial MP4 renders. | Stops on error or cancellation. Finished files stay in the folder. A failed copy can leave a partial file. No background resume. |
+| Deliver → Export multitrack XML | Export an offline XMEML placement list for normal-speed V1, occupied video lanes, music and audio beds. Relink by filename. | No stills, source-camera audio track, titles, animation, effects or routing. Desktop import unverified. Import in PrismCut remains V1 only. |
+| Deliver → HDR → Monitor | Fit the existing five-point PQ response with a meter. Save or load the correction and RGB gains for this display and mode. Recheck under the same viewing conditions. | Manual preview correction only. No display certification, gamut profiling or automatic meter interface. |
+
+### Ripple boundaries
+
+A normal-speed bed crossing a ripple is split at the edit. Timing changes can restart clip fades. Titles spanning a range stretch or shrink. Markers in a deleted range disappear. An unlocked overlay or soundtrack crossing the edit blocks the change. Lock it to keep its original timing. Separate disjoint edits may need individual operations. Equal-duration replacements and moves do not move other tracks. The track controls and the undo history are saved separately, with history confined to the open session.
 
 ## New in 0.14.0
 

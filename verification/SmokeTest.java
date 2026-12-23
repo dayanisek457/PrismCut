@@ -156,4 +156,14 @@ public class SmokeTest {
   Assert.assertEquals(View.VISIBLE,e.status.getVisibility());e.status.performClick();
   Assert.assertFalse(e.uiPending);
  }
+ @Test public void lockedOrConflictingEditsRestoreWholeProject()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://test/1";c.mime="video/mp4";c.length=c.out=1500;
+  e.p.append(c);e.p.append(c);e.p.select(0);e.p.tracks.ripple=true;
+  e.p.layers.add(new Layer(c,700));e.p.markers.add(1900L);e.persist();Assert.assertEquals(700,e.p.layers.get(0).at);
+  e.change(e.p::remove);Assert.assertEquals(2,e.p.cuts.size());Assert.assertTrue(e.p.markers.contains(1900L));
+  e.p.tracks.locks.add("V2");e.persist();e.change(e.p::remove);Assert.assertEquals(1,e.p.cuts.size());
+  Assert.assertEquals(700,e.p.layers.get(0).at);Assert.assertTrue(e.p.markers.contains(400L));
+  e.history(e.undo,e.redo);Assert.assertEquals(2,e.p.cuts.size());Assert.assertTrue(e.p.markers.contains(1900L));
+ }
 }

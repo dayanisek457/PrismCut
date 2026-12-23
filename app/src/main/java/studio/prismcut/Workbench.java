@@ -76,7 +76,7 @@ final class Workbench {
         if(v!=null&&key>=c.in&&key<c.out){
             e.header(l,"◆   "+Timeline.time(key));
             String[] names={"Scale (%)","X","Y","Rotation (°)","Brightness (%)","Exposure (EV × 100)"};
-            int[] lo={10,-150,-150,-180,0,-300},hi={400,150,150,180,100,300};
+            int[] lo={10,-300,-300,-180,0,-300},hi={400,300,300,180,100,300};
             for(int i=0;i<v.length;i++){int n=i;e.slider(names[i],lo[i],hi[i],v[i],a->v[n]=a);}
             e.full(l,"Delete selected key",()->e.change(()->c.keys.points.remove(key)),BUTTON);
         }
@@ -85,6 +85,9 @@ final class Workbench {
     void tools(Clip c){
         LinearLayout l=e.side;
         if(!c.still()){
+            e.full(l,"Auto reframe · subject",()->Reframe.choose(e,c),ACTIVE);
+            e.hint(l,"Set output ratio first. Samples 4 frames/s and replaces framing keys. Review same-class subjects and occlusion.");
+            e.deliver.panel(c);
             e.full(l,"Reverse video",()->new AlertDialog.Builder(e).setTitle("Reverse this shot?")
                 .setMessage("Creates a silent 30 fps SDR copy at up to 1280 × 720 or equivalent. Keys and subtitles stay with the original. Split to 30 seconds or less first.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Reverse",(d,i)->reverse(c)).show(),ACTIVE);

@@ -105,6 +105,7 @@ final class Project {
     }
 
     final Studio studio=new Studio();
+    final Tracks tracks=new Tracks();
     String name="Untitled film";
     int mbps=0, codec=0, fps=0;
     int duck=0,shape=0, resolution=720, selected=0, musicGain=25, musicFade=1000;
@@ -186,7 +187,7 @@ final class Project {
             JSONArray b=new JSONArray(),t=new JSONArray(),m=new JSONArray();
             for(Clip c:bin)b.put(c.json()); for(Clip c:cuts)t.put(c.json());
             for(long x:markers)m.put(x);
-            JSONObject j=new JSONObject().put("studio",studio.json()).put("name",name).put("bin",b).put("cuts",t)
+            JSONObject j=new JSONObject().put("ripple",tracks.ripple).put("locks",new JSONArray(tracks.locks)).put("studio",studio.json()).put("name",name).put("bin",b).put("cuts",t)
                 .put("mbps",mbps).put("codec",codec).put("fps",fps).put("shape",shape).put("resolution",resolution).put("cursor",cursor)
                 .put("duck",duck).put("marks",m).put("gain",musicGain).put("fade",musicFade).put("at",musicStart);
             JSONArray titlesJson=new JSONArray();for(Title title:titles)titlesJson.put(title.json());
@@ -202,7 +203,7 @@ final class Project {
     }
     static Project load(String s) throws JSONException {
         JSONObject j=new JSONObject(s); Project p=new Project();
-        p.studio.read(j.optJSONObject("studio"));p.name=j.getString("name");p.mbps=j.optInt("mbps");p.codec=j.optInt("codec");p.fps=j.optInt("fps"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
+        p.tracks.read(j);p.studio.read(j.optJSONObject("studio"));p.name=j.getString("name");p.mbps=j.optInt("mbps");p.codec=j.optInt("codec");p.fps=j.optInt("fps"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
         JSONArray b=j.getJSONArray("bin"),t=j.getJSONArray("cuts"),m=j.getJSONArray("marks");
         for(int i=0;i<b.length();i++)p.bin.add(new Clip(b.getJSONObject(i)));
         for(int i=0;i<t.length();i++)p.cuts.add(new Clip(t.getJSONObject(i)));

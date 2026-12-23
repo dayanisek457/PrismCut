@@ -107,7 +107,7 @@ final class Render {
             if(c.skin+c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             }
-            EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out)).setRemoveVideo(audioOnly)
+            EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(preview&&ctx instanceof Editor ed?ed.deliver.preview(c):c,c.in,c.out)).setRemoveVideo(audioOnly)
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
                 .setEffects(new Effects(c.still()?Collections.emptyList():Submix.route(audio(ctx,c,p.studio.gain(c,c.gain),c.out-c.in,c.soundFade),c.bus,live),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);

@@ -11,7 +11,7 @@ def floats(*args):return (F*len(args))(*args)
 display=func(e,'eglGetDisplay',P,P)(None)
 assert func(e,'eglInitialize',I,P,P,P)(display,None,None)
 conf=P();num=I()
-assert func(e,'eglChooseConfig',I,P,P,P,I,P)(display,ints(0x3033,1,0x3040,4,0x3024,8,0x3023,8,0x3022,8,0x3038),c.byref(conf),1,c.byref(num)) and num.value
+assert func(e,'eglChooseConfig',I,P,P,P,I,P)(display,ints(0x3033,1,0x3040,4,0x3024,8,0x3023,8,0x3022,8,0x3021,8,0x3038),c.byref(conf),1,c.byref(num)) and num.value
 surface=func(e,'eglCreatePbufferSurface',P,P,P,P)(display,conf,ints(0x3057,2,0x3056,2,0x3038))
 ctx=func(e,'eglCreateContext',P,P,P,P,P)(display,conf,None,ints(0x3098,2,0x3038))
 assert func(e,'eglMakeCurrent',I,P,P,P,P)(display,surface,surface,ctx)
@@ -57,3 +57,40 @@ for n,channel in enumerate(["redCurve","greenCurve","blueCurve"]):
  assert result[n]>neutral[n] and all(result[i]==neutral[i] for i in range(3) if i!=n)
  g.glUniform3fv(loc(channel),1,floats(.25,.5,.75))
 print('Independent RGB curves OK')
+
+# Compile the actual merge and mask shaders against the shared vertex source.
+def source_of(file,name):
+ text=open('app/src/main/java/studio/prismcut/'+file+'.java').read()
+ return re.search(name+r'="""(.*?)"""',text,re.S).group(1)
+def program_for(file,name):
+ program=g.glCreateProgram()
+ for kind,src in [(0x8B31,source_of('Cutout','VERT')),(0x8B30,source_of(file,name))]:
+  shader=g.glCreateShader(kind)
+  g.glShaderSource(shader,1,c.byref(c.c_char_p(src.encode())),None)
+  g.glCompileShader(shader);g.glGetShaderiv(shader,0x8B81,c.byref(ok));g.glGetShaderInfoLog(shader,4096,None,msg)
+  assert ok.value,msg.value
+  g.glAttachShader(program,shader)
+ g.glBindAttribLocation(program,0,b'position');g.glLinkProgram(program);g.glGetProgramiv(program,0x8B82,c.byref(ok))
+ assert ok.value
+ g.glUseProgram(program)
+ return program
+program=program_for('Fork','MERGE')
+g.glUniform1i(loc('frame'),0);g.glUniform1i(loc('other'),1)
+g.glActiveTexture(0x84C1);g.glBindTexture(0x0de1,2)
+g.glTexParameteri(0x0de1,0x2801,0x2600);g.glTexParameteri(0x0de1,0x2800,0x2600)
+g.glTexImage2D(0x0de1,0,0x1908,2,2,0,0x1908,0x1401,bytes([128,128,128,255]*4))
+for mode,expected in [(14,[255,60,131]),(15,[2,0,0]),(16,[255,60,129]),(17,[1,0,0]),(18,[128,30,65])]:
+ g.glUniform2fv(loc('mixMode'),1,floats(mode,1))
+ actual=draw()
+ assert all(abs(a-b)<=2 for a,b in zip(actual,expected)),(mode,actual)
+out=(c.c_ubyte*16)();g.glReadPixels(0,0,2,2,0x1908,0x1401,out);assert out[3]==0
+print('Merge modes OK')
+program=program_for('Matte','FRAG')
+g.glUniform1i(loc('frame'),0)
+for i,points in enumerate([(.1,.1,.5,.1),(.9,.1,.9,.5),(.9,.9,.5,.9),(.1,.9,.1,.5)]):
+ g.glUniform4fv(loc('p'+str(i)),1,floats(*points))
+for inverse,grow,expected in [(0,0,255),(1,0,0),(0,-.2,0)]:
+ g.glUniform4fv(loc('controls'),1,floats(.01,inverse,1,grow))
+ draw();out=(c.c_ubyte*16)();g.glReadPixels(0,0,2,2,0x1908,0x1401,out)
+ assert out[3]==expected,(out[3],expected)
+print('Matte alpha, inversion and erosion OK')

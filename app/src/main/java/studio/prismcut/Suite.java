@@ -99,7 +99,9 @@ final class Suite {
             .setPositiveButton("Apply",(d,i)->e.change(()->System.arraycopy(draft,0,k.handles,0,4))).setNegativeButton("Cancel",null).show();
     }
     void mask(Layer l){
-        Roto r=l.roto;
+        e.full(e.side,l.second?"Edit mask B · intersection":"Edit mask A",()->{l.second=!l.second;e.inspector(false);},BUTTON);
+        e.hint(e.side,"Both active masks intersect. Invert B to cut a hole. Each mask has separate tracking and feather controls.");
+        Roto r=l.activeMask();
         e.full(e.side,"Polygon mask   ·   "+r.keys.size()+" keys",()->{
             long t=e.p.cursor-l.at;if(t<0||t>=l.clip.duration()){e.toast("Seek inside this overlay");return;}
             int[] draft=r.at(t);
@@ -125,6 +127,8 @@ final class Suite {
         LinearLayout row=e.row(e.side);
         e.button(row,"Invert",()->e.change(()->r.inverse=!r.inverse),r.inverse?ACTIVE:BUTTON,1);
         e.button(row,r.disabled?"Enable":"Bypass",()->e.change(()->r.disabled=!r.disabled),BUTTON,1);
+        e.slider("Grow or shrink (%)",-20,20,r.grow,v->r.grow=v);
+        e.full(e.side,r.smooth?"Key interpolation · ease":"Key interpolation · linear",()->e.change(()->r.smooth=!r.smooth),BUTTON);
         e.slider("Feather (%)",0,20,r.feather,v->r.feather=v);
         e.full(e.side,"Manage mask keys",()->{
             Long[] times=r.keys.keySet().toArray(new Long[0]);
@@ -147,6 +151,13 @@ final class Suite {
         e.button(row,"Mute",()->e.change(()->s.mute^=bit),(s.mute&bit)!=0?ACTIVE:BUTTON,1);
         e.button(row,"Solo",()->e.change(()->s.solo^=bit),(s.solo&bit)!=0?ACTIVE:BUTTON,1);
         e.slider("Group volume (%)",0,150,s.levels[i],v->s.levels[i]=v);
+        if(s.liveMix){
+            e.header(e.side,"POST-FADER SENDS · BEFORE GROUP EQ");
+            for(int n=0;n<4;n++)if(n!=i){
+                int dest=n;e.slider("To "+Studio.groups[n]+" (%)",0,100,s.sends[i][n],v->s.sends[i][dest]=v);
+            }
+            e.hint(e.side,"One hop. Parallel paths add level. Check the master for clipping. Group stems exclude sends.");
+        }
         e.hint(e.side,"Assign clips below. All sources start in Direct. Solo silences other groups.");
     }
     void balance(){
@@ -183,7 +194,7 @@ final class Suite {
                 if(request==25){Project edit=Conform.read(b.toString("UTF-8"),p);return ()->e.pro.save(edit);}
                 Project q=Exchange.unpack(b.toByteArray(),secret());q.name+=" · Restored";return ()->e.pro.save(q);
             }
-            byte[] data=request==22?Exchange.xml(p).getBytes(java.nio.charset.StandardCharsets.UTF_8):Exchange.pack(p,secret());
+            byte[] data=(request==22||request==37)?(request==37?Sequence.xml(p):Exchange.xml(p)).getBytes(java.nio.charset.StandardCharsets.UTF_8):Exchange.pack(p,secret());
             try(OutputStream s=e.getContentResolver().openOutputStream(uri,"wt")){s.write(data);}
             return ()->e.toast("Saved");
         });

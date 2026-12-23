@@ -28,7 +28,7 @@ final class Batch {
             Clip c=p.cuts.get(i);names[i]=Timeline.time(time)+"   "+c.name;time+=c.duration();
         }
         selected[p.selected]=true;
-        new AlertDialog.Builder(e).setTitle("Select V1 shots · other tracks stay fixed")
+        new AlertDialog.Builder(e).setTitle("Select V1 shots · check ripple settings")
             .setMultiChoiceItems(names,selected,(d,i,on)->selected[i]=on)
             .setNegativeButton("Cancel",null).setPositiveButton("Actions",(d,i)->{
                 int count=0;for(boolean s:selected)if(s)count++;
@@ -39,7 +39,7 @@ final class Batch {
                         if(op==0){copy(p,selected);e.pool();e.toast("Paste from the media pool in any project");return;}
                         if(op==5){
                             new AlertDialog.Builder(e).setTitle("Delete selected V1 shots?")
-                                .setMessage("Closes V1 gaps. Titles, markers, overlays and audio keep their absolute times.")
+                                .setMessage("Closes V1 gaps according to the project ripple and lock settings.")
                                 .setNegativeButton("Cancel",null).setPositiveButton("Delete",(x,y)->e.change(()->{
                                     for(int j=selected.length-1;j>=0;j--)if(selected[j])p.cuts.remove(j);
                                     p.select(p.selected);
@@ -62,7 +62,7 @@ final class Batch {
     }
     void destination(Editor e){
         e.pause();
-        new AlertDialog.Builder(e).setTitle("Paste V1 · other tracks stay fixed")
+        new AlertDialog.Builder(e).setTitle("Paste V1 · check ripple settings")
             .setItems(new String[]{"Before current shot","After current shot","End of timeline"},(d,i)->{
                 Project p=e.p;e.snapshot();paste(p,Math.min(p.cuts.size(),i==2?p.cuts.size():p.selected+i));
                 e.applyEdit();

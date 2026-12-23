@@ -253,17 +253,36 @@ public final class Editor extends Activity {
         if(!p.cuts.isEmpty())add(tools,label(Timeline.time(p.total()),12,MUTED),WRAP_CONTENT,40,0);
     }
     void toggleMarker(){snapshot();if(!p.markers.add(p.cursor))p.markers.remove(p.cursor);persist();timeline.invalidate();}
-    void persist(){prefs.edit().putString("current",key).putString(key,p.save()).apply();}
-    void snapshot(){undo.push(p.save());if(undo.size()>50)undo.removeLast();redo.clear();}
+    boolean restoring;
+    long cursorBeforeEdit=-1;
+    void persist(){
+        long anchor=cursorBeforeEdit;cursorBeforeEdit=-1;
+        if(!restoring&&(p.tracks.ripple||!p.tracks.locks.isEmpty())&&prefs.contains(key)){
+            Project prior=null;
+            try{
+                prior=Project.load(prefs.getString(key,""));
+                if(anchor>=0)prior.seek(anchor);
+                p.tracks.reconcile(prior,p);
+            }catch(Exception ex){
+                if(prior!=null){
+                    if(anchor<0)prior.seek(Math.min(prior.total(),p.cursor));p=prior;
+                    ui.post(()->{if(!isDestroyed()){refresh();preview();}});
+                }
+                toast(ex.getMessage()==null?"Track edit unavailable":ex.getMessage());return;
+            }
+        }
+        prefs.edit().putString("current",key).putString(key,p.save()).apply();
+    }
+    void snapshot(){cursorBeforeEdit=p.cursor;undo.push(p.save());if(undo.size()>50)undo.removeLast();redo.clear();}
     void history(ArrayDeque<String> from,ArrayDeque<String> to){
         if(from.isEmpty()){toast("No more edits");return;}
-        try{pause();to.push(p.save());p=Project.load(from.pop());applyEdit();}catch(Exception e){error("History unavailable",e);}
+        try{pause();to.push(p.save());p=Project.load(from.pop());restoring=true;try{applyEdit();}finally{restoring=false;}}catch(Exception e){error("History unavailable",e);}
     }
     void change(Runnable task){if(p.current()==null)return;pause();snapshot();task.run();applyEdit();}
     void cut(int dir){
-        if(p.current()==null)return;pause();String before=p.save();
+        if(p.current()==null)return;pause();long editCursor=p.cursor;String before=p.save();
         if(!p.cut(dir)){toast("Move the playhead inside the clip");return;}
-        undo.push(before);if(undo.size()>50)undo.removeLast();redo.clear();applyEdit();
+        cursorBeforeEdit=editCursor;undo.push(before);if(undo.size()>50)undo.removeLast();redo.clear();applyEdit();
     }
     void applyEdit(){bypass=false;persist();refresh();preview();}
     void refresh(){
@@ -510,11 +529,13 @@ public final class Editor extends Activity {
             .setNeutralButton("Insert",(d,n)->{snapshot();p.insert(copy,false);applyEdit();})
             .setNegativeButton("Replace",(d,n)->{snapshot();p.insert(copy,true);applyEdit();}).show();
     }
+    final Deliver deliver=new Deliver(this);
     final Batch batch=new Batch();
     String reconnect;
     void pool(){
         bin.removeAllViews();header(bin,"MEDIA POOL   /   "+p.bin.size());
         full(bin,"＋  Import",()->pick(IMPORT),BUTTON);
+        full(bin,"Tracks  ·  "+(p.tracks.ripple?"Ripple":"Fixed")+"  ·  "+p.tracks.locks.size()+" locked",()->p.tracks.panel(this),p.tracks.ripple?ACTIVE:BUTTON);
         if(!batch.clipboard.isEmpty())full(bin,"Paste shots · "+batch.clipboard.size(),()->batch.destination(this),ACTIVE);
         if(!p.cuts.isEmpty())full(bin,"Select multiple shots",()->batch.choose(this),BUTTON);
         if(!p.bin.isEmpty())full(bin,"Relink source",()->{
@@ -538,6 +559,8 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(request==37){suite.document(request,data.getData());return;}
+        if(request==36){deliver.next(data.getData());return;}
         if(request==35){
             String old=reconnect;reconnect=null;Uri uri=data.getData();
             if(uri==null||old==null){toast("Choose Relink source again");return;}
@@ -645,6 +668,7 @@ public final class Editor extends Activity {
             header(side,"INSPECTOR");hint(side,"Import footage, drag along the timeline to seek, then split or trim at the playhead.");
             hint(side,"Use Color for individual shots and Audio to mix a soundtrack. Your project saves automatically.");
         }else{
+            if(page==0)full(side,"Track locks and ripple",()->p.tracks.panel(this),BUTTON);
             header(side,(p.selected+1)+" / "+p.cuts.size()+"    "+c.name);
             if(page==8)pro.panel(c);else if(page==7)type.panel();else if(page==5)layersPanel();else if(page==6)fxPanel(c);else if(page==0)cutPanel(c);else if(colorPage())colorPanel(c);else audioPanel(c);
         }
@@ -978,6 +1002,7 @@ public final class Editor extends Activity {
         LinearLayout multicam=row(side);
         button(multicam,"Angles",suite::camera,ACTIVE,1);button(multicam,"Nest",suite::nest,BUTTON,1);
         if(!c.child.isEmpty()){
+            full(side,"Expand nested cuts in a copy",()->Sequence.offer(this,c),BUTTON);
             full(side,"Refresh nested timeline",()->suite.bake(c.child,c),ACTIVE);
             full(side,"Open child project",()->{try{persist();open(c.child,Project.load(prefs.getString(c.child,"")));}catch(Exception ex){error("Child unavailable",ex);}},BUTTON);
         }
@@ -1283,8 +1308,12 @@ public final class Editor extends Activity {
     }
     void delivery(){
         header(side,"FORMAT   /   MP4");
+        full(side,"Batch export projects",deliver::batch,BUTTON);
         if(p.current()!=null)full(side,"Export EDL  ·  Video cuts",pro::export,BUTTON);
         if(p.current()!=null){
+            full(side,"Export multitrack XML",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .setType("application/xml").putExtra(Intent.EXTRA_TITLE,p.name+"-tracks.xml"),37),BUTTON);
+            hint(side,"Offline V1 and overlay cuts, music and beds. Relink by name. No camera audio tracks, titles, grades or mix automation.");
             full(side,"Export timeline XML  ·  V1",()->suite.send(true),BUTTON);
             full(side,"Save project snapshot",()->suite.send(false),BUTTON);
         }
@@ -1462,6 +1491,7 @@ public final class Editor extends Activity {
                 if(p.response==null)Response.enter(this);else{p.response=null;preview();inspector(false);}
             },p.response==null?BUTTON:ACTIVE);
             hint(side,"Reset before measuring all five patches. Verify again with the meter. Preview only.");
+            full(side,"PQ monitor profile",()->Response.profiles(this),BUTTON);
             full(side,"Check measured PQ output",()->Response.check(this),BUTTON);
             full(side,"Reset monitor",()->{p.response=null;p.red=p.green=p.blue=1000;preview();inspector(false);},BUTTON);
         }
@@ -1515,11 +1545,12 @@ public final class Editor extends Activity {
     }
     void render(Uri to){render(to,p,null);}
     void render(Uri to,Project source,Runnable done){render(to,source,done,-1);}
-    void render(Uri to,Project source,Runnable done,int bus){
+    void render(Uri to,Project source,Runnable done,int bus){render(to,source,done,bus,null);}
+    void render(Uri to,Project source,Runnable done,int bus,String batchName){
         if(source.studio.liveMix&&(bus<0||bus==4)&&!Submix.supported(source)){
             toast("Live group effects bypassed. Turn off live submix before exporting.");return;
         }
-        Diagnostics.operation="Video export";release();
+        Diagnostics.operation="Video export";release();temp=null;
         try{
             final int expected=source.hdr?Hdr.validate(this,source):0;
             final byte[] tags=source.hdr&&source.metadata?Mastering.boxes(source.p3,source.nits,source.black,source.cll,source.fall):null;
@@ -1537,23 +1568,25 @@ public final class Editor extends Activity {
                             try{
                                 if(expected!=0)Hdr.verify(movie,expected);
                                 if(tags!=null){Mastering.apply(movie,tags);Hdr.verify(movie,expected);}
-                                try(InputStream in=new FileInputStream(movie);OutputStream out=getContentResolver().openOutputStream(to,"wt")){
+                                Uri dest=batchName==null?to:deliver.create(to,batchName);
+                                try(InputStream in=new FileInputStream(movie);OutputStream out=getContentResolver().openOutputStream(dest,"wt")){
                                     if(out==null)throw new IOException("No writable destination");
                                     byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
                                 }
                                 movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();if(done!=null)done.run();else if(bus>=0)toast("Audio saved");else media.saved(to);}});
-                            }catch(Exception e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Copy failed",e);}});}
+                            }catch(Exception e){movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Copy failed",e);}});}
                         });
                     }
                     public void onError(Composition graph,ExportResult result,ExportException ex){failed(ex);}
                 }).build();
-            showBusy("Preparing video…");
+            showBusy(batchName==null?"Preparing video…":batchName);
+            Transformer current=encoder;
             encoder.start(Render.graph(this,source,false,false,bus),temp.getAbsolutePath());
             ui.postDelayed(new Runnable(){
                 public void run(){
-                    if(encoder==null||isDestroyed())return;
+                    if(encoder!=current||isDestroyed())return;
                     ProgressHolder state=new ProgressHolder();
-                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage("Rendering   "+state.progress+"%");
+                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage((batchName==null?"Rendering":batchName)+"   "+state.progress+"%");
                     ui.postDelayed(this,450);
                 }
             },450);

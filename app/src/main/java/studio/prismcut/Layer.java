@@ -4,7 +4,9 @@ import java.util.*;
 
 /** One silent V2 shot. Coordinates use a -100 to 100 frame, independent of resolution. */
 final class Layer {
-    final Roto roto=new Roto();
+    final Roto roto=new Roto(),secondary=new Roto();
+    boolean second;
+    Roto activeMask(){return second?secondary:roto;}
     Project.Clip clip;
     long at;
     int x=54,y=-54,size=38,opacity=100,endX=54,endY=-54,endSize=38,endOpacity=100,fade=0;
@@ -60,12 +62,12 @@ final class Layer {
             for(int v:entry.getValue())arr.put(v);
             stops.put(arr);
         }
-        return new JSONObject().put("anim",Anim.save(this)).put("roto",roto.json()).put("bridge",bridge).put("custom",custom).put("output",output).put("route",write(route)).put("plates",sources()).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
+        return new JSONObject().put("anim",Anim.save(this)).put("roto",roto.json()).put("secondary",secondary.json()).put("bridge",bridge).put("custom",custom).put("output",output).put("route",write(route)).put("plates",sources()).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
             .put("opacity",opacity).put("motion",motion).put("endX",endX).put("endY",endY)
             .put("endSize",endSize).put("endOpacity",endOpacity).put("fade",fade);
     }
     Layer(JSONObject j)throws JSONException{
-        roto.read(j.optJSONObject("roto"));bridge=j.optBoolean("bridge");rotation=j.optInt("rotation");
+        roto.read(j.optJSONObject("roto"));secondary.read(j.optJSONObject("secondary"));bridge=j.optBoolean("bridge");rotation=j.optInt("rotation");
         custom=j.optBoolean("custom");output=j.optInt("output");read(j.optJSONArray("route"),route);
         Anim.load(this,j.optJSONArray("anim"));
         JSONArray platesJson=j.optJSONArray("plates");
