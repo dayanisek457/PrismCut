@@ -3,11 +3,24 @@ import org.json.*;
 import java.util.*;
 
 final class Cue {
+    final List<Cue> words=new ArrayList<>();
     long from,to;
     String text;
     Cue(long start,long end,String value){from=start;to=end;text=value;}
-    Cue(JSONArray a)throws JSONException{this(a.getLong(0),a.getLong(1),a.getString(2));}
-    JSONArray json(){return new JSONArray().put(from).put(to).put(text);}
+    Cue(JSONArray a)throws JSONException{this(a.getLong(0),a.getLong(1),a.getString(2));
+        JSONArray timed=a.optJSONArray(3);
+        if(timed!=null)for(int i=0;i<timed.length();i++){
+            JSONArray w=timed.getJSONArray(i);
+            words.add(new Cue(w.getLong(0),w.getLong(1),w.getString(2)));
+        }
+    }
+    JSONArray json(){JSONArray out=new JSONArray().put(from).put(to).put(text);
+        if(!words.isEmpty()){
+            JSONArray timed=new JSONArray();
+            for(Cue w:words)timed.put(w.json());
+            out.put(timed);
+        }
+        return out;}
     static void collect(List<Cue> list,String result,long origin)throws JSONException{
         JSONArray words=new JSONObject(result).optJSONArray("result");
         if(words==null)return;
@@ -19,13 +32,16 @@ final class Cue {
             if(line==null||start-line.to>550||end-line.from>3200||line.text.length()+1+s.length()>40){
                 line=new Cue(start,Math.max(start+1,end),s);list.add(line);
             }else{line.text+=" "+s;line.to=end;}
+            line.words.add(new Cue(start,Math.max(start+1,end),s));
         }
     }
-    static List<Cue> timeline(Project p){
+    static List<Cue> timeline(Project p){return timeline(p,false);}
+    static List<Cue> display(Project p){return timeline(p,p.wordMode);}
+    static List<Cue> timeline(Project p,boolean single){
         ArrayList<Cue> all=new ArrayList<>();long at=0;
         for(Project.Clip c:p.cuts){
             Ramp r=new Ramp(c);
-            for(Cue q:c.cues){
+            for(Cue line:c.cues)for(Cue q:single&&!line.words.isEmpty()?line.words:Collections.singletonList(line)){
                 long a=Math.max(q.from,c.in),b=Math.min(q.to,c.out);
                 if(a<b&&!q.text.trim().isEmpty())all.add(new Cue(at+r.duration(c.in,a),at+r.duration(c.in,b),q.text));
             }

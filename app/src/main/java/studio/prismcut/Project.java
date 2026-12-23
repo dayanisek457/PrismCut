@@ -6,7 +6,7 @@ import org.json.*;
 /** All stored times are milliseconds. A clip's in/out are source times, the cursor is timeline time. */
 final class Project {
     static final int EXP=0, CONTRAST=1, SAT=2, TEMP=3, TINT=4, BLACK=5, MID=6, WHITE=7,
-        VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, SAT_MIN=28, SAT_CUT=29, LUM_MIN=30, LUM_CUT=31, SOFT=32, INVERT=33, COUNT=34;
+        VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, SAT_MIN=28, SAT_CUT=29, LUM_MIN=30, LUM_CUT=31, SOFT=32, INVERT=33, RED=34, GREEN=37, BLUE=40, COUNT=43;
     static final class Clip {
         int bus,pan,mapping;String child="";
         String uri="", name="", mime="", title="";
@@ -159,6 +159,7 @@ final class Project {
     final ArrayList<Layer> layers=new ArrayList<>();
     final ArrayList<Bed> audio=new ArrayList<>();
     int highest(){int n=0;for(Layer l:layers)n=Math.max(n,l.track);return n;}
+    boolean wordMode;
     boolean hideLayers,hdr,burn=true;boolean master;
     boolean monitor,patches;
     float[] response;
@@ -194,7 +195,7 @@ final class Project {
             JSONArray v2=new JSONArray();for(Layer l:layers)v2.put(l.json());
             j.put("hdr",hdr).put("master",master)
                 .put("metadata",metadata).put("p3",p3).put("nits",nits).put("black",black).put("cll",cll).put("fall",fall)
-            .put("ev",ev).put("knee",knee).put("peak",peak).put("chroma",chroma).put("burn",burn).put("layers",v2).put("hideLayers",hideLayers);
+            .put("ev",ev).put("knee",knee).put("peak",peak).put("chroma",chroma).put("wordMode",wordMode).put("burn",burn).put("layers",v2).put("hideLayers",hideLayers);
             if(music!=null)j.put("music",music.json());
             return j.toString();
         }catch(JSONException e){throw new IllegalStateException(e);}
@@ -215,7 +216,7 @@ final class Project {
         p.hdr=j.optBoolean("hdr");p.master=j.optBoolean("master");
         p.metadata=j.optBoolean("metadata");p.p3=j.optBoolean("p3",true);
         p.nits=j.optInt("nits",1000);p.black=j.optInt("black",50);p.cll=j.optInt("cll",1000);p.fall=j.optInt("fall",400);
-        p.ev=j.optInt("ev",0);p.knee=j.optInt("knee",75);p.peak=j.optInt("peak",1000);p.chroma=j.optInt("chroma",100);p.burn=j.optBoolean("burn",true);
+        p.ev=j.optInt("ev",0);p.knee=j.optInt("knee",75);p.peak=j.optInt("peak",1000);p.chroma=j.optInt("chroma",100);p.wordMode=j.optBoolean("wordMode");p.burn=j.optBoolean("burn",true);
         p.hideLayers=j.optBoolean("hideLayers");
         if(j.has("music"))p.music=new Clip(j.getJSONObject("music"));
         p.seek(j.getLong("cursor")); return p;

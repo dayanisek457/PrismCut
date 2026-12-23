@@ -6,7 +6,7 @@ final class Wheel extends View {
     final Editor host;final int[] values;final int slot;final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
     Wheel(Editor host,int[] values,int slot){
         super(host);this.host=host;this.values=values;this.slot=slot;
-        setContentDescription((slot==9?"Shadow":slot==11?"Midtone":"Highlight")+" color balance");
+        setContentDescription((slot==9?"Shadow":slot==11?"Midtone":slot==13?"Highlight":"Offset")+" color balance");
     }
     int startX,startY;boolean tracking;
     float radius(){return Math.max(1,Math.min(getWidth(),getHeight())*.43f);}
@@ -24,17 +24,17 @@ final class Wheel extends View {
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             tracking=true;startX=values[slot];startY=values[slot+1];
-            host.pause();host.snapshot();getParent().requestDisallowInterceptTouchEvent(true);
+            host.beginSlider();getParent().requestDisallowInterceptTouchEvent(true);
         }
         if(!tracking)return true;
         if(action==MotionEvent.ACTION_CANCEL){
-            tracking=false;values[slot]=startX;values[slot+1]=startY;invalidate();return true;
+            tracking=false;values[slot]=startX;values[slot+1]=startY;invalidate();host.endSlider();return true;
         }
         if(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_MOVE&&action!=MotionEvent.ACTION_UP)return true;
         float x=(e.getX()-getWidth()*.5f)/radius(),y=(e.getY()-getHeight()*.5f)/radius();
         float k=(float)Math.hypot(x,y);float scale=k<.09?0:100/Math.max(1,k);
         values[slot]=Math.round(x*scale);values[slot+1]=Math.round(y*scale); invalidate();
-        if(action==MotionEvent.ACTION_UP){tracking=false;host.commitSlider();}
+        if(action==MotionEvent.ACTION_UP){tracking=false;host.endSlider();}
         return true;
     }
 }

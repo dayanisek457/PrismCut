@@ -20,7 +20,7 @@ final class Grade implements GlEffect {
         precision highp float;
         varying vec2 uv;
         uniform sampler2D frame;
-        uniform vec3 balance,low,mid,high,offset,curve,qualifier;
+        uniform vec3 balance,low,mid,high,offset,curve,redCurve,greenCurve,blueCurve,qualifier;
         uniform vec4 windowMask,ranges;
         uniform vec2 softnessInvert;
         float gate(float x,float lowLimit,float upperTrim){
@@ -29,11 +29,11 @@ final class Grade implements GlEffect {
             float upper=upperTrim<=0.?1.:1.-smoothstep(1.-upperTrim,1.-upperTrim+f,x);
             return lower*upper;
         }
-        float mapTone(float x){
-            if(x<.25)return mix(0.,curve.x,x*4.);
-            if(x<.5)return mix(curve.x,curve.y,x*4.-1.);
-            if(x<.75)return mix(curve.y,curve.z,x*4.-2.);
-            return mix(curve.z,1.,x*4.-3.);
+        float mapTone(float x,vec3 points){
+            if(x<.25)return mix(0.,points.x,x*4.);
+            if(x<.5)return mix(points.x,points.y,x*4.-1.);
+            if(x<.75)return mix(points.y,points.z,x*4.-2.);
+            return mix(points.z,1.,x*4.-3.);
         }
         float hueGate(vec3 rgb){
             if(qualifier.y<=0.)return 1.;
@@ -56,7 +56,9 @@ final class Grade implements GlEffect {
             c=mix(vec3(dot(c,luma)),c,saturation);
             c*=1.-vignette*smoothstep(.16,.71,distance(uv,vec2(.5)));
             c=clamp(c,0.,1.);
-            c=vec3(mapTone(c.r),mapTone(c.g),mapTone(c.b));
+            c=vec3(mapTone(mapTone(c.r,curve),redCurve),
+                   mapTone(mapTone(c.g,curve),greenCurve),
+                   mapTone(mapTone(c.b,curve),blueCurve));
             float windowWeight=1.;
             if(windowMask.w!=0.){
                 float outWeight=smoothstep(.72,1.,length(uv-windowMask.xy)/windowMask.z);
@@ -71,6 +73,11 @@ final class Grade implements GlEffect {
             gl_FragColor=vec4(mix(source.rgb,pow(c,vec3(2.2)),weight),source.a);
         }
         """;
+    static float[] points(int[] values,int channel){
+        float[] p=new float[3];
+        for(int i=0;i<3;i++)p[i]=Math.max(0,Math.min(1,(i+1)*.25f+values[channel+i]*.01f));
+        return p;
+    }
     static float[] tone(int[] v,int slot,int light){
         float x=v[slot]*.002f,y=v[slot+1]*.002f,l=v[light]*.0025f;
         return new float[]{l+x,l-.5f*x-.866f*y,l-.5f*x+.866f*y};
@@ -91,7 +98,10 @@ final class Grade implements GlEffect {
                 p.setFloatsUniform("mid",tone(g,MID_X,MID));
                 p.setFloatsUniform("high",tone(g,LIGHT_X,WHITE));
                 p.setFloatsUniform("offset",tone(g,OFFSET_X,OFFSET));
-                p.setFloatsUniform("curve",new float[]{.25f+g[CURVE]*.01f,.50f+g[CURVE+1]*.01f,.75f+g[CURVE+2]*.01f});
+                p.setFloatsUniform("curve",points(g,CURVE));
+                p.setFloatsUniform("redCurve",points(g,RED));
+                p.setFloatsUniform("greenCurve",points(g,GREEN));
+                p.setFloatsUniform("blueCurve",points(g,BLUE));
                 p.setFloatsUniform("qualifier",new float[]{(float)Math.toRadians(g[HUE]),(float)Math.toRadians(g[WIDTH]),1-g[MIX]*.01f});
                 p.setFloatsUniform("ranges",new float[]{g[SAT_MIN]*.01f,g[SAT_CUT]*.01f,g[LUM_MIN]*.01f,g[LUM_CUT]*.01f});
                 p.setFloatsUniform("softnessInvert",new float[]{g[SOFT]*.01f,g[INVERT]});

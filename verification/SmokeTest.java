@@ -136,4 +136,24 @@ public class SmokeTest {
   e.routing(l);e.root.measure(View.MeasureSpec.makeMeasureSpec(1280,1073741824),View.MeasureSpec.makeMeasureSpec(800,1073741824));e.root.layout(0,0,1280,800);
   e.root.draw(new Canvas(Bitmap.createBitmap(1280,800,Bitmap.Config.ARGB_8888)));
  }
+ @Test public void repeatedGesturesCoalesceUntilLastRelease(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Test";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.refresh();e.gotoPage(1);e.palette=1;
+  for(int base:new int[]{Project.CURVE,Project.RED,Project.GREEN,Project.BLUE}){
+   e.curveBase=base;e.inspector(true);
+   e.beginSlider();e.endSlider();Assert.assertTrue(e.ui.hasCallbacks(e.redraw));
+   e.beginSlider();e.beginSlider();e.endSlider();Assert.assertFalse(e.ui.hasCallbacks(e.redraw));
+   e.endSlider();Assert.assertTrue(e.ui.hasCallbacks(e.redraw));
+  }
+ }
+ @Test public void manualPreviewWaitsForExplicitAction(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Manual";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.prefs.edit().putBoolean("manualGrade",true).apply();
+  e.refresh();e.gotoPage(1);e.beginSlider();e.p.current().grade[0]=23;e.endSlider();
+  Assert.assertFalse(e.ui.hasCallbacks(e.redraw));Assert.assertTrue(e.uiPending);
+  Assert.assertEquals(View.VISIBLE,e.status.getVisibility());e.status.performClick();
+  Assert.assertFalse(e.uiPending);
+ }
 }

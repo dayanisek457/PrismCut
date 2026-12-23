@@ -177,7 +177,7 @@ public final class Editor extends Activity {
         if(screen.getWidth()!=sw||screen.getHeight()!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
     }
     void gotoPage(int k){
-        pause();boolean restart=(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
+        pause();boolean restart=uiPending||(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
     }
     final Suite suite=new Suite(this);
     final Voiceover mic=new Voiceover(this);
@@ -272,7 +272,25 @@ public final class Editor extends Activity {
         updateTime();timeline.follow();
     }
     void updateTime(){if(page==7)type.glass.invalidate();clock.setText(Timeline.time(p.cursor));play.mark=player!=null&&player.getPlayWhenReady()?Mark.PAUSE:Mark.PLAY;play.invalidate();}
-    void pause(){if(player!=null)player.pause();updateTime();}
+    int shuttleRate;
+    final Runnable shuttle=new Runnable(){
+        public void run(){
+            int rate=shuttleRate;
+            if(rate==0||!active||busy||p.current()==null||player==null){shuttleRate=0;return;}
+            seek(p.cursor+rate*100L);
+            if(p.cursor>0&&p.cursor<p.total()){shuttleRate=rate;ui.postDelayed(this,100);}
+        }
+    };
+    void shuttle(int direction){
+        if(player==null||p.current()==null)return;
+        int previous=shuttleRate;
+        pause();
+        if(uiPending){ui.removeCallbacks(redraw);redraw.run();if(player==null)return;}
+        if(direction>0&&previous==0){toggle();shuttleRate=1;return;}
+        shuttleRate=previous*direction>0?direction*Math.min(8,Math.abs(previous)*2):direction;
+        shuttle.run();
+    }
+    void pause(){shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null)player.pause();updateTime();}
     void seek(long ms){
         pause();int prev=p.selected;p.seek(ms);
         if(player!=null)player.seekTo(Math.min(p.cursor,Math.max(0,p.total()-1)));
@@ -281,15 +299,15 @@ public final class Editor extends Activity {
     void toggle(){
         if(player==null||p.current()==null)return;
         if(uiPending){ui.removeCallbacks(redraw);redraw.run();if(player==null)return;}
-        if(player.getPlayWhenReady())pause();
+        if(shuttleRate!=0||player.getPlayWhenReady())pause();
         else{if(p.cursor>=p.total()-1||player.getPlaybackState()==Player.STATE_ENDED)seek(0);player.play();updateTime();}
     }
-    void release(){if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
+    void release(){shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
     void preview(){
         ui.removeCallbacks(redraw);uiPending=false;
         if(!active||busy||encoder!=null||suite.live!=null)return;
         Diagnostics.operation=colorPage()?"Grade preview":"Preview";
-        status.setVisibility(View.GONE);
+        status.setOnClickListener(null);status.setClickable(false);status.setVisibility(View.GONE);
         if(p.current()==null){release();return;}
         try{
             if(p.monitor&&(!p.hdr||page!=3)){p.monitor=false;p.patches=false;release();}
@@ -315,7 +333,7 @@ public final class Editor extends Activity {
             }
             player.pause();player.setComposition(Render.graph(this,p,bypass,true),Math.min(p.cursor,Math.max(0,p.total()-1)));
             if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();updateTime();
-        }catch(Exception e){release();error("Unable to prepare preview",e);}
+        }catch(Exception|OutOfMemoryError e){release();error("Unable to prepare preview",e);}
     }
     final Runnable tick=new Runnable(){
         public void run(){
@@ -324,7 +342,7 @@ public final class Editor extends Activity {
                 int old=p.selected;p.seek(player.getCurrentPosition());timeline.follow();if(p.selected!=old&&page!=7)inspector(true);
             }
             updateTime();
-            if(colorPage()&&scope!=null&&SystemClock.elapsedRealtime()-lastScope>400){
+            if(activeDrags==0&&!uiPending&&colorPage()&&scope!=null&&SystemClock.elapsedRealtime()-lastScope>400){
                 lastScope=SystemClock.elapsedRealtime();scope.sample(screen,ui);
             }
             ui.postDelayed(this,65);
@@ -347,10 +365,15 @@ public final class Editor extends Activity {
     }
     @Override public boolean onKeyDown(int k,KeyEvent e){
         if(busy)return super.onKeyDown(k,e);
+        long step=Math.round(1000f/(p.fps>0?p.fps:30));
         switch(k){
+            case KeyEvent.KEYCODE_K:pause();return true;
+            case KeyEvent.KEYCODE_J:case KeyEvent.KEYCODE_L:
+                if(e.getRepeatCount()==0)shuttle(k==KeyEvent.KEYCODE_J?-1:1);
+                return true;
             case KeyEvent.KEYCODE_SPACE:toggle();return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:seek(p.cursor-33);return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:seek(p.cursor+33);return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:seek(p.cursor-step);return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:seek(p.cursor+step);return true;
             case KeyEvent.KEYCODE_B:cut(0);return true;
             case KeyEvent.KEYCODE_M:toggleMarker();return true;
             case KeyEvent.KEYCODE_Z:if(e.isCtrlPressed()){if(e.isShiftPressed())history(redo,undo);else history(undo,redo);return true;}
@@ -388,7 +411,8 @@ public final class Editor extends Activity {
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if(kind==26||kind==25||kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
+        if(kind==35)intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"});
+        else if(kind==26||kind==25||kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
         else if(kind==MUSIC||kind==16)intent.setType("audio/*");
         else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -486,9 +510,20 @@ public final class Editor extends Activity {
             .setNeutralButton("Insert",(d,n)->{snapshot();p.insert(copy,false);applyEdit();})
             .setNegativeButton("Replace",(d,n)->{snapshot();p.insert(copy,true);applyEdit();}).show();
     }
+    final Batch batch=new Batch();
+    String reconnect;
     void pool(){
         bin.removeAllViews();header(bin,"MEDIA POOL   /   "+p.bin.size());
         full(bin,"＋  Import",()->pick(IMPORT),BUTTON);
+        if(!batch.clipboard.isEmpty())full(bin,"Paste shots · "+batch.clipboard.size(),()->batch.destination(this),ACTIVE);
+        if(!p.cuts.isEmpty())full(bin,"Select multiple shots",()->batch.choose(this),BUTTON);
+        if(!p.bin.isEmpty())full(bin,"Relink source",()->{
+            String[] names=new String[p.bin.size()];
+            for(int i=0;i<names.length;i++)names[i]=p.bin.get(i).name+"   "+Timeline.time(p.bin.get(i).length);
+            new AlertDialog.Builder(this).setTitle("Replace all uses in this project").setItems(names,(d,i)->{
+                reconnect=p.bin.get(i).uri;pick(35);
+            }).show();
+        },BUTTON);
         if(p.bin.isEmpty())hint(bin,"Choose videos and photos from your tablet. Edits keep the originals intact.");
         else hint(bin,"Tap a shot to set source in and out.");
         for(Clip c:p.bin){
@@ -503,6 +538,19 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(request==35){
+            String old=reconnect;reconnect=null;Uri uri=data.getData();
+            if(uri==null||old==null){toast("Choose Relink source again");return;}
+            pro.run("Relink media",(cancel,progress)->{
+                Clip replacement=read(uri,false);
+                return ()->{
+                    try{
+                        Project next=Project.load(p.save());Batch.relink(next,old,replacement);
+                        snapshot();p=next;thumbs.clear();strips.clear();applyEdit();
+                    }catch(Exception ex){error("Cannot relink source",ex);}
+                };
+            });return;
+        }
         if(request>=30&&request<=34){
             if(data.getData()!=null)try{render(data.getData(),Buses.isolate(p,request-30),null,request-30);}
             catch(Exception ex){error("Audio export unavailable",ex);}
@@ -541,6 +589,16 @@ public final class Editor extends Activity {
             });
         });
     }
+    int curveBase=CURVE,activeDrags;
+    void beginSlider(){
+        ui.removeCallbacks(redraw);
+        activeDrags++;
+        pause();snapshot();
+    }
+    void endSlider(){
+        activeDrags=Math.max(0,activeDrags-1);
+        commitSlider();
+    }
     void slider(String name,int min,int max,int value,IntConsumer change){
         LinearLayout l=row(side);TextView text=label(name,12,TEXT);add(l,text,0,23,1);
         TextView num=label(""+value,12,ACCENT);add(l,num,WRAP_CONTENT,23,0);
@@ -548,14 +606,14 @@ public final class Editor extends Activity {
         add(side,bar,MATCH_PARENT,34,0);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             boolean drag;
-            public void onStartTrackingTouch(SeekBar s){pause();snapshot();drag=true;}
+            public void onStartTrackingTouch(SeekBar s){beginSlider();drag=true;}
             public void onProgressChanged(SeekBar s,int v,boolean user){
                 if(!user)return;
                 if(!drag){pause();snapshot();}
                 num.setText(""+(min+v));change.accept(min+v);
                 if(!drag)commitSlider();
             }
-            public void onStopTrackingTouch(SeekBar s){drag=false;commitSlider();}
+            public void onStopTrackingTouch(SeekBar s){drag=false;endSlider();}
         });
     }
     // Never detach the control whose touch event is still being dispatched.
@@ -569,9 +627,16 @@ public final class Editor extends Activity {
     void commitSlider(){
         if(page==7){persist();timeline.follow();type.glass.invalidate();return;}
         bypass=false;persist();timeline.follow();uiPending=true;
-        ui.removeCallbacks(redraw);ui.postDelayed(redraw,120);
+        ui.removeCallbacks(redraw);if(activeDrags==0){
+            if(colorPage()&&prefs.getBoolean("manualGrade",false)){
+                status.setText("Grade saved · tap here to preview");
+                status.setVisibility(View.VISIBLE);
+                status.setOnClickListener(v->{if(uiPending)redraw.run();});
+            }else ui.postDelayed(redraw,220);
+        }
     }
     void inspector(boolean reset){
+        if(activeDrags>0){activeDrags=0;commitSlider();}
         int y=reset?0:sideScroll.getScrollY();side.removeAllViews();dock.removeAllViews();scope=null;filmstrip();
         Clip c=p.current();
         if(page==3){delivery();}
@@ -888,12 +953,16 @@ public final class Editor extends Activity {
             .setTitle(c.cues.isEmpty()?"Speech language":"Replace captions for this shot?")
             .setItems(new String[]{"English (US)","Français"},(d,i)->transcribe(c,i==1)).show(),ACTIVE);
         if(c.cues.isEmpty())return;
+        if(!WordEdit.visible(c).isEmpty()){
+            full(side,"Edit words and pauses",()->WordEdit.show(this,c),ACTIVE);
+            full(side,p.wordMode?"Display · one word":"Display · full lines",()->change(()->p.wordMode=!p.wordMode),BUTTON);
+        }else hint(side,"Generate offline captions to enable timed words.");
         full(side,"Edit captions   ·   "+c.cues.size(),()->{
             String[] lines=new String[c.cues.size()];
             for(int i=0;i<lines.length;i++){Cue q=c.cues.get(i);lines[i]=Timeline.time(q.from)+"   "+q.text;}
             new AlertDialog.Builder(this).setTitle("Source time  ·  clear text to delete").setItems(lines,(d,i)->{
                 Cue q=c.cues.get(i);
-                input("Caption",q.text,s->change(()->{if(s.isEmpty())c.cues.remove(q);else q.text=s;}));
+                input("Caption",q.text,s->change(()->{if(s.isEmpty())c.cues.remove(q);else if(!q.text.equals(s)){q.words.clear();q.text=s;}}));
             }).show();
         },BUTTON);
         full(side,"Clear shot captions",()->change(c.cues::clear),BUTTON);
@@ -993,6 +1062,14 @@ public final class Editor extends Activity {
         });
     }
     void colorPanel(Clip c){
+        boolean manual=prefs.getBoolean("manualGrade",false);
+        full(side,manual?"Preview · manual":"Preview · automatic",()->{
+            prefs.edit().putBoolean("manualGrade",!manual).apply();
+            if(uiPending){ui.removeCallbacks(redraw);redraw.run();}
+            inspector(false);
+        },manual?ACTIVE:BUTTON);
+        if(manual)hint(side,"Tap the viewer message or press Play to apply slider changes to the preview.");
+
         if(page==4){
             LinearLayout gallery=row(side);
             button(gallery,"Import stills",()->pick(14),ACTIVE,1);
@@ -1044,9 +1121,9 @@ public final class Editor extends Activity {
                 SeekBar b=new SeekBar(this);b.setMax(200);b.setProgress(c.grade[lum]+100);b.setContentDescription(wheels[i]+" master");
                 String wheel=wheels[i];
                 b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                    public void onStartTrackingTouch(SeekBar s){pause();snapshot();}
-                    public void onProgressChanged(SeekBar s,int v,boolean user){if(user){c.grade[lum]=v-100;l.setText(wheel+"   "+(v-100));}}
-                    public void onStopTrackingTouch(SeekBar s){commitSlider();}
+                    boolean tracking;public void onStartTrackingTouch(SeekBar s){tracking=true;beginSlider();}
+                    public void onProgressChanged(SeekBar s,int v,boolean user){if(user){if(!tracking){pause();snapshot();}c.grade[lum]=v-100;l.setText(wheel+"   "+(v-100));if(!tracking)commitSlider();}}
+                    public void onStopTrackingTouch(SeekBar s){tracking=false;endSlider();}
                 });add(column,b,MATCH_PARENT,31,0);
             }
             header(side,"PRIMARY CONTROLS");
@@ -1056,9 +1133,15 @@ public final class Editor extends Activity {
             slider("Node strength",0,100,100-c.grade[MIX],v->c.grade[MIX]=100-v);
         }else if(palette==1){
             add(main,new Curves(this,c.grade),MATCH_PARENT,0,1);
-            header(side,"CUSTOM RGB CURVE");
+            header(side,"CHANNEL CURVES");
+            LinearLayout channels=row(side);
+            int[] bases={CURVE,RED,GREEN,BLUE};String[] labels={"RGB","R","G","B"};
+            for(int i=0;i<4;i++){
+                int base=bases[i];
+                button(channels,labels[i],()->{curveBase=base;inspector(false);},curveBase==base?ACTIVE:BUTTON,1).setPadding(0,0,0,0);
+            }
             hint(side,"Drag the quarter, middle and three-quarter points in the graph. The ends stay anchored at black and white.");
-            full(side,"Reset curve",()->change(()->Arrays.fill(c.grade,CURVE,CURVE+3,0)),BUTTON);
+            full(side,"Reset curve",()->change(()->Arrays.fill(c.grade,curveBase,curveBase+3,0)),BUTTON);
         }else{
             ScrollView scroll=new ScrollView(this);LinearLayout params=box(false,PANEL);scroll.addView(params);add(main,scroll,MATCH_PARENT,0,1);
             LinearLayout restore=side;side=params;
@@ -1330,6 +1413,13 @@ public final class Editor extends Activity {
     void captureFrame(){captureFrame(0);}
     void captureFrame(int action){
         if(p.current()==null||busy||capturing)return;
+        if(uiPending||activeDrags>0){
+            if(activeDrags==0){ui.removeCallbacks(redraw);redraw.run();}
+            toast("Wait for the updated frame, then capture again");return;
+        }
+        if(player==null||player.getPlaybackState()!=Player.STATE_READY||player.getPlayerError()!=null){
+            toast("Wait for playback to be ready before saving a frame");return;
+        }
         if(p.monitor){toast("Switch to SDR preview to save a PNG");return;}
         pause();Diagnostics.operation="Capture frame";
         if(screen.getWidth()<8||screen.getHeight()<8||!screen.getHolder().getSurface().isValid()){

@@ -203,7 +203,7 @@ final class Render {
             };
             finish.add(dip);
         }
-        List<Cue> lines=Cue.timeline(p);
+        List<Cue> lines=Cue.display(p);
         if(!(preview&&ctx instanceof Editor&&((Editor)ctx).page==7)&&(p.hasTitles()||p.burn&&!lines.isEmpty()))finish.add(new OverlayEffect(Collections.singletonList(new Captions(p,p.burn?lines:Collections.emptyList()))));
         if(!finish.isEmpty()||!post.isEmpty())composition.setEffects(new Effects(post,finish));
         return composition.build();

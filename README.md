@@ -2,11 +2,22 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.13.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.14.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.13.0
+## Installing PrismCut 0.14.0
 
-Install over the signed 0.12.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.13.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.14.0
+
+- **Media pool → Select multiple shots.** Copy V1 shots to another project, duplicate, mute, delete or apply the current grade and LUT to selected shots. Paste before or after a shot or at the end. The clipboard lasts for this editor session. Other tracks and markers stay at their existing times.
+- **Media pool → Relink source.** Reconnect a moved video or image across the open project. Use the same type and at least the original duration. The app checks duration and type but cannot identify unrelated replacement footage. Undo restores the previous link.
+- **Text → Captions → Edit words and pauses.** Generate offline English or French captions in this version. Correct a word, keep selected words or remove gaps over 500 ms. Cuts create a new V1 project from the selected constant-speed SDR shot. Review cuts for missed speech. One-word display applies to timed lines. SRT export keeps phrases. Replacing a complete line discards its word timestamps. Older captions need retranscription for word timing.
+- **Color → Curves.** Apply a master curve followed by independent R, G and B adjustments per node. Drag three points per channel. The reset button clears the selected channel.
+- **Color or Photo → Preview.** Manual mode saves slider changes and waits for the viewer message or Play before refreshing. Automatic mode defers refresh until dragging ends. For frame capture wait for playback to be ready and visually confirm the frame. Long-press the PrismCut logo to review local diagnostics.
+- **Keyboard.** J and L shuttle backward and forward. K pauses. Repeated presses increase the seek step up to 8×. Reverse and fast shuttle use stepped silent seeks, so actual speed depends on decoding. Left and right use the chosen output fps or 30 when set to Auto.
+
+See [workflow coverage and limitations](FEATURES.md). Run the optional Mesa pixel checks from the repository root with `python3 verification/grade.py`.
 
 ## New in 0.13.0
 

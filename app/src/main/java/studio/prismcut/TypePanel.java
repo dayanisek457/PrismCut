@@ -70,7 +70,7 @@ final class TypePanel {
     void update(){
         boolean visible=e.page==7&&e.p.current()!=null;
         glass.setVisibility(visible?View.VISIBLE:View.GONE);
-        if(visible){lines=Cue.timeline(e.p);glass.invalidate();}
+        if(visible){lines=Cue.display(e.p);glass.invalidate();}
     }
     void amend(Runnable change){
         e.pause();e.snapshot();change.run();e.persist();e.inspector(false);e.timeline.invalidate();glass.invalidate();
