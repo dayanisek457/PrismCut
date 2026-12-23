@@ -95,4 +95,15 @@ public class SmokeTest {
    }
   }
  }
+ @Test public void precisionWorkspace(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.p.current().keys.insert(0);e.refresh();
+  for(int mode=0;mode<3;mode++){
+   e.pro.open(mode);e.pro.key=0;e.inspector(true);
+   e.root.measure(View.MeasureSpec.makeMeasureSpec(1280,1073741824),View.MeasureSpec.makeMeasureSpec(800,1073741824));
+   e.root.layout(0,0,1280,800);e.root.draw(new Canvas(Bitmap.createBitmap(1280,800,Bitmap.Config.ARGB_8888)));
+   if(mode==1){gestures=0;exercise(e.side);Assert.assertEquals(6,gestures);}
+  }
+ }
 }

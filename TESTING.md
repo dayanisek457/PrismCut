@@ -98,3 +98,13 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 4. Insert a freeze at a non-keyframe, change its length, mirror the image and try each transition. Check clock and audio sync around the splice. Generate a highlights project and open the original again.
 5. Extract audio, check for double sound, split and trim the new lane, mix two generated sounds and try an installed offline voice in airplane mode. Reopen and check all generated files.
 6. Export a short portrait 4:5 file and a 16:9 movie. Check the resolution, audio and share chooser. Verify an incompatible HDR export explains which layers to disable. Repeat the color and upscaling tests above.
+
+## 0.10.0 acceptance
+
+1. Duplicate an older project. Slip a trimmed shot and roll its next edit. Slide a middle clip. Verify the total stays constant and an illegal trim leaves all source ranges unchanged.
+2. Use short normal-speed SDR shots and a 500 ms dissolve. Inspect both sides, midpoint, exported frames, audio boundary and undo. Confirm the top layer is independently removable.
+3. Place three camera keys. Drag each slider repeatedly, seek, split and reopen. Compare a saved movie at known timestamps. Track a contrasting patch, then test occlusion.
+4. Reverse a short portrait clip with visible frame numbers. Verify descending playback and a silent export. Cancel a second job. Check undo, storage pressure and an unsupported encoder.
+5. Deny microphone access and keep editing. Then allow it, record a voiceover with headphones, discard a take, keep another and verify synchronization. Background the app during a recording and check that capture stops.
+6. Import click-track music. Compare the markers to audible clicks. Test caption ducking on playback and export, including seeking into a caption. Create a transcript edit and check original media ranges.
+7. Import the EDL in a second editor at the chosen non-drop frame rate, relink and inspect cut positions. Test duplicate filenames and unsupported speeds.

@@ -1,3 +1,5 @@
+> Historical 0.9.0 comparison. See [current coverage](FEATURES.md) for the updated tools and limitations.
+
 # Editing coverage in PrismCut 0.9.0
 
 This audit follows CapCut's [Google Play listing](https://play.google.com/store/apps/details?id=com.lemon.lvoverseas&hl=en), [text editor](https://www.capcut.com/tools/online-text-editor) and [editing tools](https://www.capcut.com/tools/video-editing-software). These public lists vary by platform, release, account and region. They describe families of features. They do not enumerate every slider or asset. PrismCut is independent. The middle column describes implemented code paths. It does not certify performance on a particular device.

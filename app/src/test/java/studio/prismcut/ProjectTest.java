@@ -367,4 +367,44 @@ public class ProjectTest {
         }
         assertEquals(10000,p.total());
     }
+    @Test public void precisionTrims(){
+        Project p=demo();p.seek(3000);p.cut(0);p.seek(6000);p.cut(0);p.select(1);
+        assertTrue(EditOps.trim(p,0,500));assertEquals(4500,p.current().in);
+        assertTrue(EditOps.trim(p,1,100));assertEquals(7100,p.cuts.get(2).in);
+        assertTrue(EditOps.trim(p,2,100));assertEquals(4100,p.cuts.get(0).out);
+        assertEquals(10000,p.total());String state=p.save();assertFalse(EditOps.trim(p,2,-9000));assertEquals(state,p.save());
+    }
+    @Test public void joinAndDissolve()throws Exception{
+        Project p=demo();p.seek(5000);p.cut(0);p.select(0);
+        assertTrue(EditOps.join(p));assertEquals(10000,p.total());
+        p.append(p.current());p.select(0);assertTrue(EditOps.dissolve(p,500));
+        Layer bridge=Project.load(p.save()).layers.get(0);assertTrue(bridge.bridge);
+        assertEquals(.5f,bridge.frame(10250)[3],.001f);assertEquals(20000,p.total());
+    }
+    @Test public void interiorKeysKeepSourceTime()throws Exception{
+        Project p=demo();Keys k=p.current().keys;k.insert(1000);k.insert(9000)[0]=200;
+        assertEquals(150,p.current().pose(4000000)[0],.001);
+        k.easing=2;assertEquals(100,k.at(6000)[0],.001);
+        k.easing=1;p.seek(2000);p.cut(0);
+        Project loaded=Project.load(p.save());assertEquals(150,loaded.current().pose(2000000)[0],.001);
+        assertEquals(200,loaded.current().pose(9000000)[0],.001);
+    }
+    @Test public void beatDetectionAndCut(){
+        EditOps.Beats b=new EditOps.Beats();short[] pulse=new short[16000];
+        for(int i=0;i<320;i++)pulse[i+8000]=15000;
+        b.feed(pulse,pulse.length,0);b.feed(pulse,pulse.length,0);
+        assertEquals(java.util.List.of(500L,1500L),new java.util.ArrayList<>(b.points));
+        Project p=demo();p.music=p.current().copy();p.append(p.current());
+        Project q=EditOps.montage(p,b.points);assertEquals(1500,q.total());assertEquals(0,q.current().gain);
+    }
+    @Test public void duckAndSelects()throws Exception{
+        Project p=demo();p.duck=80;p.musicStart=500;p.current().cues.add(new Cue(2000,3000,"Hi"));
+        Duck d=new Duck(Project.load(p.save()));assertEquals(.2,d.gain(600),.001);assertEquals(1,d.gain(2100),.001);
+        Project q=EditOps.selects(p,new boolean[]{true});assertEquals(1000,q.total());assertEquals(10000,p.total());
+    }
+    @Test public void edlTiming(){
+        Project p=demo();p.fps=24;p.seek(5500);p.cut(0);
+        String s=EditOps.edl(p);assertTrue(s.contains("00:00:06:12"));assertTrue(s.contains("00:00:05:12"));
+        assertTrue(s.contains("002  AX000001"));assertTrue(s.contains("00:00:10:00"));
+    }
 }

@@ -121,6 +121,8 @@ final class Timeline extends View {
             label(canvas,(c.title.isEmpty()?"":"T  •  ")+c.name,Math.max(start,l)+7*d,video-6*d,Color.WHITE);
             rect(canvas,c.still()?0xff202732:0xff14554c,l,video+d,r-d,audio-d);
             label(canvas,c.still()?"Still":c.gain==0?"Muted":c.gain+"%   ·   "+c.speed+"%",Math.max(start,l)+7*d,video+15*d,0xff89dfc4);
+            if(!c.keys.points.isEmpty())for(long key:c.keys.points.subMap(c.in,true,c.out,false).keySet())
+                label(canvas,"◆",x(position-c.duration()+new Ramp(c).duration(c.in,key))-4*d,top+15*d,0xffffda75);
             if(i==p.selected){
                 brush.setColor(Editor.ACCENT);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
                 canvas.drawRect(l+d,top+d,r-2*d,audio-d,brush);brush.setStyle(Paint.Style.FILL);
@@ -206,6 +208,13 @@ final class Timeline extends View {
             default:return true;
         }
         long t=(long)(overview?(px-52*d)*host.p.total()/viewWidth():(px-52*d+scroll)/scale());
+        if(host.pro.snap&&!overview){
+            long nearest=t,dist=(long)(9*d/scale());
+            long at=0;
+            for(Clip c:host.p.cuts){if(Math.abs(at-t)<dist){nearest=at;dist=Math.abs(at-t);}at+=c.duration();}
+            for(long point:host.p.markers)if(Math.abs(point-t)<dist){nearest=point;dist=Math.abs(point-t);}
+            t=nearest;
+        }
         host.seek(t);
         if(!host.p.audio.isEmpty()&&event.getActionMasked()==MotionEvent.ACTION_UP&&event.getY()>getHeight()-30*d){host.gotoPage(2);return true;}
         if(event.getActionMasked()==MotionEvent.ACTION_UP&&event.getY()>=43*d&&event.getY()<69*d&&host.p.layerAt(t,host.lane)!=null){

@@ -1,3 +1,5 @@
+> Historical 0.9.0 comparison. See [current coverage](FEATURES.md) for the updated tools and limitations.
+
 # iPad workflow comparison
 
 The reference is [DaVinci Resolve 21.1 Studio and iPad Features](https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_Studio_21_Features.pdf), particularly its interface, panel, motion, neural processing, audio and codec tables. The M-series and A-series iPad columns differ. Several capabilities depend on Studio. The [reference manual](https://documents.blackmagicdesign.com/UserManuals/DaVinciResolveReferenceManual.pdf) covers desktop functions as well.

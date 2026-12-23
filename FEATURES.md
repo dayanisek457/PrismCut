@@ -1,0 +1,25 @@
+# PrismCut 0.10.0 workflow audit
+
+The references are the [CapCut tools directory](https://www.capcut.com/tools), [Android feature listing](https://play.google.com/store/apps/details?id=com.lemon.lvoverseas&hl=en), [keyframe guide](https://www.capcut.com/tools/keyframe-animation), [DaVinci Resolve product overview](https://www.blackmagicdesign.com/products/davinciresolve), [Edit page](https://www.blackmagicdesign.com/products/davinciresolve/edit), [Studio and iPad feature comparison](https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_Studio_21_Features.pdf), [Premiere user guide](https://helpx.adobe.com/premiere-pro/user-guide.html) and [slip edit documentation](https://helpx.adobe.com/uk/premiere/desktop/edit-projects/trim-clips/perform-slip-edits.html). This is a workflow comparison across editions. Mobile, desktop, paid and online tools vary. AI video generation is outside the requested scope.
+
+| Workflow | Available in PrismCut | Remaining work |
+|---|---|---|
+| Media and projects | Android media picker, media pool, local projects, duplicate project, autosave, undo and redo | Searchable metadata, proxies, relink, shared bins, project archive, team editing and version history |
+| Source and timeline | Source ranges, append, insert, replace, trim, split, move, join consecutive source ranges, delete, markers, zoom, snap to cuts and markers | Four-point edits, synchronized multicam, nested timelines, selectable track targeting, multiple clip selection, JKL shuttle |
+| Precision trims | Slip, roll next cut and slide with ±1 and ±5 frame steps. Checks source handles before changing adjacent clips | Dual trim viewer, asymmetric trims, dynamic scrubbing, trim over speed changes and automatic ripple of all layers |
+| Retime | Speed ramps, 0.25–4× speed, freeze, experimental optical flow, short silent reverse proxies | Full-resolution reverse with sound, arbitrary speed graph, pitch control |
+| Transitions | Dips, slides, zoom fade and a one-sided handle dissolve using a separate track | Transition browser, customized wipes, handles on both sides, linked audio crossfades |
+| Animation | Source-time composite keys for scale, X/Y, rotation, brightness and exposure. Linear, smooth or hold interpolation. Independent overlay keys | Graph editor, Bézier tangents, copying key sets and keyframing every plug-in parameter |
+| Tracking | Stabilization, single-patch tracking to editable reframing keys, manual moving repair masks | Planar, multi-object and 3D tracking, automatic occlusion recovery, object-linked text |
+| Text and captions | Timed text layers, styles, fonts, stickers, animation, SRT, English/French local recognition and transcript selects | Word-level editing, speaker names, translation, caption styling per word, vector design tools |
+| Automatic editing | Scene scan, highlights, beat markers, montage from A2 music, new project from selected spoken lines | Semantic search, dialogue cleanup by speaker, tempo grid, full automatic music remix |
+| Audio | Record AAC narration, installed offline synthetic voices, extract audio, independent tracks, trim, gain, fades, caption-driven ducking, EQ, compressor, speech isolation, two-speaker separation | Loudness metering, automation lanes, track buses, surround routing, external plug-ins and live input monitoring |
+| Color | Grading nodes, primaries, curves, qualifier, window, LUT, waveform, histogram, parade and vectorscope | Managed camera color spaces, custom channel curves, tracking windows, advanced scopes, shot matching and calibrated monitoring |
+| Compositing | Layer tracks, chroma and semantic mattes, node branches, merge modes, transforms, texture reconstruction | Unrestricted multi-input Fusion projects, particles, 3D space, rotoscoping and external templates |
+| Photo and effects | Skin-tone selective smoothing, filters, still repair, neural enlargement, blur, grain, glow, pixelation, chromatic separation and sharpening | Face landmarks, shape retouching, dedicated collage editor, RAW development and downloadable asset catalogs |
+| Output | Six ratios, MP4, H.264 and HEVC, hardware-dependent 4K and 60 fps ceiling, restricted HDR, PNG, SRT, Android sharing, video-only CMX-style EDL | Verified NLE round trips, AAF, XML, production codecs, batch exports, timecode metadata, certified HDR monitoring, direct social publishing |
+| Ecosystem | Independent local Android editor with bundled offline models | No cloud projects, stock catalogs, subscription content, extension marketplace, native Premiere or Resolve project compatibility |
+
+## Verification
+
+The source tests exercise edit decisions and serialization, including synthetic beat onsets, caption duck envelopes, EDL record time, trim safety, dissolve alpha and keyframe interpolation. The optional Android simulation checks UI drawing and dispatches synthetic touch sequences. A simulated test does not qualify a decoder, microphone, codec, color pipeline or physical tablet. See [the device checklist](TESTING.md).

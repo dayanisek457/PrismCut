@@ -32,6 +32,10 @@ final class Composite implements VideoCompositorSettings {
             long length=Math.min(duration,l.end())-l.at;
             Project.Clip c=l.clip;
             List<Effect> effects=new ArrayList<>();
+            if(l.bridge){
+                for(int n=0;n<c.nodes.size();n++)if((c.disabled&(1<<n))==0&&!Arrays.equals(c.nodes.get(n),new int[Project.COUNT]))effects.add(new Grade(c.nodes.get(n)));
+                if(c.turn!=0)effects.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
+            }
             if(l.keyMode!=0)effects.add(new Cutout(l));
             if(l.custom||l.mode!=0)effects.add(new Fork(l));
             if(!l.custom)for(int[] pass:(l.mode==0?l.passes:l.post))if(pass[1]==0){
@@ -39,6 +43,11 @@ final class Composite implements VideoCompositorSettings {
                 else effects.add(new NodePass(pass));
             }
             effects.add(Presentation.createForWidthAndHeight(canvas.getWidth(),canvas.getHeight(),c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
+            if(l.bridge){
+                android.graphics.Matrix m=new android.graphics.Matrix();
+                m.setScale(c.zoom*.01f*(c.flipX?-1:1),c.zoom*.01f*(c.flipY?-1:1));m.postTranslate(c.panX*.01f,-c.panY*.01f);
+                effects.add((MatrixTransformation)us->m);
+            }
             EditedMediaItem.Builder media=new EditedMediaItem.Builder(Render.source(c,c.in,c.in+length))
                 .setDurationUs((c.still()?length:c.length)*1000).setRemoveAudio(true)
                 .setEffects(new Effects(Collections.emptyList(),effects));

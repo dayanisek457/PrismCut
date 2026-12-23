@@ -10,7 +10,7 @@ final class Layer {
     final ArrayList<int[]> passes=new ArrayList<>();int rotation,mode,mix=100;
     final ArrayList<int[]> branch=new ArrayList<>(),post=new ArrayList<>();
     final ArrayList<int[]> route=new ArrayList<>();
-    boolean custom;
+    boolean custom,bridge;
     int output;
     boolean motion=false;
     Layer(Project.Clip source,long start){clip=source.copy();at=start;clip.speed=100;}
@@ -52,12 +52,12 @@ final class Layer {
             for(int v:entry.getValue())arr.put(v);
             stops.put(arr);
         }
-        return new JSONObject().put("custom",custom).put("output",output).put("route",write(route)).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
+        return new JSONObject().put("bridge",bridge).put("custom",custom).put("output",output).put("route",write(route)).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
             .put("opacity",opacity).put("motion",motion).put("endX",endX).put("endY",endY)
             .put("endSize",endSize).put("endOpacity",endOpacity).put("fade",fade);
     }
     Layer(JSONObject j)throws JSONException{
-        rotation=j.optInt("rotation");
+        bridge=j.optBoolean("bridge");rotation=j.optInt("rotation");
         custom=j.optBoolean("custom");output=j.optInt("output");read(j.optJSONArray("route"),route);
         mode=j.optInt("mode");mix=j.optInt("mix",100);
         read(j.optJSONArray("passes"),passes);read(j.optJSONArray("branch"),branch);read(j.optJSONArray("post"),post);

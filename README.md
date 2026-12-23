@@ -2,7 +2,27 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.9.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.10.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+
+## New in 0.10.0
+
+See the [three-editor workflow audit](FEATURES.md) for a comparison with CapCut, Resolve and Premiere. Start in **Cut** and open the inspector. **Trim**, **Keys** and **Tools** are also available directly from the toolbar using the opposing arrows, diamond and three dots. Long-press an icon for its label. Duplicate a project under Tools before making large changes.
+
+### Precision editing
+
+- **Trim** offers slip, roll and slide with one or five frame increments based on output fps, defaulting to 30. Select normal-speed clips with enough unused footage. Snap attracts ruler seeks to cuts and markers. Join merges adjacent sections of the same source, keeping settings from the first shot.
+- **Cross dissolve** draws extra source frames from the outgoing shot over the start of the next. Trim the outgoing end first. Use plain normal-speed SDR shots without edge fades. The silent overlay carries grade nodes, framing and rotation. It omits LUTs and specialized effects. Audio cuts directly. Reposition or remove the overlay in Layers if the cut moves.
+- **Keys** animates the video composite beneath timed titles. Add a key at each position, then adjust scale, X/Y, rotation, brightness and exposure. Select an existing key to edit or delete it. The first key seeds the start of the shot. Splitting retains the source-time animation. Clear all keys to restore simple pan and zoom.
+- **Tools → Track point** samples a high-contrast patch ten times a second and replaces the current camera keys. It stops on a lost match. Use an unrotated clip that fills the frame and check for drift. The 125% zoom leaves limited room for movement.
+- **Reverse** creates a silent local H.264 clip from a selected 0.1–30 second source range. It uses 30 fps and at most 921,600 pixels with a 1280-pixel long edge. Playback length rounds to whole frames. It can take time on long-GOP footage. Undo restores the original.
+
+### Audio, captions and color
+
+- **Record voiceover** asks for microphone access after you tap the control. Use headphones. Recording starts at the playhead and saves a local AAC track when kept. Leaving the app stops recording. Preview latency can affect synchronization.
+- **Find beats** uses A2 music, falling back to the current normal-speed video. Energy onsets can include speech or noise. Add markers or create a separate edit using A2 and successive muted shots. A short source can end before a beat.
+- **Duck under captions** lowers A2 under timed dialogue even if subtitle burn-in is off. Generate or import captions first. **Transcript selects** builds a separate project from checked spoken lines. The original, overlays and additional audio remain in the source edit.
+- **Effects → Skin-tone smoothing** uses a color-weighted edge-aware blur. Warm backgrounds can also be affected.
+- **Deliver → Export EDL** writes a video-only CMX-style list of up to 999 normal-speed cuts with synthetic reel IDs and zero-based non-drop timecode. Match the selected frame rate in the receiving editor and relink by filename. Auto uses 30 fps. No effects, layers, sound or original camera timecode are transferred.
 
 ## New in 0.9.0
 
@@ -137,7 +157,7 @@ Project metadata is saved in private app storage. Media stays at its original lo
 
 ## Current limits
 
-- One base track with silent overlay lanes, source audio and additional audio tracks. Timed multiline titles can cross shots. Main-track cuts have no cross-dissolve.
+- One base track with silent overlay lanes, source audio and additional audio tracks. Timed multiline titles can cross shots. Cross dissolves use a separate overlay.
 - SDR H.264 or H.265 with AAC in an MP4 render. Codec and resolution availability depend on Android's decoders, GPU and encoder. 2160 is a requested short edge. Try 720p first. The preview uses a short edge up to 720 pixels and frame grabs use the displayed surface.
 - The color wheels approximate lift, gamma, gain and offset with three tonal masks and a global adjustment. The histogram samples a downscaled surface. This is not a calibrated monitoring system.
 - There is no BRAW pipeline, Fusion, Fairlight, rotational or planar tracking, individual instance masks, professional HDR mastering, shared cloud project library, or DRP and DRA exchange.

@@ -86,14 +86,14 @@ final class Render {
             }catch(java.io.IOException e){throw new IllegalStateException("Remove or reimport missing LUT",e);}
             if(c.turn!=0)fx.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
             fx.add(Presentation.createForWidthAndHeight(w,h,c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
-            if(c.flipX||c.flipY||!c.motion&&(c.zoom!=100||c.panX!=0||c.panY!=0)){
-                Matrix matrix=new Matrix();float scale=c.motion?1:c.zoom*.01f;
+            if(c.flipX||c.flipY||!c.animated()&&(c.zoom!=100||c.panX!=0||c.panY!=0)){
+                Matrix matrix=new Matrix();float scale=c.animated()?1:c.zoom*.01f;
                 matrix.setScale(c.flipX?-scale:scale,c.flipY?-scale:scale);
-                if(!c.motion)matrix.postTranslate(c.panX*.01f,-c.panY*.01f);
+                if(!c.animated())matrix.postTranslate(c.panX*.01f,-c.panY*.01f);
                 fx.add((MatrixTransformation)time->matrix);
             }
             if(c.blur>0)fx.add(new GaussianBlur(c.blur*.5f));
-            if(c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
+            if(c.skin+c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
@@ -121,9 +121,18 @@ final class Render {
         if(p.music!=null && p.musicStart<p.total()){
             Clip song=p.music;
             long len=Math.min(p.total()-p.musicStart,song.out-song.in);
+            List<AudioProcessor> music=audio(ctx,song,p.musicGain,len,p.musicFade);
+            if(p.duck>0){
+                Duck duck=new Duck(p);
+                if(!duck.windows.isEmpty()){
+                    DefaultGainProvider.Builder control=new DefaultGainProvider.Builder(1f);
+                    control.addFadeAt(0,len*1000L,(i,n)->duck.gain((long)(len*(i/(double)Math.max(1,n)))));
+                    music.add(new GainProcessor(control.build()));
+                }
+            }
             EditedMediaItem bg=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
                 .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(audio(ctx,song,p.musicGain,len,p.musicFade),Collections.emptyList())).build();
+                .setEffects(new Effects(music,Collections.emptyList())).build();
             EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(p.musicStart>0)track.addGap(p.musicStart*1000L);
             tracks.add(track.addItem(bg).build());
@@ -143,13 +152,13 @@ final class Render {
         List<Effect> finish=new ArrayList<>();
         if(overlay!=null)composition.setVideoCompositorSettings(overlay);
         // Project-time movement also works after seeking or changing clip speed.
-        if(Arrays.stream(shots).anyMatch(c->c.motion||c.transition>=2&&c.fade>0)){
+        if(Arrays.stream(shots).anyMatch(c->c.animated()||c.transition>=2&&c.fade>0)){
             finish.add((MatrixTransformation)us->{
                 int k=Arrays.binarySearch(starts,us);
                 int i=Math.max(0,Math.min(shots.length-1,k<0?-k-2:k));
                 Clip shot=shots[i];
-                float[] frame=shot.camera(us-starts[i]);
-                float z=frame[0],x=frame[1],y=frame[2];
+                float[] frame=shot.pose(us-starts[i]);
+                float z=frame[0]*.01f,x=frame[1]*.01f,y=-frame[2]*.01f;
                 if(shot.transition>=2&&fades[i]>0){
                     float enter=1-Math.max(0,Math.min(1,(us-starts[i])/(float)fades[i]));
                     float exit=1-Math.max(0,Math.min(1,(starts[i+1]-us)/(float)fades[i]));
@@ -158,16 +167,20 @@ final class Render {
                     else if(shot.transition==3)y-=2*delta;
                     else z*=1+.6f*Math.abs(delta);
                 }
-                Matrix m=new Matrix();m.setScale(z,z);m.postTranslate(x,y);return m;
+                Matrix m=new Matrix();m.setScale(z,z);if(frame[3]!=0){float aspect=p.width()/(float)p.height();m.postScale(aspect,1);m.postRotate(-frame[3]);m.postScale(1/aspect,1);}m.postTranslate(x,y);return m;
             });
         }
-        if(Arrays.stream(fades).anyMatch(f->f>0)){
+        if(Arrays.stream(fades).anyMatch(f->f>0)||Arrays.stream(shots).anyMatch(c->!c.keys.points.isEmpty())){
             RgbMatrix dip=(us,hdr)->{
                 int k=Arrays.binarySearch(starts,us);
                 int i=Math.max(0,Math.min(fades.length-1,k<0?-k-2:k));
                 float a=fades[i]==0?1:Math.min(1f,Math.max(0f,(float)Math.min(us-starts[i],starts[i+1]-us)/fades[i]));
                 if(shots[i].transition==2||shots[i].transition==3)a=1;
                 float white=shots[i].transition==1?1-a:0;
+                if(!shots[i].keys.points.isEmpty()){
+                    float[] key=shots[i].pose(us-starts[i]);
+                    a*=key[4]*.01f*(float)Math.pow(2,key[5]/100f);
+                }
                 return new float[]{a,0,0,0,0,a,0,0,0,0,a,0,white,white,white,1};
             };
             finish.add(dip);

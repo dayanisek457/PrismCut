@@ -167,7 +167,7 @@ public final class Editor extends Activity {
         timeline.getLayoutParams().height=dp(baseHeight+(p.layers.isEmpty()?0:26)+(p.titles.isEmpty()?0:28)+(p.audio.isEmpty()?0:24));timeline.requestLayout();
         timeline.setVisibility(expanded||grade?View.GONE:View.VISIBLE);
         strip.setVisibility(expanded||grade||page==3?View.GONE:View.VISIBLE);
-        sideScroll.getLayoutParams().width=dp(page==1?Math.max(240,(int)(width*.34f)):page==7?Math.min(372,Math.max(276,width/3)):Math.min(326,Math.max(232,width/4)));
+        sideScroll.getLayoutParams().width=dp(page==1?Math.max(240,(int)(width*.34f)):page>=7?Math.min(372,Math.max(276,width/3)):Math.min(326,Math.max(232,width/4)));
         sideScroll.requestLayout();
     }
     void fit(){
@@ -179,6 +179,8 @@ public final class Editor extends Activity {
     void gotoPage(int k){
         pause();boolean restart=(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
     }
+    final Voiceover mic=new Voiceover(this);
+    final Workbench pro=new Workbench(this);
     final TypePanel type=new TypePanel(this);
     final MediaTools media=new MediaTools(this);
     Icon icon(LinearLayout row,Mark mark,String name,Runnable action){
@@ -211,7 +213,7 @@ public final class Editor extends Activity {
         String[] pages={"Cut","Color","Audio","Deliver","Photo","Layers","Effects","Text"};
         Mark[] marks={Mark.CUT,Mark.COLOR,Mark.AUDIO,Mark.EXPORT,Mark.PHOTO,Mark.LAYERS,Mark.FX,Mark.TEXT};
         if(width>900)fill(bottom);
-        for(int k:new int[]{0,7,5,6,2,1,4,3})new Icon(this,bottom,marks[k],pages[k],()->gotoPage(k),page==k?ACTIVE:0,true);
+        for(int k:new int[]{0,7,5,6,2,1,4,3})new Icon(this,bottom,marks[k],pages[k],()->gotoPage(k),page==k||page==8&&k==0?ACTIVE:0,true);
         if(width>900)fill(bottom);
     }
     void filmstrip(){
@@ -230,6 +232,10 @@ public final class Editor extends Activity {
         new Icon(this,tools,Mark.PLUS,"Add media",()->pick(IMPORT),ACTIVE,false);
         icon(tools,Mark.MEDIA,"Browse sources",()->{if(p.bin.isEmpty())pick(IMPORT);else new AlertDialog.Builder(this)
             .setTitle("Media pool").setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->source(p.bin.get(i))).show();});
+        divider(tools);
+        icon(tools,Mark.PRECISION,"Precision trim",()->pro.open(0));
+        icon(tools,Mark.KEY,"Video keyframes",()->pro.open(1));
+        icon(tools,Mark.MORE,"More editing tools",()->pro.open(2));
         divider(tools);
         icon(tools,Mark.TRIM_IN,"Trim start",()->cut(-1));icon(tools,Mark.SPLIT,"Split clip",()->cut(0));icon(tools,Mark.TRIM_OUT,"Trim end",()->cut(1));
         icon(tools,Mark.COPY,"Duplicate clip",()->change(()->{int i=p.selected+1;p.cuts.add(i,p.current().copy());p.select(i);}));
@@ -324,7 +330,14 @@ public final class Editor extends Activity {
         }
     };
     @Override protected void onStart(){super.onStart();active=true;if(!busy)preview();ui.post(tick);}
-    @Override protected void onStop(){active=false;ui.removeCallbacks(tick);persist();release();super.onStop();}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if(code==54){
+            if(grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)mic.begin();
+            else toast("Voiceover requires microphone permission");
+        }
+    }
+    @Override protected void onStop(){mic.stop(true);active=false;ui.removeCallbacks(tick);persist();release();super.onStop();}
     @Override protected void onDestroy(){
         media.close();
         if(enlarging!=null)enlarging.set(true);
@@ -489,6 +502,7 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(request==21){if(data.getData()!=null)pro.write(data.getData());return;}
         if(request==19){type.font(data.getData());return;}
         if(request==20){type.subtitles(data.getData());return;}
         if(request==18){if(data.getData()!=null)writeSrt(data.getData());return;}
@@ -560,7 +574,7 @@ public final class Editor extends Activity {
             hint(side,"Use Color for individual shots and Audio to mix a soundtrack. Your project saves automatically.");
         }else{
             header(side,(p.selected+1)+" / "+p.cuts.size()+"    "+c.name);
-            if(page==7)type.panel();else if(page==5)layersPanel();else if(page==6)fxPanel(c);else if(page==0)cutPanel(c);else if(colorPage())colorPanel(c);else audioPanel(c);
+            if(page==8)pro.panel(c);else if(page==7)type.panel();else if(page==5)layersPanel();else if(page==6)fxPanel(c);else if(page==0)cutPanel(c);else if(colorPage())colorPanel(c);else audioPanel(c);
         }
         sideScroll.post(()->sideScroll.scrollTo(0,y));
     }
@@ -734,7 +748,8 @@ public final class Editor extends Activity {
     }
     void fxPanel(Clip c){
         header(side,"CLIP EFFECTS");
-        full(side,"Reset effects",()->change(()->{c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
+        full(side,"Reset effects",()->change(()->{c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
+        slider("Skin-tone smoothing",0,100,c.skin,v->c.skin=v);
         slider("Noise reduction",0,100,c.noise,v->c.noise=v);
         if(!c.still()){
             String[] modes={"Off","Stabilize","Track center"};
@@ -853,6 +868,8 @@ public final class Editor extends Activity {
         }catch(Exception e){error("Could not save subtitles",e);}
     }
     void cutPanel(Clip c){
+        LinearLayout proRow=row(side);
+        button(proRow,"Trim",()->pro.open(0),ACTIVE,1);button(proRow,"Keys",()->pro.open(1),ACTIVE,1);button(proRow,"Tools",()->pro.open(2),ACTIVE,1);
         if(!c.still())subtitlePanel(c);
         if(!c.still())full(side,"Auto highlights",()->type.pick("Pick active, well-lit sections",new String[]{"Up to 10 seconds","Up to 20 seconds","Up to 30 seconds"},i->scan(c,.39f,5*(i+1))),BUTTON);
         if(!c.still())full(side,"Detect scene cuts",()->new AlertDialog.Builder(this)
@@ -1086,6 +1103,8 @@ public final class Editor extends Activity {
         });
     }
     void audioPanel(Clip c){
+        full(side,"Record voiceover",mic::begin,ACTIVE);
+        full(side,"Detect beats  ·  A2 or current clip",pro::beats,ACTIVE);
         LinearLayout quick=row(side);button(quick,"Narrate",()->input("Text to speech","",s->media.speak(s,Math.min(p.cursor,p.total()-1))),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
         if(!c.still())full(side,"Extract audio",()->media.capture(false),BUTTON);
         if(!c.still()){
@@ -1126,6 +1145,7 @@ public final class Editor extends Activity {
         full(side,p.music==null?"＋  Choose music":"Replace music",()->pick(MUSIC),ACTIVE);
         if(p.music==null){hint(side,"Music plays once, starting at the beginning of the timeline. Move it to the playhead after importing.");return;}
         hint(side,p.music.name+"   ·   "+Timeline.time(p.musicStart));
+        slider("Duck under captions (%)",0,100,p.duck,v->p.duck=v);
         slider("Music volume (%)",0,100,p.musicGain,v->p.musicGain=v);
         slider("Fade in and out (ms)",0,6000,p.musicFade,v->p.musicFade=v);
         channel(p.music,"A2");
@@ -1135,6 +1155,7 @@ public final class Editor extends Activity {
     }
     void delivery(){
         header(side,"FORMAT   /   MP4");
+        if(p.current()!=null)full(side,"Export EDL  ·  Video cuts",pro::export,BUTTON);
         full(side,"Local diagnostics",this::diagnostics,BUTTON);
         hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+(p.hdr?"   ·   Keep HDR":"   ·   SDR"));
         LinearLayout shapes=row(side);

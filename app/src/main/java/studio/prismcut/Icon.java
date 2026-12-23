@@ -8,6 +8,9 @@ import static studio.prismcut.Editor.*;
 /** Monoline glyphs drawn on a 24 unit grid. Each button also carries a spoken name. */
 final class Icon extends View {
     enum Mark {
+        PRECISION("4 3 4 21/20 3 20 21/7 12 17 12/10 9 7 12 10 15/14 9 17 12 14 15"),
+        KEY("12 2 22 12 12 22 2 12 12 2/8 12 16 12/12 8 12 16"),
+        MORE("",5,12,1,12,12,1,19,12,1),
         MEDIA("3 4 21 4 21 20 3 20 3 4/3 16 9 10 14 15 17 12 21 16/16 8 16 8"),
         PLUS("4 12 20 12/12 4 12 20"),
         UNDO("8 4 2 10 8 16/3 10 15 10 19 11 21 14 21 17 19 20"),

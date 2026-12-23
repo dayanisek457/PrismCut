@@ -10,8 +10,8 @@ import static studio.prismcut.Project.*;
 /** Per-shot spatial effects and time-varying grain. */
 final class Filters implements GlEffect {
     final float[] strength;
-    final float block;
-    Filters(Project.Clip c){strength=new float[]{c.sharpen*.015f,c.glow*.01f,c.fringe*.00008f,c.grain*.001f};block=c.pixel;}
+    final float block,skin;
+    Filters(Project.Clip c){strength=new float[]{c.sharpen*.015f,c.glow*.01f,c.fringe*.00008f,c.grain*.001f};block=c.pixel;skin=c.skin*.01f;}
     private static final String VERT="""
         attribute vec4 position;
         varying vec2 uv;
@@ -23,7 +23,7 @@ final class Filters implements GlEffect {
         uniform sampler2D frame;
         uniform vec2 stepSize;
         uniform vec4 strength;
-        uniform float block,seed;
+        uniform float block,seed,skin;
         void main(){
             vec2 pos=uv;
             if(block>1.)pos=(floor(uv/(stepSize*block))+.5)*stepSize*block;
@@ -44,6 +44,16 @@ final class Filters implements GlEffect {
                 }
                 c+=(source.rgb-nearSum*.125)*strength.x+halo*.125*strength.y;
             }
+            if(skin>0.){
+                float warm=smoothstep(.02,.13,c.r-c.b)*smoothstep(.0,.08,c.r-c.g)*(1.-smoothstep(.3,.55,c.r-c.b));
+                vec3 sum=c;float weight=1.;
+                for(int i=0;i<12;i++){
+                    float a=float(i)*.523599;
+                    vec3 s=texture2D(frame,pos+stepSize*vec2(cos(a),sin(a))*(1.5+mod(float(i),2.)*2.)).rgb;
+                    float k=1.-smoothstep(.03,.16,length(s-c));sum+=s*k;weight+=k;
+                }
+                c=mix(c,sum/weight,warm*skin);
+            }
             float noise=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+seed)*43758.5453)-.5;
             c+=noise*strength.w*sqrt(max(c,vec3(.01)));
             gl_FragColor=vec4(clamp(c,0.,1.),source.a);
@@ -58,7 +68,7 @@ final class Filters implements GlEffect {
                 p=new GlProgram(VERT,FRAG);
                 p.setBufferAttribute("position",GlUtil.getNormalizedCoordinateBounds(),4);
                 p.setFloatsUniform("strength",strength);
-                p.setFloatUniform("block",block);
+                p.setFloatUniform("block",block);p.setFloatUniform("skin",skin);
             }catch(GlUtil.GlException e){throw new VideoFrameProcessingException(e);}
         }
         public Size configure(int w,int h){
