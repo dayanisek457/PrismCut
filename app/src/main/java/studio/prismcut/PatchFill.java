@@ -27,7 +27,9 @@ final class PatchFill {
                         int v=Math.max(2,Math.min(h-3,y+rng.nextInt(49)-24));
                         if(k%4==0)u=left-3;if(k%4==1)u=right+2;
                         if(k%4==2)v=top-3;if(k%4==3)v=bottom+2;
+                        u=Math.max(2,Math.min(w-3,u));v=Math.max(2,Math.min(h-3,v));
                         int pos=v*w+u,cost=0;
+                        if(hole[pos])continue;
                         for(int q:offsets)if(!hole[index+q]){
                             int p=pixels[index+q],r=original[pos+q];
                             cost+=Math.abs((p&255)-(r&255))+Math.abs((p>>8&255)-(r>>8&255))+Math.abs((p>>16&255)-(r>>16&255));

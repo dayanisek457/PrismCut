@@ -16,7 +16,7 @@ final class Project {
         final int[] strip=new int[5];
         int noise,motionMode,soundFade,blur,grain,sharpen,glow,pixel,fringe;
         int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
-        boolean fill,flow;boolean ai;boolean repair;
+        boolean fill,flow;boolean ai;boolean repair,gan;int stability;
         int[] grade=new int[COUNT];
         final ArrayList<int[]> nodes=new ArrayList<>(Collections.singletonList(grade));
         int activeNode=0, disabled=0;
@@ -53,7 +53,7 @@ final class Project {
             lut=j.optString("lut","");amount=j.optInt("amount",100);
             endRate=j.optInt("endRate");rampIn=j.optLong("rampIn");rampOut=j.optLong("rampOut");
             speed=j.getInt("speed"); gain=j.getInt("gain"); turn=j.getInt("turn");
-            zoom=j.getInt("zoom"); flow=j.optBoolean("flow");ai=j.optBoolean("ai");repair=j.optBoolean("repair");fill=j.getBoolean("fill"); fade=j.getInt("fade");
+            zoom=j.getInt("zoom"); flow=j.optBoolean("flow");ai=j.optBoolean("ai");repair=j.optBoolean("repair");gan=j.optBoolean("gan");stability=j.optInt("stability");fill=j.getBoolean("fill"); fade=j.getInt("fade");
             title=j.getString("title"); textY=j.getInt("textY"); textSize=j.getInt("textSize");
             panX=j.optInt("panX"); panY=j.optInt("panY");
             JSONArray chain=j.optJSONArray("nodes");
@@ -76,7 +76,7 @@ final class Project {
             .put("stem",stem).put("rx",rx).put("ry",ry).put("rw",rw).put("rh",rh).put("ex",ex).put("ey",ey).put("strip",settings).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
                 .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
                 .put("length",length).put("in",in).put("out",out).put("speed",speed).put("endRate",endRate).put("rampIn",rampIn).put("rampOut",rampOut).put("lut",lut).put("amount",amount)
-                .put("gain",gain).put("turn",turn).put("zoom",zoom).put("flow",flow).put("ai",ai).put("repair",repair).put("fill",fill)
+                .put("gain",gain).put("turn",turn).put("zoom",zoom).put("flow",flow).put("ai",ai).put("repair",repair).put("gan",gan).put("stability",stability).put("fill",fill)
                 .put("fade",fade).put("title",title).put("textY",textY).put("textSize",textSize)
                 .put("panX",panX).put("panY",panY).put("nodes",chain).put("disabled",disabled).put("activeNode",activeNode);
         }
@@ -135,6 +135,10 @@ final class Project {
     final ArrayList<Bed> audio=new ArrayList<>();
     int highest(){int n=0;for(Layer l:layers)n=Math.max(n,l.track);return n;}
     boolean hideLayers,hdr,burn=true;boolean master;
+    boolean monitor,patches;
+    int red=1000,green=1000,blue=1000;
+    boolean metadata,p3=true;
+    int nits=1000,black=50,cll=1000,fall=400;
     int ev=0,knee=75,peak=1000,chroma=100;
     boolean layered(){return !hideLayers&&!layers.isEmpty()&&layers.get(0).at<total();}
     Layer layerAt(long ms){return layerAt(ms,0);}
@@ -161,6 +165,7 @@ final class Project {
             JSONArray beds=new JSONArray();for(Bed bed:audio)beds.put(bed.json());j.put("audio",beds);
             JSONArray v2=new JSONArray();for(Layer l:layers)v2.put(l.json());
             j.put("hdr",hdr).put("master",master)
+                .put("metadata",metadata).put("p3",p3).put("nits",nits).put("black",black).put("cll",cll).put("fall",fall)
             .put("ev",ev).put("knee",knee).put("peak",peak).put("chroma",chroma).put("burn",burn).put("layers",v2).put("hideLayers",hideLayers);
             if(music!=null)j.put("music",music.json());
             return j.toString();
@@ -177,6 +182,8 @@ final class Project {
         JSONArray beds=j.optJSONArray("audio");if(beds!=null)for(int i=0;i<beds.length();i++)p.audio.add(new Bed(beds.getJSONObject(i)));
         JSONArray layers=j.optJSONArray("layers");if(layers!=null)for(int i=0;i<layers.length();i++)p.layers.add(new Layer(layers.getJSONObject(i)));
         p.hdr=j.optBoolean("hdr");p.master=j.optBoolean("master");
+        p.metadata=j.optBoolean("metadata");p.p3=j.optBoolean("p3",true);
+        p.nits=j.optInt("nits",1000);p.black=j.optInt("black",50);p.cll=j.optInt("cll",1000);p.fall=j.optInt("fall",400);
         p.ev=j.optInt("ev",0);p.knee=j.optInt("knee",75);p.peak=j.optInt("peak",1000);p.chroma=j.optInt("chroma",100);p.burn=j.optBoolean("burn",true);
         p.hideLayers=j.optBoolean("hideLayers");
         if(j.has("music"))p.music=new Clip(j.getJSONObject("music"));

@@ -32,6 +32,10 @@ final class Hdr {
                 if(type!=0&&type!=next)throw new IOException("Do not mix HLG and PQ.");type=next;
             }finally{e.release();}
         }
+        if(p.metadata){
+            if(type!=MediaFormat.COLOR_TRANSFER_ST2084)throw new IOException("Static mastering metadata requires PQ sources.");
+            Mastering.boxes(p.p3,p.nits,p.black,p.cll,p.fall);
+        }
         return type;
     }
     static void verify(File file,int expected)throws IOException{

@@ -2,15 +2,51 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.7.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.8.1 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## New in 0.7.0
+## Stability update in 0.8.1
+
+- Color gestures keep their controls attached. Preview reconstruction waits for the gesture to finish, with a 120 ms delay to combine rapid adjustments. A cancelled wheel or curve drag restores its starting value. The preview limits intermediate resolution before applying effects. Movie export retains the requested resolution.
+- The ESRGAN still tool captures up to 1280 × 720 or a portrait equivalent. The app releases playback during inference and streams the enlarged pixels to a temporary PNG in strips. Leave storage available and keep the app open during this step. The output is 4× the captured size.
+- Oversized Neural 2× video inputs report an export error through the video processor. Use a source at most 2048 pixels per side, subject to GPU limits. Select normal rendering for larger inputs.
+- Still repairs now keep every candidate patch inside the source, including selections close to the frame boundary.
+- After a failure, open **Deliver → Local diagnostics** or long-press the PrismCut logo. Android 11 and newer can report recent process exit reasons. The app stores the latest uncaught Java stack trace and handled failure on the device. Native crashes may only produce a system exit reason. Copy report places the text on the clipboard. Nothing is sent automatically.
+
+## New in 0.8.0
+
+All new processing runs offline. Start with a few seconds of test footage. Neural rendering can be substantially slower than playback and can require hundreds of megabytes of working memory.
+
+### Separate two speakers
+
+Select a normal-speed V1 shot, then **Mixer → Separate two speakers**. The app decodes the trimmed audio, uses TorchAudio Conv-TasNet trained on Libri2Mix to estimate two overlapping voices and creates two mono WAV tracks in private app storage. It mutes the original. Use each track’s level, EQ and compressor independently. Use Undo to restore the previous mix. The files are retained so project history can reference them. Allow roughly 4 MB per minute for the pair.
+
+The model operates at 8 kHz and writes 16 kHz WAVs for compatibility. Expect telephone-like bandwidth. One second of overlap between four-second windows helps match the two outputs. Speaker numbering is arbitrary and can change after pauses. Music, similar voices, long silence and more than two people can cause leakage. The tracks stay at their original timeline positions after video edits. Check sync, particularly if the source starts with a delayed audio track.
+
+### Generate a replacement region
+
+In **Cut → Neural fill**, switch Fast fill to **MI-GAN**. Cover the object with a little margin. Keep the rectangle inside the source. Set both endpoints or tap Hold this position. The preview uses the existing fast estimate. SDR export uses the surrounding scene to generate a 512 × 512 patch each frame, then feathers it into the original at source resolution. This can invent objects and flicker. The mask follows a straight line. There is no automatic object segmentation in this pass.
+
+### Reduce frame-to-frame variation
+
+Turn on Neural 2× or MI-GAN and raise **Temporal stability** from zero. The export pass estimates local motion against the last reconstructed frame and limits history to the current neighborhood. It rejects large differences and resets on timestamp gaps. Reduce it if moving edges trail. Neural 2× still has a maximum input dimension of 2048 pixels per side. The temporal pass is optional and can significantly increase GPU time at 4K.
+
+### Connect nodes
+
+On an overlay, open **Layers → Routing → Custom graph**. Add a node, then choose its input from Source or any earlier node. To split, connect two nodes to the same input. Add Merge and choose its A and B inputs. Repeat as needed and select the final Output. The editor only runs nodes that contribute to that output. Bypassing a node forwards A. Deleting it redirects downstream consumers to A. The original Serial and A+B lists are retained separately. The custom graph has one media input per overlay, no feedback, no 3D tools and no Fusion file import.
+
+### Monitor HDR and tag PQ exports
+
+Enable HDR in Deliver with compatible footage, then tap **Monitor** to request HDR on a display advertising the required transfer. Reference patches and RGB gains affect monitoring only. Adjust gains with an external meter. Android and the panel can still tone map, limit brightness or change output with ambient light. The screen is not automatically calibrated. Project reload resets the monitor settings.
+
+For PQ, enable **PQ metadata** and enter measured mastering display and content light levels. The exporter writes MP4 sample-entry boxes `mdcv` and `clli`, using P3 D65 or BT.2020 D65. Black level is in 0.0001 nit units. MaxCLL and MaxFALL are entered manually. Defaults are examples. The writer does not change HEVC SEI data or author dynamic metadata. Check for conflicting stream metadata externally. The app verifies the transfer and HEVC track after writing. Do not rely on this build alone for certified delivery.
+
+## 0.7.0 tools
 
 - **Mixer → Neural separation** runs the two recurrent DTLN models locally before the channel strip. Choose Speech for the mono speech estimate or Residual to subtract it from each input channel. Duplicate a source on an audio track to mix them separately. Use audio sampled at 16 kHz or higher. Speech bandwidth is limited to 8 kHz. Expect leakage with music, reverb or overlapping talkers. This does not identify individual voices.
 - **Cut → Neural 2×** applies a small 24-unit subpixel network to every exported SDR frame of the selected V1 shot. Input is limited to 2048 pixels per side. Set Deliver above the original resolution to retain the extra samples. For example, choose 1080p for a 960 × 540 clip. Preview skips this pass. The model predicts luma detail from a 3 × 3 neighborhood and retains interpolated chroma. It was trained on synthetic edges and waves. It can introduce ringing or flicker.
 - **Cut → Neural fill** predicts RGB inside a movable rectangle from eight surrounding samples. Leave a margin around the object and keep the rectangle inside the source. Set start and end coordinates, or tap Hold this position for a stationary mask. Play from the start to evaluate motion. A seek or a speed change can affect timing. This small network learned lines and edges. Try a mark on a wall or a logo over sky. It has no scene understanding, temporal memory or automatic tracking and can smear texture or flicker.
-- **Layers → Merge** forks the cutout into A and B. Use independent node lists for each path. Merge with B over A, Screen, Multiply, Add or B as matte. The Output list applies after the merge. For a selective brightening effect, keep A empty, add an ellipse and exposure to B and choose B over A. Serial uses A alone and keeps the remaining settings for later. The graph has one fixed fork and merge.
-- **Deliver → Keep source HDR → HDR trim** adjusts linear exposure, BT.2020 saturation, peak and highlight roll-off during export. Peak uses thousandths of the linear range. With PQ, 100 means 1000 nits. HLG is relative. Matching BT.2020 transfer and HEVC are checked before copying. Use a separate HDR monitor and bitstream inspection for delivery. Metadata authoring, calibrated preview and mastering certification remain unavailable.
+- **Layers → Merge** forks the cutout into A and B. Use independent node lists for each path. Merge with B over A, Screen, Multiply, Add or B as matte. The Output list applies after the merge. For a selective brightening effect, keep A empty, add an ellipse and exposure to B and choose B over A. Serial uses A alone and keeps the remaining settings for later. This preset has one fixed fork and merge.
+- **Deliver → Keep source HDR → HDR trim** adjusts linear exposure, BT.2020 saturation, peak and highlight roll-off during export. Peak uses thousandths of the linear range. With PQ, 100 means 1000 nits. HLG is relative. Matching BT.2020 transfer and HEVC are checked before copying. Use a separate HDR monitor and bitstream inspection for delivery. See the 0.8.0 section for static metadata and monitor controls.
 
 The small video networks ship as GLSL. Run `python train_zoom.py` and `python train_fill.py` with NumPy to regenerate their weights. The trained shaders are already included in the repository. The DTLN models are fetched at build time with pinned hashes. No network permission is required on the device.
 
@@ -24,9 +60,9 @@ The small video networks ship as GLSL. Run `python train_zoom.py` and `python tr
 
 **Optical flow** — In Cut → Inspector, enable Optical flow to request one motion-compensated midpoint between adjacent source frames. Try 50% speed and Auto frame rate first. Local gradient estimates favor small motions. Large displacements, cuts, occlusions and fast pans can cause doubled edges or repeated frames. Actual cadence depends on Media3 and the encoder.
 
-**Compositing** — Select an overlay under Layers. Add serial ellipse or box mattes, luma keys, exposure, saturation and Gaussian blur. Select a node, move it up or down, bypass it or delete it. Mattes multiply existing alpha after cutout. The layer can rotate independently. There is no branching graph, 3D scene or Fusion file support.
+**Compositing** — Select an overlay under Layers. Add serial ellipse or box mattes, luma keys, exposure, saturation and Gaussian blur. Select a node, move it up or down, bypass it or delete it. Mattes multiply existing alpha after cutout. The layer can rotate independently. See Custom graph for branching.
 
-**HDR preservation** — Deliver → Keep source HDR requests HEVC output from matching BT.2020 HLG or PQ sources. Disable overlays, burned captions and SDR effects. The app checks source transfer tags and rejects untagged/SDR output before copying it to the destination. A failed render may leave an empty destination. Preview remains SDR. Check the exported stream on a calibrated device. No metadata authoring, brightness certification or HDR mastering is provided.
+**HDR preservation** — Deliver → Keep source HDR requests HEVC output from matching BT.2020 HLG or PQ sources. Disable overlays, burned captions and SDR effects. The app checks source transfer tags and rejects untagged/SDR output before copying it to the destination. A failed render may leave an empty destination. Preview defaults to SDR. Check the exported stream on a calibrated device.
 
 ## 0.5.0 tools
 
@@ -90,7 +126,7 @@ Project metadata is saved in private app storage. Media stays at its original lo
 
 ## Build and test
 
-Run `bash prepare-model.sh` from the repository root before building. It retrieves the vision and speech models, Vosk, JNA and LiteRT 1.4.0 Android libraries with pinned SHA-256 checksums. Gradle also runs it if files are missing. Bash, curl and sha256sum are required for initial setup. These files are packaged into the APK. No model download is needed on the tablet.
+Run `bash prepare-model.sh` from the repository root before building. It retrieves the vision and speech models, Vosk, JNA and LiteRT 1.4.0 Android libraries with pinned SHA-256 checksums. Gradle also runs it if files are missing. Bash, curl, sha256sum and Python 3.11 or 3.12 with venv and pip are required for initial setup. The script downloads ONNX Runtime for Android and MI-GAN, then converts the pinned TorchAudio checkpoint in a build-only Python environment. The APK includes the converted weights. These files are packaged into the APK. No model download is needed on the tablet.
 
 Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Open the root with Android Studio or set ANDROID_HOME and run the wrapper.
 

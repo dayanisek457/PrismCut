@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 
-if (!file('src/main/assets/dt1.tflite').exists() || !file('src/main/assets/dt2.tflite').exists() || !file('libs/vosk-android-0.3.75.aar').exists() || !file('src/main/assets/ESRGAN.tflite').exists() || !file("libs/litert-1.4.0.aar").exists() || !file("libs/litert-api-1.4.0.aar").exists() || !file("src/main/assets/deeplab_v3.tflite").exists()) {
+if (!file('libs/onnxruntime-android-1.22.0.aar').exists() || !file('src/main/assets/speakers.onnx').exists() || !file('src/main/assets/mi.onnx').exists() || !file('src/main/assets/dt1.tflite').exists() || !file('src/main/assets/dt2.tflite').exists() || !file('libs/vosk-android-0.3.75.aar').exists() || !file('src/main/assets/ESRGAN.tflite').exists() || !file("libs/litert-1.4.0.aar").exists() || !file("libs/litert-api-1.4.0.aar").exists() || !file("src/main/assets/deeplab_v3.tflite").exists()) {
     providers.exec { workingDir rootDir; commandLine "bash", "prepare-model.sh" }.standardOutput.asText.get()
 }
 android {
@@ -10,8 +10,8 @@ android {
         applicationId 'studio.prismcut'
         minSdk 28
         targetSdk 35
-        versionCode 7
-        versionName '0.7.0'
+        versionCode 9
+        versionName '0.8.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

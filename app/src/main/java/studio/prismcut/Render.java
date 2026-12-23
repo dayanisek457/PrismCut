@@ -51,6 +51,7 @@ final class Render {
         return new OverlayEffect(Collections.singletonList(BitmapOverlay.createStaticBitmapOverlay(bitmap,settings)));
     }
     static Composition graph(android.content.Context ctx,Project p, boolean bypass, boolean preview){
+        boolean high=p.hdr&&(!preview||p.monitor);
         int w=p.width(),h=p.height();
         if(preview && p.resolution>720){w=w*720/p.resolution;h=h*720/p.resolution;}
         ArrayList<EditedMediaItem> list=new ArrayList<>();
@@ -58,11 +59,21 @@ final class Render {
         int index=0;
         for(Clip c:p.cuts){
             ArrayList<Effect> fx=new ArrayList<>();
+            if(preview)fx.add(new MatrixTransformation(){
+                final Matrix identity=new Matrix();
+                public Matrix getMatrix(long time){return identity;}
+                public androidx.media3.common.util.Size configure(int width,int height){
+                    int[] s=Limits.fit(width,height,1440,1200000);
+                    return new androidx.media3.common.util.Size(s[0],s[1]);
+                }
+            });
             if(c.flow&&!c.still())fx.add(new Interpolate());
             if(c.noise>0||c.motionMode!=0)fx.add(new Clean(c));
-            if(c.repair)fx.add(new Finish(c));
+            if(c.repair)fx.add(c.gan&&!preview?new Inpaint(c):new Finish(c));
             if(c.ai&&!preview)fx.add(new Finish());
-            if(p.hdr&&p.master&&!preview)fx.add(new Finish(p));
+            if(!preview&&(c.ai||c.repair&&c.gan)&&c.stability>0)fx.add(new Temporal(c.stability));
+            if(high&&p.master)fx.add(new Finish(p));
+            if(high&&preview)fx.add(new Finish(p,p.patches));
             if(!bypass)for(int n=0;n<c.nodes.size();n++){
                 int[] settings=c.nodes.get(n);
                 if((c.disabled&(1<<n))==0&&!Arrays.equals(settings,new int[Project.COUNT]))fx.add(new Grade(settings));
@@ -125,7 +136,7 @@ final class Render {
             tracks.add(lane.addItem(extra).build());
         }
         Composition.Builder composition=new Composition.Builder(tracks)
-            .setHdrMode(p.hdr&&!preview?Composition.HDR_MODE_KEEP_HDR:Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
+            .setHdrMode(high?Composition.HDR_MODE_KEEP_HDR:Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
         List<Effect> finish=new ArrayList<>();
         if(overlay!=null)composition.setVideoCompositorSettings(overlay);
         if(Arrays.stream(fades).anyMatch(f->f>0)){

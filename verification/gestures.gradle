@@ -1,0 +1,11 @@
+// Run with ./gradlew -I verification/gestures.gradle :app:testDebugUnitTest --tests studio.prismcut.SmokeTest
+allprojects { project ->
+    project.plugins.withId("com.android.application") {
+        project.android.sourceSets.test.java.srcDir(project.rootProject.file("verification"))
+        project.android.testOptions.unitTests.includeAndroidResources = true
+        project.dependencies.add("testImplementation", "org.robolectric:robolectric:4.14.1")
+        project.tasks.withType(Test).configureEach {
+            systemProperty "robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2"
+        }
+    }
+}

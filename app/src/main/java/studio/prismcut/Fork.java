@@ -50,7 +50,9 @@ final class Fork implements GlEffect {
     public GlShaderProgram toGlShaderProgram(Context ctx,boolean hdr)throws VideoFrameProcessingException{return new Shader(hdr);}
     final class Shader extends BaseGlShaderProgram {
         final GlProgram node,blur,merge;
-        final int[] textures=new int[3],fb=new int[3],saved=new int[1];
+        final Routing plan=layer.custom?new Routing(layer):null;
+        final int count=plan==null?3:plan.buffers+1;
+        final int[] textures=new int[count],fb=new int[count],saved=new int[1];
         int w,h;
         GlProgram program(String source)throws Exception{
             GlProgram p=new GlProgram(Cutout.VERT,source);
@@ -65,7 +67,7 @@ final class Fork implements GlEffect {
             }catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
         void free()throws Exception{
-            for(int i=0;i<3;i++){
+            for(int i=0;i<count;i++){
                 if(fb[i]!=0)GlUtil.deleteFbo(fb[i]);
                 if(textures[i]!=0)GlUtil.deleteTexture(textures[i]);
                 fb[i]=textures[i]=0;
@@ -74,7 +76,8 @@ final class Fork implements GlEffect {
         public Size configure(int width,int height)throws VideoFrameProcessingException{
             try{
                 w=width;h=height;free();
-                for(int i=0;i<3;i++){
+                for(int i=0;i<count;i++){
+                    if(plan!=null&&i==0)continue;
                     textures[i]=GlUtil.createTexture(w,h,false);fb[i]=GlUtil.createFboForTexture(textures[i]);
                 }
                 return new Size(w,h);
@@ -83,12 +86,7 @@ final class Fork implements GlEffect {
         void draw(GlProgram p,int input)throws Exception{
             p.use();p.setSamplerTexIdUniform("frame",input,0);p.bindAttributesAndUniforms();glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         }
-        int branch(List<int[]> list,int input,int keep)throws Exception{
-            for(int[] v:list)if(v[1]==0){
-                for(int axis=0;axis<(v[0]==5?2:1);axis++){
-                    int target=0;
-                    while(textures[target]==input||textures[target]==keep)target++;
-                    GlUtil.focusFramebufferUsingCurrentContext(fb[target],w,h);
+        void effect(int[] v,int axis,int input)throws Exception{
                     if(v[0]==5){
                         blur.setFloatsUniform("offset",new float[]{axis==0?v[2]*.1f/w:0,axis==1?v[2]*.1f/h:0});
                         draw(blur,input);
@@ -97,6 +95,14 @@ final class Fork implements GlEffect {
                         node.setFloatsUniform("params",new float[]{v[0],v[2]*.01f,Math.max(.001f,v[7]*.01f),v[8]});
                         draw(node,input);
                     }
+        }
+        int branch(List<int[]> list,int input,int keep)throws Exception{
+            for(int[] v:list)if(v[1]==0){
+                for(int axis=0;axis<(v[0]==5?2:1);axis++){
+                    int target=0;
+                    while(textures[target]==input||textures[target]==keep)target++;
+                    GlUtil.focusFramebufferUsingCurrentContext(fb[target],w,h);
+                    effect(v,axis,input);
                     input=textures[target];
                 }
             }
@@ -105,6 +111,22 @@ final class Fork implements GlEffect {
         public void drawFrame(int texture,long time)throws VideoFrameProcessingException{
             try{
                 glGetIntegerv(GL_FRAMEBUFFER_BINDING,saved,0);
+                if(plan!=null){
+                    textures[0]=texture;
+                    try{
+                        for(Routing.Step s:plan.steps){
+                            GlUtil.focusFramebufferUsingCurrentContext(fb[s.dest],w,h);
+                            if(s.node[0]==Routing.MERGE){
+                                merge.setFloatsUniform("mixMode",new float[]{s.node[Routing.MODE],s.node[2]*.01f});
+                                merge.setSamplerTexIdUniform("other",textures[s.b],1);draw(merge,textures[s.a]);
+                            }else effect(s.node,s.axis,textures[s.a]);
+                        }
+                        GlUtil.focusFramebufferUsingCurrentContext(saved[0],w,h);
+                        merge.setFloatsUniform("mixMode",new float[]{1,0});
+                        merge.setSamplerTexIdUniform("other",texture,1);draw(merge,textures[plan.output]);
+                    }finally{textures[0]=0;GlUtil.focusFramebufferUsingCurrentContext(saved[0],w,h);}
+                    GlUtil.checkGlError();return;
+                }
                 int a,b;
                 try{a=branch(layer.passes,texture,0);b=branch(layer.branch,texture,a);}
                 finally{GlUtil.focusFramebufferUsingCurrentContext(saved[0],w,h);}

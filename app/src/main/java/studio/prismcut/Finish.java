@@ -79,6 +79,25 @@ final class Finish implements GlEffect {
             gl_FragColor=vec4(min(rgb,vec3(trim.z)),c.a);
         }
         """;
+    static final String MONITOR="""
+        precision highp float;
+        varying vec2 uv;
+        uniform sampler2D frame;
+        uniform vec4 calibration;
+        void main(){
+            vec3 c=texture2D(frame,uv).rgb;
+            if(calibration.w>0.5){
+                float x=uv.x;
+                float patch=x<.2?0.:x<.4?.01:x<.6?.0203:x<.8?.04:.1;
+                c=vec3(patch);
+            }
+            gl_FragColor=vec4(clamp(c*calibration.rgb,0.,1.),1.);
+        }
+        """;
+    Finish(Project p,boolean patches){
+        code=MONITOR;duration=0;
+        settings=new float[]{p.red*.001f,p.green*.001f,p.blue*.001f,patches?1:0};
+    }
     final String code;
     final float[] settings;
     final long duration;
@@ -92,7 +111,7 @@ final class Finish implements GlEffect {
         settings=new float[]{p.ev*.01f,p.chroma*.01f,p.peak*.001f,p.knee*.01f};
     }
     public GlShaderProgram toGlShaderProgram(Context ctx,boolean hdr)throws VideoFrameProcessingException{
-        if(code==MASTER&&!hdr)throw new VideoFrameProcessingException(new IOException("HDR pipeline required"));
+        if((code==MASTER||code==MONITOR)&&!hdr)throw new VideoFrameProcessingException(new IOException("HDR pipeline required"));
         return new Shader(ctx,hdr);
     }
     final class Shader extends BaseGlShaderProgram {
@@ -101,19 +120,22 @@ final class Finish implements GlEffect {
             super(hdr,1);
             try{
                 String src=code;
-                if(code!=MASTER)try(BufferedReader r=new BufferedReader(new InputStreamReader(ctx.getAssets().open(code==ZOOM?"zoom.glsl":"fill.glsl"),StandardCharsets.UTF_8))){
+                if(code!=MASTER&&code!=MONITOR)try(BufferedReader r=new BufferedReader(new InputStreamReader(ctx.getAssets().open(code==ZOOM?"zoom.glsl":"fill.glsl"),StandardCharsets.UTF_8))){
                     StringBuilder b=new StringBuilder();for(String line;(line=r.readLine())!=null;)b.append(line).append('\n');
                     src=src.replace("NETWORK",b);
                 }
                 program=new GlProgram(Cutout.VERT,src);
                 program.setBufferAttribute("position",GlUtil.getNormalizedCoordinateBounds(),4);
+                if(code==MONITOR)program.setFloatsUniform("calibration",settings);
                 if(code==MASTER)program.setFloatsUniform("trim",settings);
             }catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
-        public Size configure(int w,int h){
+        public Size configure(int w,int h)throws VideoFrameProcessingException{
             if(code==ZOOM){
                 program.setFloatsUniform("stepUV",new float[]{1f/w,1f/h});
-                if(w>2048||h>2048)throw new IllegalArgumentException("2× input exceeds 2048 pixels per side");
+                int[] limit=new int[1];glGetIntegerv(GL_MAX_TEXTURE_SIZE,limit,0);
+                if(w>2048||h>2048||Math.max(w,h)*2>limit[0])
+                    throw new VideoFrameProcessingException(new IOException("Neural 2× needs a smaller input. Disable it for this shot."));
                 return new Size(w*2,h*2);
             }
             return new Size(w,h);

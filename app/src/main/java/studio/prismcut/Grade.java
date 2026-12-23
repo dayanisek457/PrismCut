@@ -99,18 +99,18 @@ final class Grade implements GlEffect {
                 p.setFloatUniform("contrast",1+g[CONTRAST]*.01f);
                 p.setFloatUniform("saturation",1+g[SAT]*.01f);
                 p.setFloatUniform("vignette",g[VIGNETTE]*.01f);
-            }catch(GlUtil.GlException e){throw new VideoFrameProcessingException(e);}
+            }catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
         public Size configure(int w,int h){return new Size(w,h);}
         public void drawFrame(int texture,long time) throws VideoFrameProcessingException{
             try{
                 p.use();p.setSamplerTexIdUniform("frame",texture,0);
-                p.bindAttributesAndUniforms(); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
-            }catch(GlUtil.GlException e){throw new VideoFrameProcessingException(e);}
+                p.bindAttributesAndUniforms(); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkGlError();
+            }catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
         @Override public void release() throws VideoFrameProcessingException{
             super.release();
-            try{p.delete();}catch(GlUtil.GlException e){throw new VideoFrameProcessingException(e);}
+            try{p.delete();}catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
     }
 }

@@ -24,3 +24,13 @@ fetch https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip app/src/m
 fetch https://storage.googleapis.com/download.tensorflow.org/models/tflite/esrgan/ESRGAN.tflite app/src/main/assets/ESRGAN.tflite 1a380d3744103e11ef343534aaff54815cae40769dcd00c023652a7e5bc47f4b
 fetch https://raw.githubusercontent.com/breizhn/DTLN/master/pretrained_model/model_1.tflite app/src/main/assets/dt1.tflite 91281a38e80fe9fd330e28eda7e16fe4e483ee5199a3e687a099939013c25de0
 fetch https://raw.githubusercontent.com/breizhn/DTLN/master/pretrained_model/model_2.tflite app/src/main/assets/dt2.tflite 7ae37ec802862d8a65b5cdabfbcbbe22caaf7cd39e79adf574d15837d1520830
+fetch https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0.aar app/libs/onnxruntime-android-1.22.0.aar 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
+fetch https://huggingface.co/andraniksargsyan/migan/resolve/main/migan_pipeline_v2.onnx app/src/main/assets/mi.onnx 6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b
+if [ ! -f app/src/main/assets/speakers.onnx ]; then
+  mkdir -p build/models
+  fetch https://download.pytorch.org/torchaudio/models/conv_tasnet_base_libri2mix.pt build/models/conv_tasnet_base_libri2mix.pt ddf97d8341f616c6d8d1a4b20dd51042760392c6543e9eaac276c9f96eba0f0e
+  python3 -m venv build/convert
+  build/convert/bin/pip install numpy==2.2.6 onnx==1.17.0
+  build/convert/bin/python convert_speakers.py build/models/conv_tasnet_base_libri2mix.pt app/src/main/assets/speakers.onnx
+fi
+echo 'f46fee4d4d97ce1b9859853e640f8af0aed8bce0f63e0d90a363d0dc69f978f4  app/src/main/assets/speakers.onnx' | sha256sum -c -

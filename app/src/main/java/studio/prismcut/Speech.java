@@ -33,9 +33,19 @@ final class Speech {
     }
     static List<Cue> run(Context ctx,Project.Clip c,boolean french,AtomicBoolean stop)throws Exception{
         List<Cue> list=new ArrayList<>();
-        MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;
         try(Model model=new Model(install(ctx,french).getAbsolutePath());Recognizer rec=new Recognizer(model,16000)){
             rec.setWords(true);
+            long origin=decode(ctx,c,stop,(mono,count,time)->{
+                if(rec.acceptWaveForm(mono,count))Cue.collect(list,rec.getResult(),time);
+            });
+            if(!stop.get()&&origin>=0)Cue.collect(list,rec.getFinalResult(),origin);
+            return list;
+        }
+    }
+    interface Samples{void add(short[] mono,int count,long time)throws Exception;}
+    static long decode(Context ctx,Project.Clip c,AtomicBoolean stop,Samples sink)throws Exception{
+        MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;
+        try{
             extractor.setDataSource(ctx,Uri.parse(c.uri),null);
             MediaFormat fmt=null;
             for(int i=0;i<extractor.getTrackCount();i++){
@@ -85,7 +95,7 @@ final class Speech {
                         while(phase>=rate){
                             phase-=rate;mono[count++]=v;
                             if(count==mono.length){
-                                if(rec.acceptWaveForm(mono,count))Cue.collect(list,rec.getResult(),origin);
+                                sink.add(mono,count,origin);
                                 count=0;
                             }
                         }
@@ -94,11 +104,8 @@ final class Speech {
                 codec.releaseOutputBuffer(id,false);
                 if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)break;
             }
-            if(!stop.get()&&origin>=0){
-                if(count>0&&rec.acceptWaveForm(mono,count))Cue.collect(list,rec.getResult(),origin);
-                Cue.collect(list,rec.getFinalResult(),origin);
-            }
-            return list;
+            if(count>0&&!stop.get())sink.add(mono,count,origin);
+            return origin;
         }finally{if(codec!=null)codec.release();extractor.release();}
     }
 }

@@ -4,7 +4,7 @@ import android.view.*;
 
 final class Curves extends View {
     final Editor host;final int[] grade;final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
-    int target=0;
+    int target=0,original;
     Curves(Editor host,int[] grade){super(host);this.host=host;this.grade=grade;setContentDescription("Drag the three points to adjust the RGB curve");}
     protected void onDraw(Canvas c){
         c.drawColor(0xff171717);
@@ -24,14 +24,19 @@ final class Curves extends View {
     }
     public boolean onTouchEvent(MotionEvent e){
         int pad=host.dp(10);
+        if(getWidth()<=2*pad||getHeight()<=2*pad)return false;
         if(e.getActionMasked()==0){
             host.pause();host.snapshot();getParent().requestDisallowInterceptTouchEvent(true);
             target=Math.max(1,Math.min(3,Math.round((e.getX()-pad)*4/(getWidth()-2*pad))));
+            original=grade[Project.CURVE+target-1];
+        }
+        if(target!=0&&e.getActionMasked()==MotionEvent.ACTION_CANCEL){
+            grade[Project.CURVE+target-1]=original;target=0;invalidate();return true;
         }
         if(target==0)return true;
         int value=Math.round(100*(1-(e.getY()-pad)/(getHeight()-2*pad)));
         grade[Project.CURVE+target-1]=Math.max(0,Math.min(100,value))-target*25;invalidate();
-        if(e.getActionMasked()==1||e.getActionMasked()==3){target=0;host.commitSlider();}
+        if(e.getActionMasked()==MotionEvent.ACTION_UP){target=0;host.commitSlider();}
         return true;
     }
 }

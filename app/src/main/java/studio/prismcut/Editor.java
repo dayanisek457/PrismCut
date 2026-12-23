@@ -45,6 +45,9 @@ public final class Editor extends Activity {
     boolean colorPage(){return page==1||page==4;}
     int[] copied;
     Bitmap stillFrame;
+    File stillPng;
+    boolean capturing;
+    java.util.concurrent.atomic.AtomicBoolean enlarging;
     boolean bypass,active,busy,expanded;
     LinearLayout root,bin,side,top,tools,transport;
     ScrollView sideScroll,binScroll;
@@ -93,12 +96,17 @@ public final class Editor extends Activity {
     }
     void toast(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
     void error(String title,Throwable ex){
-        android.util.Log.e("PrismCut",title,ex);if(isDestroyed()||isFinishing())return;
+        Diagnostics.record(this,"failure.txt",title,ex);android.util.Log.e("PrismCut",title,ex);if(isDestroyed()||isFinishing())return;
         Throwable why=ex;while(why.getCause()!=null&&why!=why.getCause())why=why.getCause();
         new AlertDialog.Builder(this).setTitle(title).setMessage(why.toString()).setPositiveButton("Close",null).show();
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        Diagnostics.install(this);
+        if(b!=null&&b.containsKey("png")){
+            String f=b.getString("png","");
+            if(f.matches("enlarged[0-9]+[.]png"))stillPng=new File(getCacheDir(),f);
+        }
         prefs=getSharedPreferences("edits",MODE_PRIVATE); key=prefs.getString("current","film0");
         try{if(prefs.contains(key))p=Project.load(prefs.getString(key,""));}
         catch(Exception ex){key="film"+System.currentTimeMillis();error("Unable to reopen project",ex);}
@@ -166,12 +174,13 @@ public final class Editor extends Activity {
         if(screen.getWidth()!=sw||screen.getHeight()!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
     }
     void gotoPage(int k){
-        pause();page=k;expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
+        pause();if(p.monitor&&k!=3){p.monitor=p.patches=false;release();preview();}page=k;expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
     }
     void navigation(){
         top.removeAllViews();bottom.removeAllViews();
         int width=getResources().getConfiguration().screenWidthDp;
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.prism);add(top,logo,32,32,0);
+        logo.setOnLongClickListener(v->{diagnostics();return true;});
         logo.setOnClickListener(v->projects());logo.setContentDescription("Projects");
         if(width>=840&&(page==0||page==4&&width>=1000))button(top,"Media Pool",()->{
             poolOpen=!poolOpen;if(poolOpen&&width<1000&&page==0)showInspector=false;
@@ -251,15 +260,20 @@ public final class Editor extends Activity {
     }
     void toggle(){
         if(player==null||p.current()==null)return;
+        if(uiPending){ui.removeCallbacks(redraw);redraw.run();if(player==null)return;}
         if(player.getPlayWhenReady())pause();
         else{if(p.cursor>=p.total()-1||player.getPlaybackState()==Player.STATE_ENDED)seek(0);player.play();updateTime();}
     }
     void release(){if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
     void preview(){
+        ui.removeCallbacks(redraw);uiPending=false;
         if(!active||busy||encoder!=null)return;
+        Diagnostics.operation=colorPage()?"Grade preview":"Preview";
         status.setVisibility(View.GONE);
         if(p.current()==null){release();return;}
         try{
+            if(p.monitor&&(!p.hdr||page!=3)){p.monitor=false;p.patches=false;release();}
+            getWindow().setColorMode(p.monitor?android.content.pm.ActivityInfo.COLOR_MODE_HDR:android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT);
             if(player!=null&&multi!=p.layered())release();
             if(player==null){
                 multi=p.layered();
@@ -270,6 +284,7 @@ public final class Editor extends Activity {
                 player.addListener(new Player.Listener(){
                     public void onPlayerError(PlaybackException ex){
                         if(watched!=player)return;
+                        Diagnostics.record(Editor.this,"failure.txt","Preview",ex);
                         android.util.Log.e("PrismCut","Preview",ex);status.setText("Preview failed  ·  "+ex.getErrorCodeName());status.setVisibility(View.VISIBLE);
                     }
                     public void onPlaybackStateChanged(int state){
@@ -279,7 +294,7 @@ public final class Editor extends Activity {
                 player.setVideoSurfaceView(screen);
             }
             player.pause();player.setComposition(Render.graph(this,p,bypass,true),Math.min(p.cursor,Math.max(0,p.total()-1)));
-            player.prepare();updateTime();
+            if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();updateTime();
         }catch(Exception e){release();error("Unable to prepare preview",e);}
     }
     final Runnable tick=new Runnable(){
@@ -298,6 +313,7 @@ public final class Editor extends Activity {
     @Override protected void onStart(){super.onStart();active=true;if(!busy)preview();ui.post(tick);}
     @Override protected void onStop(){active=false;ui.removeCallbacks(tick);persist();release();super.onStop();}
     @Override protected void onDestroy(){
+        if(enlarging!=null)enlarging.set(true);
         if(encoder!=null){encoder.cancel();if(temp!=null)temp.delete();}
         io.shutdown();ui.removeCallbacksAndMessages(null);super.onDestroy();
     }
@@ -317,6 +333,13 @@ public final class Editor extends Activity {
         pause();EditText v=new EditText(this);v.setSingleLine();v.setText(old);v.selectAll();
         v.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
         new AlertDialog.Builder(this).setTitle(title).setView(v).setPositiveButton("Save",(d,k)->done.accept(v.getText().toString().trim())).setNegativeButton("Cancel",null).show();
+    }
+    void diagnostics(){
+        pause();String report=Diagnostics.report(this);
+        new AlertDialog.Builder(this).setTitle("Local diagnostics").setMessage(report)
+            .setPositiveButton("Close",null).setNeutralButton("Copy report",(d,i)->{
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("PrismCut",report));
+            }).setNegativeButton("Clear local logs",(d,i)->{deleteFile("crash.txt");deleteFile("failure.txt");}).show();
     }
     void projects(){
         pause();persist();ArrayList<String> ids=new ArrayList<>(),names=new ArrayList<>();
@@ -451,7 +474,7 @@ public final class Editor extends Activity {
     }
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(result!=RESULT_OK||data==null){stillFrame=null;return;}
+        if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
         if(request==18){if(data.getData()!=null)writeSrt(data.getData());return;}
         if(request==17){importLut(data.getData());return;}
         if(request==SAVE||request==PHOTO){
@@ -498,9 +521,17 @@ public final class Editor extends Activity {
             public void onStopTrackingTouch(SeekBar s){drag=false;commitSlider();}
         });
     }
+    // Never detach the control whose touch event is still being dispatched.
+    boolean uiPending;
+    final Runnable redraw=()->{
+        uiPending=false;
+        if(!active||busy||isDestroyed()||isFinishing()||p.current()==null)return;
+        if(colorPage())navigation();
+        preview();
+    };
     void commitSlider(){
-        bypass=false;persist();toolbar();timeline.follow();preview();
-        if(colorPage()){navigation();inspector(false);}
+        bypass=false;persist();timeline.follow();uiPending=true;
+        ui.removeCallbacks(redraw);ui.postDelayed(redraw,120);
     }
     void inspector(boolean reset){
         int y=reset?0:sideScroll.getScrollY();side.removeAllViews();dock.removeAllViews();scope=null;filmstrip();
@@ -536,6 +567,8 @@ public final class Editor extends Activity {
     void stack(Layer layer){
         header(side,"COMPOSITE   /   NODE GRAPH");
         slider("Rotation (°)",-180,180,layer.rotation,v->layer.rotation=v);
+        full(side,layer.custom?"Routing   ·   Custom graph":"Routing   ·   Serial / A+B",()->change(()->{layer.custom=!layer.custom;selectedPass=0;}),layer.custom?ACTIVE:BUTTON);
+        if(layer.custom){routing(layer);return;}
         full(side,"Merge    ·    "+Fork.modes[layer.mode],()->new AlertDialog.Builder(this).setTitle("Source → A + B → Merge → Output")
             .setItems(Fork.modes,(d,i)->change(()->{layer.mode=i;bank=0;selectedPass=0;})).show(),layer.mode==0?BUTTON:ACTIVE);
         if(layer.mode!=0){
@@ -562,6 +595,40 @@ public final class Editor extends Activity {
         if(selectedPass+1<list.size())button(row,"↓",()->change(()->{Collections.swap(list,selectedPass,selectedPass+1);selectedPass++;}),BUTTON,1);
         button(row,v[1]==0?"Bypass":"Enable",()->change(()->v[1]=1-v[1]),BUTTON,2);
         button(row,"Delete",()->change(()->list.remove(v)),BUTTON,2);
+        editPass(v);
+    }
+    String nodeName(Layer l,int id){return id==0?"Source":id+" · "+Routing.types[l.route.get(id-1)[0]];}
+    void connect(Layer l,int limit,String label,IntConsumer set){
+        String[] options=new String[limit+1];
+        for(int i=0;i<=limit;i++)options[i]=nodeName(l,i);
+        new AlertDialog.Builder(this).setTitle(label).setItems(options,(d,i)->change(()->set.accept(i))).show();
+    }
+    void routing(Layer l){
+        hint(side,"Tap a node to edit. Connect inputs to any earlier node. Multiple nodes can share a source.");
+        full(side,"Output   ←   "+nodeName(l,l.output),()->connect(l,l.route.size(),"Output",i->l.output=i),ACTIVE);
+        full(side,"＋   Add connected node",()->new AlertDialog.Builder(this).setTitle("Append after output")
+            .setItems(Routing.types,(d,i)->change(()->{l.route.add(Routing.add(i,l.output));l.output=l.route.size();selectedPass=l.output-1;})).show(),BUTTON);
+        if(l.route.isEmpty())return;
+        selectedPass=Math.max(0,Math.min(selectedPass,l.route.size()-1));
+        for(int i=0;i<l.route.size();i++){
+            int index=i;int[] n=l.route.get(i);
+            String link=" ← "+n[9]+(n[0]==6?" + "+n[10]:"");
+            full(side,nodeName(l,i+1)+link+(n[1]==0?"":" · Off"),()->{selectedPass=index;inspector(false);},selectedPass==index?ACTIVE:BUTTON);
+        }
+        int[] v=l.route.get(selectedPass);
+        full(side,"Input A   ←   "+nodeName(l,v[9]),()->connect(l,selectedPass,"Input A",i->v[9]=i),BUTTON);
+        if(v[0]==6){
+            full(side,"Input B   ←   "+nodeName(l,v[10]),()->connect(l,selectedPass,"Input B",i->v[10]=i),BUTTON);
+            full(side,"Blend   ·   "+Fork.modes[v[11]],()->new AlertDialog.Builder(this).setTitle("Blend")
+                .setItems(Arrays.copyOfRange(Fork.modes,1,6),(d,i)->change(()->v[11]=i+1)).show(),BUTTON);
+            slider("B mix (%)",0,100,v[2],i->v[2]=i);
+        }
+        LinearLayout row=row(side);
+        button(row,v[1]==0?"Bypass":"Enable",()->change(()->v[1]=1-v[1]),BUTTON,1);
+        button(row,"Delete",()->change(()->Routing.remove(l,selectedPass)),BUTTON,1);
+        editPass(v);
+    }
+    void editPass(int[] v){
         if(v[0]<2){
             slider("X",-100,100,v[3],x->v[3]=x);slider("Y",-100,100,v[4],x->v[4]=x);
             slider("Width",1,200,v[5],x->v[5]=x);slider("Height",1,200,v[6],x->v[6]=x);
@@ -782,12 +849,15 @@ public final class Editor extends Activity {
         if(c.ai)hint(side,"Every frame of this shot. Select a larger SDR output in Deliver. Maximum source edge 2048 px.");
         full(side,c.repair?"Neural fill  ·  On":"Neural fill  ·  Off",()->change(()->c.repair=!c.repair),c.repair?ACTIVE:BUTTON);
         if(c.repair){
+            full(side,c.gan?"Export   ·   MI-GAN":"Export   ·   Fast fill",()->change(()->c.gan=!c.gan),c.gan?ACTIVE:BUTTON);
+            if(c.gan)hint(side,"Preview shows fast fill. Export generates a new 512 px patch per frame. Test a short shot first.");
             hint(side,"Cover a small object with margin. The box travels between positions in source coordinates. Keep edges inside the image.");
             slider("Width (%)",2,60,c.rw,v->c.rw=v);slider("Height (%)",2,60,c.rh,v->c.rh=v);
             slider("Start X",-96,96,c.rx,v->c.rx=v);slider("Start Y",-96,96,c.ry,v->c.ry=v);
             full(side,"Hold this position",()->change(()->{c.ex=c.rx;c.ey=c.ry;}),BUTTON);
             slider("End X",-96,96,c.ex,v->c.ex=v);slider("End Y",-96,96,c.ey,v->c.ey=v);
         }
+        if(c.ai||(c.repair&&c.gan))slider("Temporal stability (%)",0,100,c.stability,v->c.stability=v);
         if(!c.still()&&c.out-c.in>=160){
             full(side,c.endRate==0?"＋   Speed ramp":"Remove ramp",()->change(()->{
                 c.endRate=c.endRate==0?(c.speed==100?200:100):0;c.rampIn=c.in;c.rampOut=c.out;p.select(p.selected);
@@ -936,8 +1006,33 @@ public final class Editor extends Activity {
         slider("Ratio (1 bypass)",1,10,v[4]+1,x->v[4]=x-1);
         hint(side,"Linked peak compressor  ·  5 ms attack  ·  120 ms release");
     }
+    void splitVoices(Clip clip){
+        if(clip.speed!=100||clip.endRate!=0){toast("Separate before changing speed");return;}
+        new AlertDialog.Builder(this).setTitle("Separate two speakers?")
+            .setMessage("Creates two local mono tracks at the shot start and mutes the original. Check for speaker swaps after pauses. Tracks stay in place if you move the shot.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Separate",(dialog,which)->{
+                long at=p.start(p.selected);
+                pause();release();showBusy("Separating two speakers…");
+                java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
+                progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);progress.setOnCancelListener(d->stop.set(true));
+                Clip source=clip.copy();
+                io.execute(()->{
+                    try{
+                        Clip[] stems=Speakers.run(this,source,stop,n->ui.post(()->{
+                            if(!isDestroyed()&&busy&&!stop.get())progress.setMessage("Separating voices   "+n+"%   ·   Back to cancel");
+                        }));
+                        ui.post(()->{
+                            if(isDestroyed())return;hideBusy();
+                            if(stems==null||stop.get()||p.current()!=clip){preview();return;}
+                            change(()->{clip.gain=0;for(Clip stem:stems)p.audio.add(new Bed(stem,at));});
+                        });
+                    }catch(Exception|LinkageError e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Speaker separation failed",e);}});}
+                });
+            }).show();
+    }
     void audioPanel(Clip c){
         if(!c.still()){
+            full(side,"Separate two speakers",()->splitVoices(c),ACTIVE);
             slider("Clip fade in/out (ms)",0,3000,c.soundFade,v->c.soundFade=v);
             slider("Clip volume (%)",0,150,c.gain,v->c.gain=v);
             full(side,c.gain==0?"Restore audio":"Mute clip",()->change(()->c.gain=c.gain==0?100:0),BUTTON);
@@ -967,6 +1062,7 @@ public final class Editor extends Activity {
     }
     void delivery(){
         header(side,"FORMAT   /   MP4");
+        full(side,"Local diagnostics",this::diagnostics,BUTTON);
         hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+(p.hdr?"   ·   Keep HDR":"   ·   SDR"));
         LinearLayout shapes=row(side);
         String[] ratios={"16:9","9:16","1:1"};
@@ -974,20 +1070,21 @@ public final class Editor extends Activity {
         LinearLayout sizes=row(side);
         for(int s:new int[]{720,1080,2160})button(sizes,s==2160?"4K":s+"p",()->change(()->p.resolution=s),p.resolution==s?ACTIVE:BUTTON,1);
         LinearLayout formats=row(side);
-        button(formats,"H.264",()->change(()->{p.codec=0;p.hdr=false;}),p.codec==0?ACTIVE:BUTTON,1);
+        button(formats,"H.264",()->change(()->{p.codec=0;p.hdr=false;p.monitor=false;p.patches=false;release();}),p.codec==0?ACTIVE:BUTTON,1);
         button(formats,"H.265",()->change(()->p.codec=1),p.codec==1?ACTIVE:BUTTON,1);
         full(side,p.hdr?"Keep source HDR   ·   HEVC":"SDR   ·   Tap to preserve HDR",()->change(()->{
-            p.hdr=!p.hdr;if(p.hdr)p.codec=1;
+            p.hdr=!p.hdr;if(p.hdr)p.codec=1;p.monitor=false;p.patches=false;release();
         }),p.hdr?ACTIVE:BUTTON);
         if(p.hdr){
-            hint(side,"Matching BT.2020 sources only. Disable SDR grades, overlays, captions and effects. Preview is SDR.");
+            hint(side,"Matching BT.2020 sources only. Disable SDR grades, overlays, captions and effects.");
+            hdrControls();
             full(side,p.master?"HDR trim  ·  On":"HDR trim  ·  Off",()->change(()->p.master=!p.master),p.master?ACTIVE:BUTTON);
             if(p.master){
                 slider("Exposure (EV × 100)",-300,300,p.ev,v->p.ev=v);
                 slider("BT.2020 saturation (%)",0,200,p.chroma,v->p.chroma=v);
                 slider("Peak (‰ of linear range)",10,1000,p.peak,v->p.peak=v);
                 slider("Knee (% of peak)",10,99,p.knee,v->p.knee=v);
-                hint(side,"PQ 100‰ = 1000 nits. HLG uses relative scene light. Export only. Verify on an HDR monitor.");
+                hint(side,"PQ 100‰ = 1000 nits. HLG uses relative scene light. Verify on an HDR monitor.");
                 full(side,"PQ  ·  1000 nit ceiling",()->change(()->{p.peak=100;p.knee=75;}),BUTTON);
             }
         }
@@ -1005,25 +1102,44 @@ public final class Editor extends Activity {
         header(side,"FRAME TOOLS    /    PREVIEW PNG");
         full(side,"AI upscale 4×   ·   ESRGAN",()->captureFrame(1),BUTTON);
         full(side,"Remove object   ·   Texture fill",()->captureFrame(2),BUTTON);
-        hint(side,"These tools create separate still images. They leave the movie unchanged.");
+        hint(side,"4× uses a capture up to 1280 × 720 or the portrait equivalent. These tools create separate still images. They leave the movie unchanged.");
         full(side,"Save preview frame as PNG",this::captureFrame,BUTTON);
+    }
+    void discardPng(){
+        if(stillPng!=null)stillPng.delete();stillPng=null;
+        if(stillFrame!=null)stillFrame.recycle();stillFrame=null;
     }
     void savePng(Bitmap image){
         stillFrame=image;
-        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("image/png").putExtra(Intent.EXTRA_TITLE,p.name+"-"+p.cursor+".png"),PHOTO);
+        try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("image/png").putExtra(Intent.EXTRA_TITLE,p.name+"-"+p.cursor+".png"),PHOTO);}
+        catch(Exception e){discardPng();error("Unable to select destination",e);preview();}
     }
     void upscale(Bitmap frame){
+        Diagnostics.operation="4× ESRGAN";
+        release();
         java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
+        enlarging=stop;
         showBusy("4× ESRGAN  ·  Starting…");
         progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);progress.setOnCancelListener(d->stop.set(true));
         AlertDialog dialog=progress;
         io.execute(()->{
+            File tempPng=null;
             try{
-                Bitmap out=Enlarge.run(this,frame,stop,n->ui.post(()->{if(dialog.isShowing())dialog.setMessage("4× ESRGAN   "+n+"%   ·   Back to cancel");}));
-                ui.post(()->{if(!isDestroyed()){hideBusy();if(out!=null&&!stop.get())savePng(out);}});
-            }catch(Exception|LinkageError|OutOfMemoryError e){ui.post(()->{if(!isDestroyed()){hideBusy();error("Unable to enlarge frame",e);}});}
-            finally{frame.recycle();}
+                tempPng=File.createTempFile("enlarged",".png",getCacheDir());
+                File out=tempPng;
+                Enlarge.run(this,frame,out,stop,n->ui.post(()->{if(!isDestroyed()&&dialog.isShowing())dialog.setMessage("4× ESRGAN   "+n+"%   ·   Back to cancel");}));
+                if(stop.get())out.delete();
+                ui.post(()->{
+                    if(isDestroyed()||isFinishing()){out.delete();return;}
+                    enlarging=null;hideBusy();
+                    if(stop.get()){out.delete();preview();return;}
+                    stillPng=out;savePng(null);
+                });
+            }catch(Exception|LinkageError|OutOfMemoryError e){
+                if(tempPng!=null)tempPng.delete();
+                ui.post(()->{if(!isDestroyed()){enlarging=null;hideBusy();error("Unable to enlarge frame",e);preview();}});
+            }finally{frame.recycle();}
         });
     }
     void repair(Bitmap frame){
@@ -1051,24 +1167,68 @@ public final class Editor extends Activity {
                 if(selection.isEmpty()||selection.width()*selection.height()>w*h/4){toast("Select up to a quarter of the frame");return;}
                 showBusy("Synthesizing texture…");
                 io.execute(()->{
+                    try{
                     int[] rgb=new int[w*h];frame.getPixels(rgb,0,w,0,0,w,h);
                     PatchFill.apply(rgb,w,h,selection.left,selection.top,selection.right,selection.bottom);
                     frame.setPixels(rgb,0,w,0,0,w,h);
                     ui.post(()->{if(!isDestroyed()){hideBusy();savePng(frame);}});
+                    }catch(Exception|OutOfMemoryError ex){
+                        ui.post(()->{if(!isDestroyed()){hideBusy();error("Unable to repair frame",ex);}});
+                    }
                 });
             }).show();
     }
     void captureFrame(){captureFrame(0);}
     void captureFrame(int action){
-            if(p.current()==null)return;pause();
-            if(!screen.getHolder().getSurface().isValid()){toast("Wait for a preview frame");return;}
-            Bitmap frame=Bitmap.createBitmap(screen.getWidth(),screen.getHeight(),Bitmap.Config.ARGB_8888);
-            try{
-                PixelCopy.request(screen,frame,code->{
-                    if(code!=PixelCopy.SUCCESS){toast("Wait for a preview frame");return;}
-                    if(action==1)upscale(frame);else if(action==2)repair(frame);else savePng(frame);
-                },ui);
-            }catch(Exception e){error("Capture failed",e);}
+        if(p.current()==null||busy||capturing)return;
+        if(p.monitor){toast("Switch to SDR preview to save a PNG");return;}
+        pause();Diagnostics.operation="Capture frame";
+        if(screen.getWidth()<8||screen.getHeight()<8||!screen.getHolder().getSurface().isValid()){
+            toast("Wait for a visible preview frame");return;
+        }
+        try{
+            int[] size=Limits.capture(screen.getWidth(),screen.getHeight(),action==1);
+            Bitmap frame=Bitmap.createBitmap(size[0],size[1],Bitmap.Config.ARGB_8888);
+            capturing=true;
+            PixelCopy.request(screen,frame,code->{
+                capturing=false;
+                if(!active||isDestroyed()||isFinishing()||busy||code!=PixelCopy.SUCCESS){
+                    frame.recycle();if(active&&code!=PixelCopy.SUCCESS)toast("Wait for a preview frame");return;
+                }
+                if(action==1)upscale(frame);else if(action==2)repair(frame);else savePng(frame);
+            },ui);
+        }catch(Exception|OutOfMemoryError e){capturing=false;error("Capture failed",e);}
+    }
+    void toggleMonitor(){
+        if(!p.monitor)try{
+            int t=Hdr.validate(this,p);
+            Display.HdrCapabilities caps=getWindowManager().getDefaultDisplay().getHdrCapabilities();
+            int need=t==MediaFormat.COLOR_TRANSFER_HLG?Display.HdrCapabilities.HDR_TYPE_HLG:Display.HdrCapabilities.HDR_TYPE_HDR10;
+            if(caps==null||!Arrays.stream(caps.getSupportedHdrTypes()).anyMatch(x->x==need))
+                throw new IOException("The current display does not advertise the required HDR format.");
+        }catch(Exception e){error("HDR preview unavailable",e);return;}
+        release();p.monitor=!p.monitor;p.patches=false;preview();inspector(false);
+    }
+    void hdrControls(){
+        full(side,p.monitor?"Monitor   ·   HDR requested":"Monitor   ·   SDR",this::toggleMonitor,p.monitor?ACTIVE:BUTTON);
+        if(p.monitor){
+            hint(side,"Use a meter. Hardware tone mapping can affect output. RGB gains affect monitoring only and reset on project reload.");
+            full(side,p.patches?"Show video":"Show reference patches",()->{p.patches=!p.patches;preview();inspector(false);},p.patches?ACTIVE:BUTTON);
+            if(p.patches)hint(side,"PQ targets from left to right — 0, 100, 203, 400, 1000 nits before gains. HLG uses 0, 1, 2.03, 4, 10% scene light.");
+            slider("Monitor R (‰)",750,1250,p.red,v->p.red=v);
+            slider("Monitor G (‰)",750,1250,p.green,v->p.green=v);
+            slider("Monitor B (‰)",750,1250,p.blue,v->p.blue=v);
+            full(side,"Unity gains",()->{p.red=p.green=p.blue=1000;preview();inspector(false);},BUTTON);
+        }
+        full(side,p.metadata?"PQ metadata   ·   On":"PQ metadata   ·   Off",()->change(()->p.metadata=!p.metadata),p.metadata?ACTIVE:BUTTON);
+        if(p.metadata){
+            hint(side,"Enter measured values. MP4 mdcv and clli tags only. No HEVC SEI rewrite. MaxFALL must not exceed MaxCLL.");
+            full(side,p.p3?"Display   ·   P3 D65":"Display   ·   BT.2020 D65",()->change(()->p.p3=!p.p3),BUTTON);
+            slider("Display peak (nits)",100,10000,p.nits,v->p.nits=v);
+            slider("Black (0.0001 nit)",0,1000,p.black,v->p.black=v);
+            slider("MaxCLL (nits)",1,10000,p.cll,v->p.cll=v);
+            slider("MaxFALL (nits)",1,10000,p.fall,v->p.fall=v);
+        }
     }
     void export(){
         if(p.current()==null){toast("Add a clip first");return;}
@@ -1092,21 +1252,27 @@ public final class Editor extends Activity {
     }
     void saveFrame(Uri to){
         Bitmap bitmap=stillFrame;stillFrame=null;
-        if(bitmap==null){toast("Capture the frame again");return;}
+        File png=stillPng;stillPng=null;
+        if(bitmap==null&&png==null){toast("Capture the frame again");return;}
         showBusy("Saving frame…");
         io.execute(()->{
             try{
                 try(OutputStream out=getContentResolver().openOutputStream(to,"wt")){
-                    if(out==null||!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("Cannot write PNG");
+                    if(out==null)throw new IOException("Cannot open destination");
+                    if(png!=null)try(InputStream in=new FileInputStream(png)){
+                        byte[] block=new byte[65536];for(int n;(n=in.read(block))>0;)out.write(block,0,n);
+                    }else if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("Cannot write PNG");
                 }
                 ui.post(()->{if(!isDestroyed()){hideBusy();preview();toast("Frame saved");}});
-            }catch(Exception e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Save failed",e);}});}
+            }catch(Exception|OutOfMemoryError e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Save failed",e);}});}
+            finally{if(png!=null)png.delete();if(bitmap!=null)bitmap.recycle();}
         });
     }
     void render(Uri to){
-        release();
+        Diagnostics.operation="Video export";release();
         try{
             final int expected=p.hdr?Hdr.validate(this,p):0;
+            final byte[] tags=p.hdr&&p.metadata?Mastering.boxes(p.p3,p.nits,p.black,p.cll,p.fall):null;
             temp=File.createTempFile("render-",".mp4",getCacheDir());
             Transformer.Builder builder=new Transformer.Builder(this);
             if(p.mbps>0)builder.setEncoderFactory(new DefaultEncoderFactory.Builder(this)
@@ -1120,6 +1286,7 @@ public final class Editor extends Activity {
                         io.execute(()->{
                             try{
                                 if(expected!=0)Hdr.verify(movie,expected);
+                                if(tags!=null){Mastering.apply(movie,tags);Hdr.verify(movie,expected);}
                                 try(InputStream in=new FileInputStream(movie);OutputStream out=getContentResolver().openOutputStream(to,"wt")){
                                     if(out==null)throw new IOException("No writable destination");
                                     byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);

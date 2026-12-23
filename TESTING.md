@@ -65,3 +65,23 @@ ffprobe -v error -show_entries stream=codec_name,width,height,duration -of json 
 ### Development checks
 
 A software GLES run on 12 shifted frames from the astronaut fixture measured mean squared RGB error of 83.86 with the 2× model and 86.47 with bilinear resizing after 2× box downsampling. For a synthetic green 20 × 20 obstruction on that sequence, full-frame error fell from 29.61 to 7.54 with a 28 × 28 fill. The speech models ran separately on a workstation using a 16 kHz recording mixed at equal RMS with noise and a synthesized melody. These checks cover isolated components. Tablet playback, thermals, codec support and exported file quality still need device tests.
+
+## 0.8.0 checks
+
+- With two voices overlapping in a normal-speed V1 shot, select Mixer → Separate two speakers. Listen to the two new tracks individually, particularly after silences and around 3-second boundaries. Check the original mutes, Undo, cancellation and reopening. Test delayed source audio separately.
+- Select Neural fill, choose MI-GAN and place the mask around a small foreground object. Compare the fast preview with exported frames. Verify the feathered border, object coverage and temporal consistency through a pan. Compare Neural 2× with stability at 0, 40 and 80. Check high-contrast cuts, dropped frames and fast motion.
+- Use Custom graph on one overlay. Feed two branches from a common matte, merge, then feed the result into a second merge with an earlier output. Switch the selected output. Delete, bypass, undo, save and reload. Check the preview and exported alpha against a contrasting background.
+- Check HDR mode rejection on an SDR screen. On a compatible display use a colorimeter to measure each patch at a controlled brightness and record display and Android settings. Compare output video with monitoring gains changed. Confirm no patches or monitor corrections are baked in.
+- For a PQ file inspect MaxCLL, MaxFALL, white point, primaries and luminance with ffprobe. Check HEVC bitstream metadata separately for conflicting values. Try invalid levels, HLG and mixed-transfer footage.
+
+### Host results
+
+The Java separation window and WAV writer ran on an equal-RMS mix of two recordings over 66,464 samples at 8 kHz. After matching the two output tracks to the reference voices, correlations were 0.982 and 0.983 with no clipped samples. This is one controlled example. MI-GAN inference was exercised on three positions of a rectangular mask. Software GLES checked patch placement, the preview gains shader, temporal acceptance of small differences and rejection of large differences. The MP4 writer was exercised on leading and trailing movie indexes and a repeated write. FFprobe read the static mastering and light-level fields on the 10-bit PQ fixture, and FFmpeg decoded identical frame hashes before and after tagging. No Android device or calibrated panel was available for acceptance testing.
+
+## 0.8.1 stability
+
+Run the optional simulated gesture suite with `./gradlew -I verification/gestures.gradle :app:testDebugUnitTest --tests studio.prismcut.SmokeTest`. It uses Robolectric 4.14.1 with API 34 at 1280 × 800. The test lays out the grading workspace, dispatches touch sequences to wheels, curves and sliders, and opens the other editing pages. It does not start hardware playback.
+
+For device acceptance on the Oppo Pad 3 Pro, repeat drag, release, cancellation and rapid successive adjustments during paused playback. Check the graded preview against export after each gesture. Try both orientations of a high-resolution source, save and cancel a 4× still, then reopen the project and try the same controls. Check Local diagnostics after any app exit. A synthetic gesture test cannot validate the Android 17 driver.
+
+The same API 34 touch regression test failed the pre-fix control attachment assertion and passed after the change. This reproduces the view lifecycle defect, without proving it was the only cause of an Android 17 app exit. A separate 5120 × 2880 RGB pattern was written with a 16 MB JVM heap and decoded with Pillow. All channels matched the original pattern pixel for pixel. This memory test covers only the PNG writer. The full editor, frame capture and inference runtime require additional memory.

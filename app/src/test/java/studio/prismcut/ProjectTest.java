@@ -240,4 +240,85 @@ public class ProjectTest {
         Project q=Project.load(p.save());assertTrue(q.master&&q.hdr);
         assertEquals(100,q.peak);assertEquals(-100,q.ev);assertEquals(85,q.chroma);assertEquals(62,q.knee);
     }
+    @Test public void speechRestoresGainAndPolarity(){
+        float[] x={.2f,.05f,-.2f,-.05f};
+        float[][] y={{-400,0,400,0},{0,500,0,-500}};
+        Speakers.align(x,y,4);
+        for(int i=0;i<4;i++)assertEquals(x[i],y[0][i]+y[1][i],.0001);
+        assertEquals(44,Speakers.header(16000).length);
+    }
+    @Test public void speechOverlapTracksPermutation(){
+        float[][] a=new float[2][Speakers.OVER];
+        a[0][5]=.5f;a[1][17]=.3f;
+        assertTrue(Speakers.swap(a,new float[][]{a[1],a[0]}));assertFalse(Speakers.swap(a,a));
+    }
+    @Test public void graphSkipsOrphansAndBypassesAndReusesSurfaces()throws Exception{
+        Project p=demo();Layer l=new Layer(p.current(),0);p.layers.add(l);l.custom=true;
+        l.route.add(Routing.add(4,0));l.route.add(Routing.add(3,1));
+        l.route.add(Routing.add(5,1));l.route.add(Routing.add(6,2));l.route.get(3)[10]=3;
+        l.route.add(Routing.add(4,4));l.route.add(Routing.add(6,5));l.route.get(5)[10]=1;
+        l.route.add(Routing.add(5,6));l.output=6;
+        Layer other=Project.load(p.save()).layers.get(0);
+        assertTrue(other.custom);Routing r=new Routing(other);
+        assertEquals(7,r.steps.size());assertEquals(4,r.buffers);
+        for(Routing.Step s:r.steps){assertNotEquals(s.dest,s.a);if(s.node[0]==6)assertNotEquals(s.dest,s.b);}
+        other.route.get(2)[1]=1;assertEquals(5,new Routing(other).steps.size());
+        Routing.remove(other,0);assertEquals(5,other.output);assertEquals(0,other.route.get(4)[10]);
+        assertEquals(4,new Routing(other).steps.size());
+    }
+    @Test(expected=IllegalArgumentException.class) public void graphRejectsFeedback(){
+        Layer l=new Layer(demo().current(),0);l.route.add(Routing.add(0,1));l.output=1;new Routing(l);
+    }
+    @Test public void staticMetadataAndTemporaryMonitor()throws Exception{
+        Project p=demo();p.monitor=p.patches=p.metadata=true;p.red=870;p.cll=867;p.fall=312;
+        p.current().gan=true;p.current().stability=63;
+        Project q=Project.load(p.save());assertTrue(q.metadata);assertFalse(q.monitor||q.patches);
+        assertEquals(1000,q.red);assertTrue(q.current().gan);assertEquals(63,q.current().stability);
+        java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(Mastering.boxes(q.p3,q.nits,q.black,q.cll,q.fall));
+        assertEquals(44,b.capacity());assertEquals(10000000,b.getInt(24));
+        assertEquals(867,b.getShort(40));assertEquals(312,b.getShort(42));
+    }
+    @Test(expected=java.io.IOException.class) public void rejectImpossibleLightLevel()throws Exception{
+        Mastering.boxes(false,1000,10,250,450);
+    }
+    @Test public void tabletCaptureFitsEsrganBudget(){
+        assertArrayEquals(new int[]{1280,720},Limits.capture(3840,2160,true));
+        assertArrayEquals(new int[]{720,1280},Limits.capture(2160,3840,true));
+        assertArrayEquals(new int[]{960,960},Limits.capture(2250,2250,true));
+        assertArrayEquals(new int[]{900,508},Limits.capture(900,508,true));
+        int[] panel=Limits.capture(3200,2120,true);assertTrue(panel[0]*panel[1]<=921600);
+    }
+    @Test public void stripPngDecodesOddRows()throws Exception{
+        int[] line=new int[171];
+        java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+        try(StripPng png=new StripPng(data,167,323)){
+            for(int y=0;y<323;y++){
+                for(int x=0;x<167;x++)line[x+4]=(x*239+y*9013)*71237;
+                png.write(line,4);
+            }
+        }
+        java.io.DataInputStream file=new java.io.DataInputStream(new java.io.ByteArrayInputStream(data.toByteArray()));
+        assertEquals(0x89504e470d0a1a0aL,file.readLong());
+        java.io.ByteArrayOutputStream packed=new java.io.ByteArrayOutputStream();
+        while(file.available()>0){
+            int n=file.readInt();byte[] part=new byte[n+4];file.readFully(part);
+            java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(part);
+            assertEquals((int)crc.getValue(),file.readInt());
+            if(java.nio.ByteBuffer.wrap(part).getInt()==0x49444154)packed.write(part,4,n);
+        }
+        java.io.InputStream stream=new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(packed.toByteArray()));
+        for(int y=0;y<323;y++){
+            assertEquals(0,stream.read());
+            for(int x=0;x<167;x++)
+                assertEquals(0xffffff&((x*239+y*9013)*71237),(stream.read()<<16)|(stream.read()<<8)|stream.read());
+        }
+        assertEquals(-1,stream.read());
+    }
+    @Test public void patchNearAllEdges(){
+        int[] image=new int[24*24];java.util.Arrays.fill(image,0xff443322);
+        for(int x:new int[]{3,17})for(int y:new int[]{3,17}){
+            image[y*24+x]=0xff880077;PatchFill.apply(image,24,24,x,y,x+4,y+4);
+            assertEquals(0xff443322,image[y*24+x]);
+        }
+    }
 }
