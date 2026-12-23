@@ -34,4 +34,65 @@ public class SmokeTest {
   }
   for(int k:new int[]{0,2,3,4,5,6})e.gotoPage(k);
  }
+ @Test public void textAndTimeline(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.refresh();e.gotoPage(7);e.type.add("Title\nLine two",0);Title title=e.type.current();
+  for(int j=0;j<4;j++){
+   e.type.tab=j;e.inspector(true);e.root.measure(View.MeasureSpec.makeMeasureSpec(1280,1073741824),View.MeasureSpec.makeMeasureSpec(800,1073741824));e.root.layout(0,0,1280,800);
+   e.root.draw(new Canvas(Bitmap.createBitmap(1280,800,Bitmap.Config.ARGB_8888)));
+   if(j<3){gestures=0;exercise(e.side);Assert.assertTrue(gestures>0);}
+  }
+  Timeline tl=e.timeline;
+  for(int a:new int[]{0,2,1}){
+   MotionEvent event=MotionEvent.obtain(100,110,a,tl.x(a==0?1500:2500),55,0);
+   tl.dispatchTouchEvent(event);event.recycle();
+  }
+  Assert.assertEquals(1000,title.start,2);Assert.assertEquals(3000,title.duration());
+  e.history(e.undo,e.redo);Assert.assertEquals(0,e.type.current().start);
+  e.type.captions=true;e.inspector(true);
+  for(int k:new int[]{0,2,3,4,5,6,7})e.gotoPage(k);
+ }
+ @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void renderedOverlay(){
+  Project p=new Project();Title t=new Title("Hello\nÉté",500,3000).preset(5);p.titles.add(t);t.y=50;
+  Captions graph=new Captions(p,java.util.Collections.emptyList());
+  Bitmap b=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);
+  graph.onDraw(c,499000);Assert.assertEquals(0,b.getPixel(320,180));
+  graph.onDraw(c,510000);Assert.assertTrue(Color.alpha(b.getPixel(320,180))>0);
+  graph.onDraw(c,3000000);Assert.assertEquals(0,b.getPixel(320,180));
+  graph.configure(new androidx.media3.common.util.Size(640,360));
+  Assert.assertTrue(Color.alpha(graph.getBitmap(1000000).getPixel(320,180))>0);
+  Assert.assertEquals(0,graph.getBitmap(3000000).getPixel(320,180));
+  for(int i=0;i<Title.styles.length;i++)for(int j=0;j<Title.moves.length;j++){
+   t.preset(i);t.enter=t.exit=j;t.animate=true;t.endSize=20;t.rotation=-12;
+   Captions out=new Captions(p,java.util.Collections.emptyList());
+   out.onDraw(c,760000);out.onDraw(c,2880000);
+  }
+ }
+ @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void tabletLayout()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Evening.mp4";c.uri="content://example/foo";c.length=c.out=12000;c.mime="video/mp4";e.p.append(c);
+  e.p.name="Evening light";e.refresh();e.p.seek(2000);e.type.add("A summer evening",3);e.p.seek(3400);
+  e.p.audio.add(new Bed(c.copy(),1000));e.trimAudio(e.p.audio.get(0),0);
+  Assert.assertEquals(2,e.p.audio.size());Assert.assertEquals(3400,e.p.audio.get(1).at);
+  Assert.assertEquals(2400,e.p.audio.get(1).clip.in);
+  for(int page:new int[]{7,2,0}){
+   e.gotoPage(page);
+   for(int i=0;i<2;i++){
+    e.root.measure(View.MeasureSpec.makeMeasureSpec(1280,1073741824),View.MeasureSpec.makeMeasureSpec(800,1073741824));
+    e.root.layout(0,0,1280,800);e.fit();
+   }
+   Assert.assertTrue(e.monitor.getHeight()>180);
+   Bitmap image=Bitmap.createBitmap(1280,800,Bitmap.Config.ARGB_8888);
+   e.root.draw(new Canvas(image));
+   int bright=0;
+   for(int y=4;y<40;y++)for(int x=470;x<810;x++)if(Color.red(image.getPixel(x,y))>150)bright++;
+   Assert.assertTrue("Project name should be visible",bright>10);
+   if(Boolean.getBoolean("prism.screenshots"))try(java.io.FileOutputStream out=new java.io.FileOutputStream("build/workspace"+page+".png")){
+    image.compress(Bitmap.CompressFormat.PNG,100,out);
+   }
+  }
+ }
 }

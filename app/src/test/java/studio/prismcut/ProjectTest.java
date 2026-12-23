@@ -321,4 +321,50 @@ public class ProjectTest {
             assertEquals(0xff443322,image[y*24+x]);
         }
     }
+    @Test public void titlesRoundTripAndLegacyDefaults()throws Exception{
+        Project p=demo();Title t=new Title("Hello\nÉté ✈️",150,4000).preset(2);
+        t.animate=true;t.endSize=20;t.file="/test/face.ttf";t.upper=true;t.exit=5;t.rotation=-18;t.ink=0xff87a2bc;
+        p.titles.add(t);p.caption.preset(4);p.current().motion=true;p.current().flipY=true;p.current().transition=1;
+        Project q=Project.load(p.save());assertEquals(p.save(),q.save());
+        q.titles.get(0).x=70;assertEquals(50,t.x);
+        org.json.JSONObject j=new org.json.JSONObject(p.save());j.remove("titles");j.remove("caption");
+        Project legacy=Project.load(j.toString());assertFalse(legacy.hasTitles());assertEquals(85,legacy.caption.y);
+    }
+    @Test public void textTimingAndClamping(){
+        Project p=demo();Title t=new Title("Cut",100,500);p.titles.add(t);
+        assertFalse(t.visible(99));assertTrue(t.visible(100));assertFalse(t.visible(500));
+        assertEquals(.5,t.phase(200,false),.0001);assertEquals(.5,t.phase(400,true),.0001);
+        assertEquals(.5,t.fraction(300),.0001);
+        t.move(9999,10000);assertEquals(9600,t.start);assertEquals(10000,t.end);
+        t.move(-500,200);assertEquals(0,t.start);assertEquals(200,t.end);
+        t.hidden=true;assertFalse(p.hasTitles());
+    }
+    @Test public void importedSubtitlesCrossShotsAndFollowSpeed(){
+        Project p=demo();p.seek(5000);p.cut(0);p.current().speed=200;
+        String raw="\ufeff1\r\n00:00:04,000 --> 00:00:06,500\r\nUn\r\nDeux\r\n\r\n2\r\n00:00:06.750 --> 00:00:08.000\r\nTrois";
+        assertEquals(2,Cue.importSrt(p,raw));assertEquals(3,Cue.timeline(p).size());
+        assertEquals(4000,Cue.timeline(p).get(0).from);assertEquals(6500,Cue.timeline(p).get(1).to);
+        assertEquals(7500,Cue.timeline(p).get(2).to);assertEquals("Un\nDeux",Cue.timeline(p).get(0).text);
+        assertTrue(Cue.srt(p).contains("00:00:06,750 --> 00:00:07,500"));
+        assertEquals(0,Cue.importSrt(p,"missing timecode"));
+    }
+    @Test public void cameraMotionAndDimensions(){
+        Project p=demo();Project.Clip c=p.current();c.motion=true;c.endZoom=200;c.endPanX=60;c.endPanY=-80;
+        assertArrayEquals(new float[]{1,0,0},c.camera(0),.0001f);
+        assertArrayEquals(new float[]{1.5f,.3f,.4f},c.camera(5000000),.0001f);
+        c.speed=200;assertEquals(2,c.camera(5000000)[0],.0001);
+        p.resolution=1080;p.shape=3;assertEquals(1350,p.height());p.shape=4;assertEquals(1440,p.width());
+        p.shape=5;assertEquals(1620,p.width());
+    }
+    @Test public void highlightsRespectBoundaries(){
+        Project p=demo();Highlights scan=new Highlights();
+        for(int i=1000;i<11000;i+=250)scan.sample(i,new int[]{0xffaabbcc,0xff444444});
+        Project result=scan.reel(p,java.util.List.of(4000L,8500L),5);
+        assertEquals(4,result.cuts.size());assertEquals(8000,result.total());
+        long end=1000;for(Project.Clip c:result.cuts){
+            assertTrue(c.in>=end);assertTrue(c.out<=11000);
+            assertFalse(c.in<4000&&c.out>4000);assertFalse(c.in<8500&&c.out>8500);end=c.out;
+        }
+        assertEquals(10000,p.total());
+    }
 }

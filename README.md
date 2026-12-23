@@ -2,7 +2,26 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.8.1 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.9.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+
+## New in 0.9.0
+
+The toolbar groups source, edit, insert, marker and zoom actions. Long-press an icon for its name. The bottom row switches between eight workspaces. Use the panel icon beside the project name to reach the clip inspector. See [CapCut workflow coverage](CAPCUT.md) for the comparison and remaining gaps.
+
+### Titles and subtitles
+
+1. Place the playhead, open **Text** and tap **＋ Text**. Add line breaks or emoji. Tap the text itself to revise the wording. Select a different layer with the T number.
+2. Choose **Style** for templates, fonts, emphasis, size, color, stroke, shadow, and background. Tap a color label to enter a hex value. Import a local TTF or OTF from the plus button beside the font family. Imported fonts stay in private app storage.
+3. Drag in the viewer or use **Layout** for positioning, alignment, rotation, line spacing and wrapping. **Motion** sets entrances, exits and an optional end transform. The Text workspace draws directly over the viewer. Other pages and SDR movie export use the same drawing routine through Media3.
+4. Drag a text bar to move it. Drag near either end on a wide bar to trim. Zoom in for short layers. **Time** also supports exact playhead edits, split, match shot, full timeline, duplicate, stack order, narration and delete. Text layers use absolute project time, so recheck timing after rearranging footage. Pre-existing shot titles remain editable in Cut.
+5. Under **Text → Captions**, generate English or French captions or append a UTF-8 SRT starting at project zero. Cues crossing a cut are split and tied to the source ranges. Importing appends to existing captions. Style and burn settings apply across the project. Disable burn and hide titles to preserve HDR.
+
+### Editing and audio
+
+- **Cut** offers a two-second freeze at the playhead, horizontal and vertical mirroring, frame animation and transitions. Frame animation moves the whole composite including video overlays. The title track stays above it. Edge transitions work within the selected shot.
+- **Auto highlights** scans the selected shot, ranks two-second excerpts for motion, contrast and exposure, and offers to create a separate project. The original edit is retained.
+- **Audio** can extract a normal-speed shot's original soundtrack and mute the source. Pick a lane, then trim, split or duplicate at the playhead. Six sound effects are generated locally. Narration uses an installed offline Android voice. Files created for freeze frames and audio remain in private storage so saved edits can reuse them.
+- **Deliver** adds 4:5, 4:3 and 3:2. After saving an MP4, select Share to open the Android chooser. The app does not request the INTERNET permission.
 
 ## Stability update in 0.8.1
 
@@ -18,7 +37,7 @@ All new processing runs offline. Start with a few seconds of test footage. Neura
 
 ### Separate two speakers
 
-Select a normal-speed V1 shot, then **Mixer → Separate two speakers**. The app decodes the trimmed audio, uses TorchAudio Conv-TasNet trained on Libri2Mix to estimate two overlapping voices and creates two mono WAV tracks in private app storage. It mutes the original. Use each track’s level, EQ and compressor independently. Use Undo to restore the previous mix. The files are retained so project history can reference them. Allow roughly 4 MB per minute for the pair.
+Select a normal-speed V1 shot, then **Audio → Separate two speakers**. The app decodes the trimmed audio, uses TorchAudio Conv-TasNet trained on Libri2Mix to estimate two overlapping voices and creates two mono WAV tracks in private app storage. It mutes the original. Use each track’s level, EQ and compressor independently. Use Undo to restore the previous mix. The files are retained so project history can reference them. Allow roughly 4 MB per minute for the pair.
 
 The model operates at 8 kHz and writes 16 kHz WAVs for compatibility. Expect telephone-like bandwidth. One second of overlap between four-second windows helps match the two outputs. Speaker numbering is arbitrary and can change after pauses. Music, similar voices, long silence and more than two people can cause leakage. The tracks stay at their original timeline positions after video edits. Check sync, particularly if the source starts with a delayed audio track.
 
@@ -42,7 +61,7 @@ For PQ, enable **PQ metadata** and enter measured mastering display and content 
 
 ## 0.7.0 tools
 
-- **Mixer → Neural separation** runs the two recurrent DTLN models locally before the channel strip. Choose Speech for the mono speech estimate or Residual to subtract it from each input channel. Duplicate a source on an audio track to mix them separately. Use audio sampled at 16 kHz or higher. Speech bandwidth is limited to 8 kHz. Expect leakage with music, reverb or overlapping talkers. This does not identify individual voices.
+- **Audio → Neural separation** runs the two recurrent DTLN models locally before the channel strip. Choose Speech for the mono speech estimate or Residual to subtract it from each input channel. Duplicate a source on an audio track to mix them separately. Use audio sampled at 16 kHz or higher. Speech bandwidth is limited to 8 kHz. Expect leakage with music, reverb or overlapping talkers. This does not identify individual voices.
 - **Cut → Neural 2×** applies a small 24-unit subpixel network to every exported SDR frame of the selected V1 shot. Input is limited to 2048 pixels per side. Set Deliver above the original resolution to retain the extra samples. For example, choose 1080p for a 960 × 540 clip. Preview skips this pass. The model predicts luma detail from a 3 × 3 neighborhood and retains interpolated chroma. It was trained on synthetic edges and waves. It can introduce ringing or flicker.
 - **Cut → Neural fill** predicts RGB inside a movable rectangle from eight surrounding samples. Leave a margin around the object and keep the rectangle inside the source. Set start and end coordinates, or tap Hold this position for a stationary mask. Play from the start to evaluate motion. A seek or a speed change can affect timing. This small network learned lines and edges. Try a mark on a wall or a logo over sky. It has no scene understanding, temporal memory or automatic tracking and can smear texture or flicker.
 - **Layers → Merge** forks the cutout into A and B. Use independent node lists for each path. Merge with B over A, Screen, Multiply, Add or B as matte. The Output list applies after the merge. For a selective brightening effect, keep A empty, add an ellipse and exposure to B and choose B over A. Serial uses A alone and keeps the remaining settings for later. This preset has one fixed fork and merge.
@@ -54,7 +73,7 @@ The small video networks ship as GLSL. Run `python train_zoom.py` and `python tr
 
 **Offline captions** — Open Cut, select a video, then Inspector → Auto captions. Choose English (US) or Français for the original audio. First use extracts the selected model to internal storage. Allow space for both language packs and the rendered movie. Review recognition errors in Edit captions. Clear a line to delete it. Captions follow main-track trims, splits, speed changes and shot order. In Deliver, toggle burned captions or save a UTF-8 SRT. The recognizer works on one V1 shot at a time, before mixer effects. It does not transcribe overlay or soundtrack files.
 
-**Dialogue focus** — In Mixer, increase focus to emphasize the stereo center and reduce bass, high frequencies and low-level noise. It can attenuate off-center voices. It cannot separate speakers or remove centered music.
+**Dialogue focus** — In Audio, increase focus to emphasize the stereo center and reduce bass, high frequencies and low-level noise. It can attenuate off-center voices. It cannot separate speakers or remove centered music.
 
 **Frame tools** — Pause on the desired frame and open Deliver. AI upscale runs the bundled ESRGAN model in overlapping tiles and saves a 4× PNG. It may invent detail and take minutes. Use Back to cancel. Remove object lets you mark a small rectangle and reconstruct it from surrounding texture. Try uniform backgrounds first. Both operations work on the preview capture, with its resolution limits, and leave the timeline and source unchanged. Neither provides generative video editing.
 
@@ -71,7 +90,7 @@ The small video networks ship as GLSL. Run `python train_zoom.py` and `python tr
 - **Effects → Motion** compensates for translation using sparse patch matching. Stabilize estimates global shake with a crop. Track center follows a textured patch at the center of the initial frame. Play from the shot start. Seeks can reset the estimate and results can drift. Noise reduction combines a spatial filter with a motion-gated previous frame.
 - **Color → Import 3D LUT** reads normalized .cube tables with 2 to 33 samples per axis. The editor stores a private 8-bit copy, applies it after grading in the working RGB space and lets you mix the result. Test your LUT with a chart before delivery. No automatic log or camera conversion is applied.
 - **Inspector → Speed ramp** changes from the initial speed to the chosen end speed in up to 32 intervals. Pitch preservation is requested. This retimes existing frames without generating intermediate ones.
-- **Mixer → Add audio track at playhead** stacks another file with independent positioning, fades, EQ, level and compression. Extra tracks are managed in Mixer. The timeline displays only A1 and A2.
+- **Audio → Add audio track at playhead** stacks another file with independent positioning, fades, EQ, level and compression. Select an extra lane in Audio to display it below A1 and A2.
 
 Start with a short 720p test. Concurrent decoder capacity, GPU memory and processor speed limit simultaneous effects and tracks. AI preview can run much slower than real time. If an effect fails, turn it off before retrying.
 
@@ -80,7 +99,7 @@ Start with a short 720p test. Concurrent decoder capacity, GPU memory and proces
 - **Cut → Inspector → Detect scene cuts** scans the trimmed source on the device. Try Balanced first. Review the proposed source times, uncheck unwanted changes and choose **Add markers** or **Split selected**. Undo reverses the batch. Start with markers if your shot already has fades or titles because splitting copies those effects onto each new shot.
 - **Layers → Animate to end** now accepts intermediate keyframes. Seek inside the overlay, tap **Keyframe at playhead** and set its position, scale and opacity. Tap a listed time to return to a key. Ease slows at each key, Linear maintains a steady rate per segment and Hold changes values at the next key. The interpolation choice affects the entire overlay. Moving the overlay carries its keyframes along.
 - **Color → Qualifier** combines hue, saturation and luma limits. To target bright regions, leave hue range at zero, raise Luma min and adjust Range feather. Invert for the complementary selection. The window still limits the result. Add a correction to the same node to see the effect.
-- **Mixer** has separate three-band EQ and linked compression for the selected V1 clip and the A2 bed. Start with Speech, then compare with Reset. The compressor needs both a threshold below zero and a ratio above one. EQ precedes compression, volume and fades. Leave headroom when boosting EQ or mixing sources.
+- **Audio** has separate three-band EQ and linked compression for the selected V1 clip and the A2 bed. Start with Speech, then compare with Reset. The compressor needs both a threshold below zero and a ratio above one. EQ precedes compression, volume and fades. Leave headroom when boosting EQ or mixing sources.
 
 Scene detection compares color distributions and pixel changes. It samples every 150 ms or more on longer material, with at most 1800 samples. It can miss brief shots and dissolves or flag fast motion. Confirm placement visually before committing a cut. Analysis can take time on long-GOP footage.
 
@@ -89,17 +108,17 @@ Scene detection compares color distributions and pixel changes. It samples every
 - **Cut → Layers → Place at playhead** puts a media pool item over the main edit. Import adds a V1 copy too. Remove that copy from the timeline if you only want the source in the pool. Pick **Full frame** for B-roll with uninterrupted V1 sound or **Inset** for picture-in-picture.
 - Select an overlay from the list. Set the start position, size and opacity. Tap **Animate to end** to set a second transform. The default motion eases in and out. **Dissolve edges** fades the overlay into and out of the main picture. Use **Trim end here** or move the overlay to an empty position. It stops at the next overlay or the timeline end. V2 positions stay at absolute times when you trim V1.
 - **Effects** changes the selected main shot. Combine blur, sharpening, glow, color fringing, pixelation and moving grain. **Reset effects** keeps your color nodes.
-- **Mixer** adds a paired fade to the selected shot's original audio independently of music fades.
+- **Audio** adds a paired fade to the selected shot's original audio independently of music fades.
 - Compositing needs concurrent video decoding. If preview fails, disable V2 and compare. A disabled V2 track is omitted on export too.
 
 ## First edit
 
 1. Open PrismCut in landscape on Android 9 or later. At 1000 dp or wider you can keep both side panels open. Start with a short local H.264/AAC MP4.
-2. Tap **Import footage** and select one or more files. They appear in the media pool and on the timeline. Tap a pool entry or **Source** to set in and out points. Append, insert at the playhead or replace the selected shot. Use the project name at the top to rename the edit, create another project or switch between saved edits.
+2. Tap **Import footage** and select one or more files. They appear in the media pool and on the timeline. Tap a pool entry or **Browse sources** to set in and out points. Append, insert at the playhead or replace the selected shot. Use the project name at the top to rename the edit, create another project or switch between saved edits.
 3. Drag the playhead to a point inside a shot. **Split** makes two independently editable shots. **Trim in** removes the part before the playhead and **Trim out** removes the part after it. Use **Restore full length** to expose the entire source again. Moving or deleting a shot closes the gap. Scroll the tool row horizontally to reach the zoom and marker buttons.
-4. Open **Inspector** in **Cut** for framing, rotation, shot length, speed, a title or a fade through black. Split a clip if the title should only appear for part of it. Drag the ruler to seek when zoomed and drag the clip strip to pan. Tap a marker button at the same time position to remove the marker.
-5. In **Color**, the numbered buttons select serial correction nodes. Each enabled node processes the previous result. Tap **＋** to add another stage, up to six. Start with white balance, then adjust contrast and the four color wheels. Release a slider or wheel to refresh playback. The scope menu offers a histogram, luma waveform, RGB parade and vectorscope. All sample the displayed preview. **Curves** gives you three draggable points. **Qualifier** restricts the current node by hue, saturation and luma. **Window** masks the inside or outside of a soft ellipse. **Graded / Original** switches the preview only. Export always includes all enabled nodes. **Copy** and **Paste** transfer the active node. **Apply grade to all shots** copies the entire chain.
-6. In **Mixer**, adjust the shot volume or mute it. Pick one music file for A2, position it at the playhead, then adjust its volume and fades. It plays once and stops at the end of the sequence or the file, whichever comes first.
+4. Open **Inspector** in **Cut** for framing, rotation, shot length, speed, or a transition. Use Text for independent title ranges. Drag the ruler to seek when zoomed and drag the clip strip to pan. Tap a marker button at the same time position to remove the marker.
+5. In **Color**, the numbered buttons select serial correction nodes. Each enabled node processes the previous result. Tap **＋** to add another stage, up to six. Start with white balance, then adjust contrast and the four color wheels. Release a slider or wheel to refresh playback. The scope menu offers a histogram, luma waveform, RGB parade and vectorscope. All sample the displayed preview. **Curves** gives you three draggable points. **Qualifier** restricts the current node by hue, saturation and luma. **Window** masks the inside or outside of a soft ellipse. **Bypass grade** switches the preview only. Export always includes all enabled nodes. **Copy** and **Paste** transfer the active node. **Apply grade to all shots** copies the entire chain.
+6. In **Audio**, adjust the shot volume or mute it. Pick one music file for A2, position it at the playhead, then adjust its volume and fades. It plays once and stops at the end of the sequence or the file, whichever comes first.
 7. Select **Deliver**. Pick H.264 or H.265, a frame rate ceiling and a target bitrate or Auto. Pick landscape, vertical or square framing and the short edge in pixels. **Export movie** opens the Android file picker. Choose a new filename and keep the app open. The app writes a temporary MP4 to its cache and copies it to the destination. Leave space for both copies. Use **Save preview frame as PNG** for a still at viewer resolution.
 
 The **Photo** page imports stills, resizes and positions shots, grades the current frame and saves a PNG at the displayed preview resolution. It shares the timeline with Cut.
@@ -118,7 +137,7 @@ Project metadata is saved in private app storage. Media stays at its original lo
 
 ## Current limits
 
-- One base track with silent overlay lanes, source audio and additional audio tracks. Titles are single-line and attached to main shots. Main-track cuts have no cross-dissolve.
+- One base track with silent overlay lanes, source audio and additional audio tracks. Timed multiline titles can cross shots. Main-track cuts have no cross-dissolve.
 - SDR H.264 or H.265 with AAC in an MP4 render. Codec and resolution availability depend on Android's decoders, GPU and encoder. 2160 is a requested short edge. Try 720p first. The preview uses a short edge up to 720 pixels and frame grabs use the displayed surface.
 - The color wheels approximate lift, gamma, gain and offset with three tonal masks and a global adjustment. The histogram samples a downscaled surface. This is not a calibrated monitoring system.
 - There is no BRAW pipeline, Fusion, Fairlight, rotational or planar tracking, individual instance masks, professional HDR mastering, shared cloud project library, or DRP and DRA exchange.

@@ -56,6 +56,7 @@ final class Render {
         if(preview && p.resolution>720){w=w*720/p.resolution;h=h*720/p.resolution;}
         ArrayList<EditedMediaItem> list=new ArrayList<>();
         long[] starts=new long[p.cuts.size()+1],fades=new long[p.cuts.size()];
+        Clip[] shots=new Clip[p.cuts.size()];
         int index=0;
         for(Clip c:p.cuts){
             ArrayList<Effect> fx=new ArrayList<>();
@@ -85,9 +86,10 @@ final class Render {
             }catch(java.io.IOException e){throw new IllegalStateException("Remove or reimport missing LUT",e);}
             if(c.turn!=0)fx.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
             fx.add(Presentation.createForWidthAndHeight(w,h,c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
-            if(c.zoom!=100||c.panX!=0||c.panY!=0){
-                Matrix matrix=new Matrix();matrix.setScale(c.zoom*.01f,c.zoom*.01f);
-                matrix.postTranslate(c.panX*.01f,-c.panY*.01f);
+            if(c.flipX||c.flipY||!c.motion&&(c.zoom!=100||c.panX!=0||c.panY!=0)){
+                Matrix matrix=new Matrix();float scale=c.motion?1:c.zoom*.01f;
+                matrix.setScale(c.flipX?-scale:scale,c.flipY?-scale:scale);
+                if(!c.motion)matrix.postTranslate(c.panX*.01f,-c.panY*.01f);
                 fx.add((MatrixTransformation)time->matrix);
             }
             if(c.blur>0)fx.add(new GaussianBlur(c.blur*.5f));
@@ -108,6 +110,7 @@ final class Render {
                 },true));
             }
             list.add(item.build());
+            shots[index]=c.copy();
             fades[index]=Math.min(c.fade*1000L,c.duration()*500L);
             starts[index+1]=starts[index]+c.duration()*1000L; index++;
         }
@@ -139,17 +142,38 @@ final class Render {
             .setHdrMode(high?Composition.HDR_MODE_KEEP_HDR:Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
         List<Effect> finish=new ArrayList<>();
         if(overlay!=null)composition.setVideoCompositorSettings(overlay);
+        // Project-time movement also works after seeking or changing clip speed.
+        if(Arrays.stream(shots).anyMatch(c->c.motion||c.transition>=2&&c.fade>0)){
+            finish.add((MatrixTransformation)us->{
+                int k=Arrays.binarySearch(starts,us);
+                int i=Math.max(0,Math.min(shots.length-1,k<0?-k-2:k));
+                Clip shot=shots[i];
+                float[] frame=shot.camera(us-starts[i]);
+                float z=frame[0],x=frame[1],y=frame[2];
+                if(shot.transition>=2&&fades[i]>0){
+                    float enter=1-Math.max(0,Math.min(1,(us-starts[i])/(float)fades[i]));
+                    float exit=1-Math.max(0,Math.min(1,(starts[i+1]-us)/(float)fades[i]));
+                    float delta=enter*enter-exit*exit;
+                    if(shot.transition==2)x+=2*delta;
+                    else if(shot.transition==3)y-=2*delta;
+                    else z*=1+.6f*Math.abs(delta);
+                }
+                Matrix m=new Matrix();m.setScale(z,z);m.postTranslate(x,y);return m;
+            });
+        }
         if(Arrays.stream(fades).anyMatch(f->f>0)){
             RgbMatrix dip=(us,hdr)->{
                 int k=Arrays.binarySearch(starts,us);
                 int i=Math.max(0,Math.min(fades.length-1,k<0?-k-2:k));
                 float a=fades[i]==0?1:Math.min(1f,Math.max(0f,(float)Math.min(us-starts[i],starts[i+1]-us)/fades[i]));
-                return new float[]{a,0,0,0,0,a,0,0,0,0,a,0,0,0,0,1};
+                if(shots[i].transition==2||shots[i].transition==3)a=1;
+                float white=shots[i].transition==1?1-a:0;
+                return new float[]{a,0,0,0,0,a,0,0,0,0,a,0,white,white,white,1};
             };
             finish.add(dip);
         }
         List<Cue> lines=Cue.timeline(p);
-        if(p.burn&&!lines.isEmpty())finish.add(new OverlayEffect(Collections.singletonList(new Captions(lines))));
+        if(!(preview&&ctx instanceof Editor&&((Editor)ctx).page==7)&&(p.hasTitles()||p.burn&&!lines.isEmpty()))finish.add(new OverlayEffect(Collections.singletonList(new Captions(p,p.burn?lines:Collections.emptyList()))));
         if(!finish.isEmpty())composition.setEffects(new Effects(Collections.emptyList(),finish));
         return composition.build();
     }

@@ -20,7 +20,7 @@ final class Hdr {
         throw new IOException("Expected BT.2020 HLG or PQ video. Use SDR for this project.");
     }
     static int validate(Context context,Project p)throws IOException{
-        if(p.layered()||(p.burn&&!Cue.timeline(p).isEmpty()))throw new IOException("Disable overlays and burned captions first.");
+        if(p.hasTitles()||p.layered()||(p.burn&&!Cue.timeline(p).isEmpty()))throw new IOException("Disable text layers, overlays and burned captions first.");
         int type=0;
         for(Project.Clip c:p.cuts){
             if(c.ai||c.repair||c.still()||c.flow||c.motionMode+c.noise+c.fade+c.blur+c.grain+c.pixel+c.glow+c.fringe+c.sharpen>0||!c.title.isEmpty()||!c.lut.isEmpty())

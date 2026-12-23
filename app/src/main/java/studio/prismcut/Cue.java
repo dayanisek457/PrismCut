@@ -33,6 +33,35 @@ final class Cue {
         }
         return all;
     }
+    static long parseTime(String value){
+        String[] parts=value.split("[:,.]");
+        return ((Long.parseLong(parts[0])*60+Long.parseLong(parts[1]))*60+Long.parseLong(parts[2]))*1000+Long.parseLong(parts[3]);
+    }
+    static int importSrt(Project p,String raw){
+        java.util.regex.Pattern timing=java.util.regex.Pattern.compile("(\\d{1,3}:\\d\\d:\\d\\d[.,]\\d{3})\\s*-->\\s*(\\d{1,3}:\\d\\d:\\d\\d[.,]\\d{3}).*");
+        int count=0;
+        for(String block:raw.replace("\ufeff","").replace("\r","").split("\\n[ \\t]*\\n+")){
+            String[] lines=block.trim().split("\\n",3);
+            int i=lines.length>0&&lines[0].matches("\\d+")?1:0;
+            if(lines.length<=i+1)continue;
+            java.util.regex.Matcher m=timing.matcher(lines[i].trim());if(!m.matches())continue;
+            long a=parseTime(m.group(1)),b=parseTime(m.group(2)),at=0;
+            String value=block.trim().substring(block.trim().indexOf('\n',i==0?0:lines[0].length()+1)+1).trim();
+            if(value.isEmpty()||b<=a||a>=p.total()||value.length()>600)continue;
+            for(Project.Clip c:p.cuts){
+                long end=at+c.duration();
+                if(at>=b)break;
+                if(end>a){
+                    long first=c.sourceAt(Math.max(0,a-at)),last=Math.min(c.out,c.sourceAt(Math.min(b,end)-at));
+                    if(last>first)c.cues.add(new Cue(first,last,value));
+                }
+                at=end;
+            }
+            count++;
+        }
+        for(Project.Clip c:p.cuts)c.cues.sort(Comparator.comparingLong(q->q.from));
+        return count;
+    }
     static String stamp(long t){return String.format(Locale.ROOT,"%02d:%02d:%02d,%03d",t/3600000,t/60000%60,t/1000%60,t%1000);}
     static String srt(Project p){
         StringBuilder out=new StringBuilder();int i=0;

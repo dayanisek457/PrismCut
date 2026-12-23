@@ -1,23 +1,79 @@
 package studio.prismcut;
 import androidx.media3.effect.CanvasOverlay;
 import android.graphics.*;
-import java.util.List;
+import android.text.*;
+import java.util.*;
 
+/** The same canvas renderer is used by playback, export and the text inspector. */
 final class Captions extends CanvasOverlay {
+    final List<Title> titles=new ArrayList<>();
     final List<Cue> lines;
-    final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
-    Captions(List<Cue> entries){super(true);lines=entries;ink.setTypeface(Typeface.DEFAULT_BOLD);}
+    final Title caption;
+    final HashMap<String,Typeface> faces=new HashMap<>();
+    Captions(Project p,List<Cue> cues){
+        super(true);lines=cues;caption=p.caption.copy();
+        for(Title t:p.titles)if(!t.hidden)titles.add(t.copy());
+    }
     @Override public void onDraw(Canvas canvas,long us){
         canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);
-        int w=canvas.getWidth(),h=canvas.getHeight();
-        for(Cue cue:lines){
-            if(us/1000<cue.from)break;
-            if(us/1000>=cue.to)continue;
-            float size=h*.047f;ink.setTextSize(size);
-            size*=Math.min(1,w*.89f/Math.max(1,ink.measureText(cue.text)));ink.setTextSize(size);
-            float mid=w*.5f,y=h*.88f,r=ink.measureText(cue.text)/2+size*.35f;
-            ink.setColor(0xc0000000);canvas.drawRoundRect(mid-r,y-size*1.1f,mid+r,y+size*.38f,8,8,ink);
-            ink.setColor(Color.WHITE);ink.setTextAlign(Paint.Align.CENTER);canvas.drawText(cue.text,mid,y,ink);break;
+        long now=us/1000;
+        for(Title t:titles)if(t.visible(now))draw(canvas,t,now,faces,canvas.getWidth(),canvas.getHeight());
+        for(Cue q:lines){
+            if(q.from>now)break;
+            if(q.to<=now)continue;
+            caption.start=q.from;caption.end=q.to;caption.text=q.text;
+            draw(canvas,caption,now,faces,canvas.getWidth(),canvas.getHeight());break;
         }
+    }
+    static void draw(Canvas c,Title t,long now,Map<String,Typeface> faces,int w,int h){
+        if(t.text.isEmpty()||t.hidden||t.alpha==0)return;
+        float k=t.animate?t.fraction(now):0,px=w*(t.x+(t.endX-t.x)*k)*.01f,py=h*(t.y+(t.endY-t.y)*k)*.01f;
+        float em=h*(t.size+(t.endSize-t.size)*k)*.01f,alpha=t.alpha*.01f,scale=1;
+        String s=t.upper?t.text.toUpperCase(Locale.ROOT):t.text;
+        for(int i=0;i<2;i++){
+            int effect=i==0?t.enter:t.exit;if(effect==0)continue;
+            float a=t.phase(now,i==1),d=(1-a)*(1-a);
+            if(a>=1)continue;
+            if(effect==5){
+                int count=Math.round(s.codePointCount(0,s.length())*a);
+                s=s.substring(0,s.offsetByCodePoints(0,count));if(s.isEmpty())return;
+            }else{
+                alpha*=a;
+                if(effect==2)py+=d*h*.14f;
+                if(effect==3)px+=(i==0?-1:1)*d*w*.3f;
+                if(effect==4)scale*=1-.55f*d;
+            }
+        }
+        if(alpha<=0)return;
+        TextPaint p=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        Typeface base=Typeface.create(Title.faces[t.font],0);
+        if(!t.file.isEmpty()){
+            if(!faces.containsKey(t.file))try{faces.put(t.file,Typeface.createFromFile(t.file));}catch(RuntimeException e){faces.put(t.file,base);}
+            base=faces.get(t.file);
+        }
+        p.setTypeface(Typeface.create(base,(t.bold?1:0)|(t.italic?2:0)));p.setUnderlineText(t.under);
+        p.setLetterSpacing(t.spacing*.01f);p.setTextSize(em);
+        Layout.Alignment alignment=t.align==0?Layout.Alignment.ALIGN_NORMAL:t.align==2?Layout.Alignment.ALIGN_OPPOSITE:Layout.Alignment.ALIGN_CENTER;
+        int width=Math.max(1,Math.round(w*t.width*.01f));
+        StaticLayout layout=StaticLayout.Builder.obtain(s,0,s.length(),p,width).setIncludePad(false)
+            .setLineSpacing(0,1+t.leading*.01f).setAlignment(alignment).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build();
+        float left=width,right=0;
+        for(int n=0;n<layout.getLineCount();n++){left=Math.min(left,layout.getLineLeft(n));right=Math.max(right,layout.getLineRight(n));}
+        float pad=em*.24f,hh=layout.getHeight();
+        scale*=Math.min(1,h*.94f/(hh+pad*2));
+        int save=c.save();
+        c.translate(px,py);c.rotate(t.rotation);c.scale(scale,scale);c.translate(-width*.5f,-hh*.5f);
+        if(t.shade>0){
+            Paint b=new Paint(Paint.ANTI_ALIAS_FLAG);b.setColor(t.box);b.setAlpha(Math.round(alpha*t.shade*2.55f));
+            float r=t.round*.01f*em;
+            c.drawRoundRect(left-pad,-pad*.65f,right+pad,hh+pad*.65f,r,r,b);
+        }
+        if(t.outline>0){
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(em*t.outline*.02f);p.setStrokeJoin(Paint.Join.ROUND);
+            p.setColor(t.edge);p.setAlpha(Math.round(alpha*255));layout.draw(c);
+        }
+        p.setStyle(Paint.Style.FILL);p.setColor(t.ink);p.setAlpha(Math.round(alpha*255));
+        if(t.shadow>0)p.setShadowLayer(em*.09f,em*.035f,em*.055f,Color.argb(Math.round(t.shadow*alpha*2.55f),0,0,0));
+        layout.draw(c);c.restoreToCount(save);
     }
 }

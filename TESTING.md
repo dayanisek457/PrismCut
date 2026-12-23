@@ -85,3 +85,16 @@ Run the optional simulated gesture suite with `./gradlew -I verification/gesture
 For device acceptance on the Oppo Pad 3 Pro, repeat drag, release, cancellation and rapid successive adjustments during paused playback. Check the graded preview against export after each gesture. Try both orientations of a high-resolution source, save and cancel a 4× still, then reopen the project and try the same controls. Check Local diagnostics after any app exit. A synthetic gesture test cannot validate the Android 17 driver.
 
 The same API 34 touch regression test failed the pre-fix control attachment assertion and passed after the change. This reproduces the view lifecycle defect, without proving it was the only cause of an Android 17 app exit. A separate 5120 × 2880 RGB pattern was written with a 16 MB JVM heap and decoded with Pillow. All channels matched the original pattern pixel for pixel. This memory test covers only the PNG writer. The full editor, frame capture and inference runtime require additional memory.
+
+## 0.9.0 editing checks
+
+The optional API 34 suite also draws the Cut, Audio and Text workspaces, verifies the project name is visible, checks the Media3 caption bitmap before and after the cue, exercises animation presets, drags a title on the timeline and tests audio splitting. The regular suite covers title serialization, migration, SRT timing across cuts and speed changes, animated framing, output ratios and automatic highlights.
+
+On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
+
+1. Open a 0.8.1 edit, confirm legacy titles still display, then add a two-line title with accents and an emoji across a cut. Try an imported font, stroke, background, animation and rotation. Compare a paused frame in Text, Cut and the saved SDR movie. Confirm transparency after the last frame.
+2. Drag the selected title in the viewer, drag and trim its timeline bar, undo and redo. Rotate the device during a gesture. Check that the selected layer and project survive reopening. Try overlapping layers, then change their stacking order.
+3. Import a UTF-8 SRT with a cue crossing a split. Modify the clip speed and verify source synchronization. Style and burn the cues, then export SRT. Disable burn and confirm the cues remain editable.
+4. Insert a freeze at a non-keyframe, change its length, mirror the image and try each transition. Check clock and audio sync around the splice. Generate a highlights project and open the original again.
+5. Extract audio, check for double sound, split and trim the new lane, mix two generated sounds and try an installed offline voice in airplane mode. Reopen and check all generated files.
+6. Export a short portrait 4:5 file and a 16:9 movie. Check the resolution, audio and share chooser. Verify an incompatible HDR export explains which layers to disable. Repeat the color and upscaling tests above.
