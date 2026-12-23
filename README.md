@@ -1,8 +1,25 @@
 # PrismCut for Android
 
-PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
+PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.12.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.13.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+
+## Installing PrismCut Next 0.13.0
+
+This release uses a new signing certificate and the package `studio.prismcut.next`. It installs alongside 0.12.0. Keep the existing app and its data. Local snapshots require the original installation. For a simple edit, export legacy timeline XML from 0.12.0, import the original videos into Next and open the XML in Deliver. Keep a rendered reference because graphics, grading, audio changes and effects do not transfer.
+
+## New in 0.13.0
+
+| Tool | Workflow | Limits |
+|---|---|---|
+| Cut → Angles | Pick Sync by audio, select a reference and up to three other cameras. Review the proposed offsets, then use Live grid. | Compares the first 45 seconds in 10 ms steps within ±15 seconds. Requires distinct shared sound. It does not compensate for clock drift. All selected videos must cover the rest of the shot. Use fewer angles if hardware decoding fails. |
+| Polygon mask | Set a seed, switch Tracking to Deform vertices and track in either direction. | Eight local motion estimates with translation fallback. Check occlusion, crossing edges and scene cuts by hand. |
+| Custom graph → Merge | Select a video for B and enter the starting millisecond. Use different inputs on subsequent merges. | Silent, fitted to the frame, sampled at up to 1920 pixels on the long edge. The final frame holds. Extra decoding can stall playback. No guaranteed simultaneous input count. |
+| Audio → Live submix | Turn on the experimental mixer and choose group processing. An internal eight-channel path sums four stereo pairs and applies each group's EQ and compressor before the stereo master. | Use mono or stereo clips with sound and audio lanes starting at zero. Delayed lanes and stills bypass the effect and require turning it off before exporting the mix. No hardware sends, routing between groups or surround output. |
+| HDR → Monitor | Show the PQ patches and enter new meter readings after adjustment to see target errors. | Measured values are supplied manually. This does not certify display accuracy or test gamut. |
+| Deliver → Read .prproj or .drp cuts | Import all original videos by unique filename first. Set the exact integer FPS for Resolve. Open a single simple sequence and confirm the proposed copy. | Experimental read-only extraction. One contiguous track of normal-speed video cuts. Skips effects and audio edits. Does not recreate bins, source timecodes, compound clips, grades, transitions or native exports. Review all trims. |
+
+Format research for the import experiments includes [drpkit](https://higuchiki.github.io/drpkit/file-format/) and [Premiere XML object references](https://github.com/geekshootjack/re-prproj). The tests use artificial examples. Desktop interchange has not been validated.
 
 ## New in 0.12.0
 

@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
-    <application android:theme="@style/Studio" android:label="PrismCut" android:icon="@drawable/prism" android:allowBackup="false" android:largeHeap="true" android:hardwareAccelerated="true">
+    <application android:theme="@style/Studio" android:label="PrismCut Next" android:icon="@drawable/prism" android:allowBackup="false" android:largeHeap="true" android:hardwareAccelerated="true">
         <activity android:name=".Editor" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

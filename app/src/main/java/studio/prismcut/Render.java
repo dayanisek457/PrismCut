@@ -56,6 +56,7 @@ final class Render {
     }
     static Composition graph(android.content.Context ctx,Project p,boolean bypass,boolean preview,int bus){
         boolean audioOnly=bus>=0;
+        boolean live=p.studio.liveMix&&(bus<0||bus==4)&&Submix.supported(p);
         EditedMediaItemSequence.Builder sound=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
         boolean high=p.hdr&&(!preview||p.monitor);
         int w=p.width(),h=p.height();
@@ -108,7 +109,7 @@ final class Render {
             }
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out)).setRemoveVideo(audioOnly)
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
-                .setEffects(new Effects(c.still()?Collections.emptyList():audio(ctx,c,p.studio.gain(c,c.gain),c.out-c.in,c.soundFade),fx));
+                .setEffects(new Effects(c.still()?Collections.emptyList():Submix.route(audio(ctx,c,p.studio.gain(c,c.gain),c.out-c.in,c.soundFade),c.bus,live),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
             if(c.speed!=100||c.endRate!=0){
                 Ramp ramp=new Ramp(c);long first=c.in,last=c.out;
@@ -144,7 +145,7 @@ final class Render {
             }
             EditedMediaItem bg=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
                 .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(music,Collections.emptyList())).build();
+                .setEffects(new Effects(Submix.route(music,song.bus,live),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(p.musicStart>0)track.addGap(p.musicStart*1000L);
             tracks.add(track.addItem(bg).build());
@@ -154,7 +155,7 @@ final class Render {
             long len=Math.min(p.total()-bed.at,song.out-song.in);
             EditedMediaItem extra=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
                 .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(audio(ctx,song,p.studio.gain(song,song.gain),len,song.soundFade),Collections.emptyList())).build();
+                .setEffects(new Effects(Submix.route(audio(ctx,song,p.studio.gain(song,song.gain),len,song.soundFade),song.bus,live),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder lane=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(bed.at>0)lane.addGap(bed.at*1000L);
             tracks.add(lane.addItem(extra).build());
@@ -163,6 +164,7 @@ final class Render {
             .setHdrMode(high?Composition.HDR_MODE_KEEP_HDR:Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
         int[] eq=p.studio.fx[audioOnly?bus:4];
         List<AudioProcessor> post=new ArrayList<>();
+        if(live)post.add(new Submix(p.studio));
         if(!Arrays.equals(eq,new int[5]))post.add(new StripProcessor(eq));
         if(audioOnly)return composition.setEffects(new Effects(post,Collections.emptyList())).build();
         List<Effect> finish=new ArrayList<>();

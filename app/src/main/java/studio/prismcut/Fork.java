@@ -72,8 +72,16 @@ final class Fork implements GlEffect {
         }
         final Context context;
         final Map<String,Integer> images=new HashMap<>();
+        final Map<String,Plate> movies=new HashMap<>();
+        int source(Routing.Step step,long time)throws Exception{
+            String id=layer.plates.get(step.node);
+            if(!Plate.video(id))return images.getOrDefault(id,textures[step.b]);
+            Plate movie=movies.get(id);
+            if(movie==null){movie=new Plate(context,id);movies.put(id,movie);}
+            return movie.texture(Math.max(0,time/1000-layer.at),w,h);
+        }
         void loadImage(String path)throws Exception{
-            if(path==null||images.containsKey(path))return;
+            if(path==null||Plate.video(path)||images.containsKey(path))return;
             Uri uri=Uri.parse(path);
             ImageDecoder.Source src="file".equals(uri.getScheme())?ImageDecoder.createSource(new java.io.File(uri.getPath())):ImageDecoder.createSource(context.getContentResolver(),uri);
             Bitmap image=ImageDecoder.decodeBitmap(src,(decoder,info,source)->{
@@ -97,6 +105,7 @@ final class Fork implements GlEffect {
             }catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
         void free()throws Exception{
+            for(Plate movie:movies.values())movie.close();movies.clear();
             for(int tex:images.values())GlUtil.deleteTexture(tex);images.clear();
             for(int i=0;i<count;i++){
                 if(fb[i]!=0)GlUtil.deleteFbo(fb[i]);
@@ -151,7 +160,7 @@ final class Fork implements GlEffect {
                             int[] params=Anim.sample(s.node,layer.animation.get(s.node),Math.max(0,time/1000-layer.at));
                             if(s.node[0]==Routing.MERGE){
                                 merge.setFloatsUniform("mixMode",new float[]{s.node[Routing.MODE],params[2]*.01f});
-                                merge.setSamplerTexIdUniform("other",images.getOrDefault(layer.plates.get(s.node),textures[s.b]),1);draw(merge,textures[s.a]);
+                                merge.setSamplerTexIdUniform("other",source(s,time),1);draw(merge,textures[s.a]);
                             }else effect(params,s.axis,textures[s.a]);
                         }
                         GlUtil.focusFramebufferUsingCurrentContext(saved[0],w,h);

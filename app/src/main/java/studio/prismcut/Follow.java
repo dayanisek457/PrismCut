@@ -37,6 +37,37 @@ final class Follow {
         for(int i=0;i<16;i++){out[i]+=i%2==0?dx:dy;if(out[i]<0||out[i]>1000)return null;}
         return out;
     }
+    static int[] deform(int[] old,int[] next,int[] points){
+        int[] global=advance(old,next,points);
+        if(global==null)return null;
+        int[] out=global.clone();Motion flow=new Motion();
+        for(int i=0;i<16;i+=2){
+            int x=points[i]*127/1000,y=points[i+1]*127/1000;
+            if(x<13||y<13||x>114||y>114)continue;
+            int[] d=flow.match(old,next,x,y);if(d==null)continue;
+            x+=d[0];y+=d[1];if(x<13||y<13||x>114||y>114)continue;
+            int[] back=flow.match(next,old,x,y);
+            if(back==null||Math.abs(back[0]+d[0])+Math.abs(back[1]+d[1])>1)continue;
+            for(int j=0;j<2;j++){
+                int k=i+j,local=points[k]+Math.round(d[j]*1000f/127);
+                if(Math.abs(local-global[k])<=42)out[k]=Math.round(.8f*local+.2f*global[k]);
+            }
+        }
+        // Reject abrupt edge collapses and flips that create unstable masks.
+        for(int i=0;i<16;i+=2){
+            int j=(i+2)%16;
+            double prior=Math.hypot(points[i]-points[j],points[i+1]-points[j+1]);
+            double length=Math.hypot(out[i]-out[j],out[i+1]-out[j+1]);
+            if(length<prior*.55||length>prior*1.6)return global;
+        }
+        if(area(out)*area(points)<=0)return global;
+        return out;
+    }
+    static double area(int[] p){
+        double a=0;
+        for(int i=0;i<16;i+=2)a+=p[i]*p[(i+3)%16]-p[i+1]*p[(i+2)%16];
+        return a;
+    }
     static void scan(Editor e,Layer l,int direction){
         long start=e.p.cursor-l.at;
         if(start<0||start>=l.clip.duration()||l.clip.still()){e.toast("Seek inside a video overlay");return;}
@@ -52,7 +83,7 @@ final class Follow {
                 m.setDataSource(e,Uri.parse(l.clip.uri));int[] old=frame(m,l.clip.in+start),shape=seed;
                 for(long i=100;i<=len&&!stop.get();i+=100){
                     long t=start+i*direction;int[] next=frame(m,l.clip.in+t);
-                    shape=advance(old,next,shape);if(shape==null)break;
+                    shape=r.deform?deform(old,next,shape):advance(old,next,shape);if(shape==null)break;
                     keys.put(t,shape);old=next;progress.accept((int)(i*100/len));
                 }
             }finally{m.release();}

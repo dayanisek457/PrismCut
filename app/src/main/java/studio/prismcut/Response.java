@@ -31,4 +31,28 @@ final class Response {
             }catch(Exception ex){e.toast("Use five increasing readings within 25% of target. Black must be 0–2 nits.");}
         });
     }
+
+    static String report(float[] readings){
+        if(readings.length!=5)throw new IllegalArgumentException();
+        StringBuilder text=new StringBuilder();float worst=0;
+        for(int i=0;i<5;i++){
+            float v=readings[i];if(!Float.isFinite(v)||v<0||v>10000)throw new IllegalArgumentException();
+            if(i==0){text.append("Black   ").append(v).append(" nits\n");continue;}
+            float error=(v/reference[i]-1)*100;worst=Math.max(worst,Math.abs(error));
+            text.append(String.format(java.util.Locale.US,"%.0f → %.2f nits   %+.1f%%\n",reference[i],v,error));
+        }
+        return text.append(String.format(java.util.Locale.US,"\nMaximum relative error %.1f%% above black. This is a luminance check only.",worst)).toString();
+    }
+    static void check(Editor e){
+        try{
+            if(!e.p.patches||Hdr.validate(e,e.p)!=MediaFormat.COLOR_TRANSFER_ST2084){e.toast("Show PQ reference patches first");return;}
+        }catch(Exception ex){e.error("PQ preview unavailable",ex);return;}
+        e.input("Measured nits after correction · five values","",raw->{
+            try{
+                String[] parts=raw.split("[, ]+");float[] measured=new float[parts.length];
+                for(int i=0;i<parts.length;i++)measured[i]=Float.parseFloat(parts[i]);
+                new android.app.AlertDialog.Builder(e).setTitle("PQ luminance check").setMessage(report(measured)).setPositiveButton("Done",null).show();
+            }catch(Exception ex){e.toast("Enter five valid luminance readings");}
+        });
+    }
 }

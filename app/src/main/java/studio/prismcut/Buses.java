@@ -24,13 +24,17 @@ final class Buses {
     }
     static void panel(Editor e,int bus){
         Studio studio=e.p.studio;
+        boolean supported=Submix.supported(e.p);
+        e.full(e.side,studio.liveMix?(supported?"Live submix   ·   On":"Live submix   ·   Bypassed"):"Live submix   ·   Off",
+            ()->e.change(()->studio.liveMix=!studio.liveMix),studio.liveMix&&supported?ACTIVE:BUTTON);
+        e.hint(e.side,"Experimental stereo groups. Use mono/stereo video with audio tracks starting at zero. Stills or delayed tracks bypass live group effects.");
         e.full(e.side,"Output processing   ·   "+(studio.output==4?"Master":Studio.groups[studio.output]),()->{
             String[] names=Arrays.copyOf(Studio.groups,5);names[4]="Master";
             e.type.pick("Choose processing target",names,i->{studio.output=i;e.inspector(false);});
         },BUTTON);
         int target=studio.output;
         int[] v=studio.fx[target];
-        e.hint(e.side,target==4?"Master EQ and compression follow the mix.":"Group processing applies to stem export and bounce. Bounce to hear it in the mix.");
+        e.hint(e.side,target==4?"Master EQ and compression follow the mix.":studio.liveMix&&supported?"Group EQ and compression follow the group sum.":"Group processing applies to stem export and bounce.");
         e.slider("Low 120 Hz",-12,12,v[0],x->v[0]=x);
         e.slider("Mid 1.2 kHz",-12,12,v[1],x->v[1]=x);
         e.slider("High 6.5 kHz",-12,12,v[2],x->v[2]=x);

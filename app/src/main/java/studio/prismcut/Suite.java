@@ -23,14 +23,10 @@ final class Suite {
         LinearLayout l=e.box(false,PANEL);ScrollView scroll=new ScrollView(e);scroll.addView(l);
         AlertDialog dialog=new AlertDialog.Builder(e).setTitle("Switch angle at "+Timeline.time(p.cursor)).setView(scroll).setNegativeButton("Close",null).create();
         e.hint(l,"Set each source time at this playhead in milliseconds. Tap a camera to replace the rest of the selected shot. Extract the master audio first for continuous sound.");
-        if(list.size()>1)e.full(l,"Live switch   ·   A / B",()->{
-            dialog.dismiss();
-            String[] names=list.stream().map(c->c.name).toArray(String[]::new);
-            e.type.pick("Camera A and monitor audio",names,a->e.type.pick("Camera B",names,b->{
-                if(a==b){e.toast("Choose two different cameras");return;}
-                new Live(e,list.get(a),list.get(b)).open();
-            }));
-        },ACTIVE);
+        if(list.size()>1){
+            e.full(l,"Sync by audio",()->{dialog.dismiss();Sync.choose(e,list,true);},BUTTON);
+            e.full(l,"Live grid   ·   2–4 angles",()->{dialog.dismiss();Sync.choose(e,list,false);},ACTIVE);
+        }
         for(Clip c:list){
             long offset=p.studio.sync.getOrDefault(c.uri,c.in);
             LinearLayout r=e.row(l);ImageView img=new ImageView(e);img.setImageBitmap(e.thumbs.get(c.uri));e.add(r,img,88,56,0);
@@ -121,6 +117,7 @@ final class Suite {
         },ACTIVE);
         if(r.keys.isEmpty())return;
         if(!l.clip.still()){
+            e.full(e.side,r.deform?"Tracking   ·   Deform vertices":"Tracking   ·   Translate",()->e.change(()->r.deform=!r.deform),r.deform?ACTIVE:BUTTON);
             LinearLayout scan=e.row(e.side);
             e.button(scan,"Track back",()->Follow.scan(e,l,-1),BUTTON,1);
             e.button(scan,"Track forward",()->Follow.scan(e,l,1),ACTIVE,1);
@@ -177,11 +174,12 @@ final class Suite {
         if(uri==null)return;
         Project p=e.p;
         e.pro.run("Project exchange",(stop,progress)->{
-            if(request==24||request==25){
+            if(request==24||request==25||request==26){
                 ByteArrayOutputStream b=new ByteArrayOutputStream();
                 try(InputStream s=e.getContentResolver().openInputStream(uri)){
                     byte[] buf=new byte[32768];int n;while((n=s.read(buf))!=-1){if(b.size()+n>16000032)throw new IOException("Snapshot too large");b.write(buf,0,n);}
                 }
+                if(request==26){Project q=new NativeEdit().load(b.toByteArray(),p);return ()->new AlertDialog.Builder(e).setTitle(q.name).setMessage(q.cuts.size()+" cuts · "+Timeline.time(q.total())+"\nCheck frame rate, source trims and timing. Camera sound only.").setPositiveButton("Create copy",(d,i)->e.pro.save(q)).setNegativeButton("Cancel",null).show();}
                 if(request==25){Project edit=Conform.read(b.toString("UTF-8"),p);return ()->e.pro.save(edit);}
                 Project q=Exchange.unpack(b.toByteArray(),secret());q.name+=" · Restored";return ()->e.pro.save(q);
             }

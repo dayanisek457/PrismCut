@@ -126,3 +126,12 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 - Route one source to Dialogue and one to Music. Attach distinct EQ curves, export each group, and verify isolation, duration and starting gaps. Bounce Music to Direct and check that Music mutes. Listen for clipping and AAC priming delay. Compare the master M4A and MP4 soundtrack.
 - Reset all monitor corrections. Log external meter readings before and after a PQ fit with adaptive brightness off. Verify the exported file remains unchanged. Record the panel, mode, brightness and ambient light.
 - Test a 25 fps V1 sequence in Premiere and Resolve using legacy Final Cut XML. Match pool names, then compare every boundary and source frame. Separately try gaps, multiple video tracks and conflicting names. Keep original projects until relink and playback have been verified.
+
+## 0.13.0 verification on the target tablet
+
+1. Install Next alongside PrismCut. Check that the old projects still open in the original app. Relink a short XML timeline in Next.
+2. Test the same event recorded on four cameras. Compare suggested offsets against a clap. Check a repeated beat, silent input and unrelated recordings. Open two, three and four views. Monitor for drift and watch for decoder failures on resume.
+3. Compare rigid and deformable mask keys on a turning subject. Inspect vertices where the subject disappears. Merge two separate videos into an overlay using two Merge nodes and check the last frame and seek behavior in preview and export.
+4. Send two overlapping voices to the same group. Compare threshold response with separate groups, then test solo, mute and master limiting. Compare preview, MP4 and M4A and listen for clipping. Add a delayed track and confirm the bypass warning.
+5. On a calibrated reference setup, independently measure the five PQ patches. Check reported errors with a calculator. This cannot replace a display characterization.
+6. Import real single-track, integer-rate, cuts-only PRPROJ and DRP test projects whose files have unique names. Compare all source and edit boundaries with the desktop sequence, including nonzero first-frame timecode. Treat any differences as a failed conform.

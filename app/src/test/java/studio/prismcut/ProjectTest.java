@@ -510,4 +510,60 @@ public class ProjectTest {
         assertEquals(90,Anim.sample(v,copy.animation.get(v),4200)[3]);
         Routing.remove(copy,0);assertTrue(copy.animation.isEmpty());
     }
+    @Test public void cameraSyncRejectsAmbiguousSignals(){
+        double[] a=new double[900],b=new double[1100];java.util.Random r=new java.util.Random(43);
+        for(int i=0;i<a.length;i++){a[i]=r.nextDouble()*4;b[i+81]=a[i]*.7+3;}
+        assertEquals(81,Sync.lag(a,b));assertEquals(-81,Sync.lag(b,a));
+        assertEquals(Integer.MIN_VALUE,Sync.lag(new double[900],b));
+        for(int i=0;i<900;i++)a[i]=i%30;
+        assertEquals(Integer.MIN_VALUE,Sync.lag(a,a));
+    }
+    @Test public void shapeChangesWithLocalMotion()throws Exception{
+        int[] a=new int[16384],b=a.clone();java.util.Random r=new java.util.Random(12);
+        for(int i=0;i<a.length;i++)a[i]=r.nextInt(256);
+        for(int y=0;y<128;y++)for(int x=0;x<124;x++)b[y*128+x+(x>80?4:1)]=a[y*128+x];
+        int[] p=Follow.deform(a,b,Roto.DEFAULT);assertNotNull(p);assertTrue(p[4]-p[0]>500);
+        Roto original=new Roto(),copy=new Roto();original.deform=true;copy.read(original.json());assertTrue(copy.deform);
+    }
+    @Test public void movieMergePersists()throws Exception{
+        Layer l=new Layer(demo().current(),0);int[] m=Routing.add(Routing.MERGE,0);l.route.add(m);l.output=1;
+        String id=Plate.encode("content://example/video",600,2000);l.plates.put(m,id);
+        Layer copy=new Layer(l.json());assertEquals(id,copy.plates.get(copy.route.get(0)));
+        assertEquals(1999L,Plate.position(600,2000,3100));assertEquals(1200L,Plate.position(600,2000,600));
+    }
+    @Test public void audioPairsDoNotCross()throws Exception{
+        Project p=demo();p.studio.liveMix=true;assertTrue(Project.load(p.save()).studio.liveMix);
+        java.nio.ByteBuffer src=java.nio.ByteBuffer.allocate(4).putShort((short)3000).putShort((short)-6000);
+        java.nio.ByteBuffer pairs=java.nio.ByteBuffer.allocate(16);
+        src.flip();new Submix(2).process(src,pairs,2,false);
+        assertEquals(3000,pairs.getShort(8));assertEquals(0,pairs.getShort(0));assertEquals(0,pairs.getShort(12));
+        pairs.putShort(4,(short)1200);java.nio.ByteBuffer out=java.nio.ByteBuffer.allocate(4);
+        Submix sum=new Submix(p.studio);sum.resetStrips(48000);pairs.flip();sum.process(pairs,out,8,false);
+        assertEquals(4200,out.getShort(0));assertEquals(-6000,out.getShort(2));
+        p.audio.add(new Bed(p.current().copy(),1000));assertFalse(Submix.supported(p));
+    }
+    @Test public void premiereReadOnlyCut()throws Exception{
+        String xml="<PremiereData><Sequence/><VideoClipTrackItem ObjectID='1'><TrackItem><End>254016000000</End></TrackItem><SubClip ObjectRef='2'/></VideoClipTrackItem><SubClip ObjectID='2'><Clip ObjectRef='3'/></SubClip><VideoClip ObjectID='3'><Clip><InPoint>508032000000</InPoint><Source ObjectRef='4'/></Clip></VideoClip><VideoMediaSource ObjectID='4'><Media ObjectURef='abc'/></VideoMediaSource><Media ObjectUID='abc'><FilePath>/folder/One</FilePath></Media></PremiereData>";
+        java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+        try(java.util.zip.GZIPOutputStream gzip=new java.util.zip.GZIPOutputStream(data)){gzip.write(xml.getBytes("UTF-8"));}
+        Project edit=new NativeEdit().load(data.toByteArray(),demo());
+        assertEquals(2000,edit.current().in);assertEquals(1000,edit.total());
+    }
+    @Test public void resolveReadOnlyCut()throws Exception{
+        String xml="<Sm2SequenceContainer><VideoTrackVec><ListMgt::Sm2TiVideoClip><Name>One</Name><Start>86400</Start><In>25</In><Duration>75</Duration></ListMgt::Sm2TiVideoClip></VideoTrackVec></Sm2SequenceContainer>";
+        java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+        try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(data)){
+            zip.putNextEntry(new java.util.zip.ZipEntry("SeqContainer/one.xml"));zip.write(xml.getBytes("UTF-8"));zip.closeEntry();
+        }
+        Project p=demo();p.fps=25;Project edit=new NativeEdit().load(data.toByteArray(),p);
+        assertEquals(1000,edit.current().in);assertEquals(3000,edit.total());
+    }
+    @Test public void boundedNativeReader()throws Exception{
+        try{NativeEdit.read(new java.io.ByteArrayInputStream(new byte[101]),100);fail();}catch(java.io.IOException expected){}
+        try{NativeEdit.parse("<!DOCTYPE x><x/>".getBytes("UTF-8"));fail();}catch(java.io.IOException expected){}
+    }
+    @Test public void meterReport(){
+        assertTrue(Response.report(new float[]{0,105,203,400,900}).contains("10.0%"));
+        try{Response.report(new float[]{1,2,Float.NaN,4,5});fail();}catch(IllegalArgumentException expected){}
+    }
 }

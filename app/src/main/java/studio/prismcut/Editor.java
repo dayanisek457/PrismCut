@@ -388,7 +388,7 @@ public final class Editor extends Activity {
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if(kind==25||kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
+        if(kind==26||kind==25||kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
         else if(kind==MUSIC||kind==16)intent.setType("audio/*");
         else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -508,7 +508,7 @@ public final class Editor extends Activity {
             catch(Exception ex){error("Audio export unavailable",ex);}
             return;
         }
-        if(request>=22&&request<=25){suite.document(request,data.getData());return;}
+        if(request>=22&&request<=26){suite.document(request,data.getData());return;}
         if(request==21){if(data.getData()!=null)pro.write(data.getData());return;}
         if(request==19){type.font(data.getData());return;}
         if(request==20){type.subtitles(data.getData());return;}
@@ -650,13 +650,29 @@ public final class Editor extends Activity {
         selectedPass=Math.max(0,Math.min(selectedPass,l.route.size()-1));
         for(int i=0;i<l.route.size();i++){
             int index=i;int[] n=l.route.get(i);
-            String link=" ← "+n[9]+(n[0]==6?" + "+(l.plates.containsKey(n)?"Image":n[10]):"");
+            String link=" ← "+n[9]+(n[0]==6?" + "+(l.plates.containsKey(n)?Plate.label(l.plates.get(n)):n[10]):"");
             full(side,nodeName(l,i+1)+link+(n[1]==0?"":" · Off"),()->{selectedPass=index;inspector(false);},selectedPass==index?ACTIVE:BUTTON);
         }
         int[] v=l.route.get(selectedPass);
         full(side,"Input A   ←   "+nodeName(l,v[9]),()->connect(l,selectedPass,"Input A",i->v[9]=i),BUTTON);
         if(v[0]==6){
-            full(side,"Input B   ←   "+(l.plates.containsKey(v)?"Image":nodeName(l,v[10])),()->connect(l,selectedPass,"Input B",i->{l.plates.remove(v);v[10]=i;}),BUTTON);
+            full(side,"Input B   ←   "+(l.plates.containsKey(v)?Plate.label(l.plates.get(v)):nodeName(l,v[10])),()->connect(l,selectedPass,"Input B",i->{l.plates.remove(v);v[10]=i;}),BUTTON);
+            full(side,"Use video as B",()->{
+                ArrayList<Clip> videos=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+                for(Clip c:p.bin)if(!c.still()){videos.add(c);names.add(c.name);}
+                if(videos.isEmpty()){toast("Import video first");return;}
+                type.pick("Video B · silent, fitted to frame",names.toArray(new String[0]),i->{
+                    Clip c=videos.get(i);
+                    input("Video B start in milliseconds",Long.toString(c.in),value->{
+                        try{
+                            long start=Long.parseLong(value);
+                            if(start<0||start>=c.length)throw new NumberFormatException();
+                            change(()->l.plates.put(v,Plate.encode(c.uri,start,c.length)));
+                        }catch(NumberFormatException ex){toast("Choose a start inside this video");}
+                    });
+                });
+            },BUTTON);
+            if(Plate.video(l.plates.get(v)))hint(side,"Experimental. Last frame holds. Extra video decoding can slow preview. Use an overlay track for smoother playback.");
             full(side,"Use pool image as B",()->{
                 ArrayList<Clip> images=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
                 for(Clip c:p.bin)if(c.still()){images.add(c);names.add(c.name);}
@@ -1190,6 +1206,8 @@ public final class Editor extends Activity {
             full(side,"Save project snapshot",()->suite.send(false),BUTTON);
         }
         full(side,"Open project snapshot",()->pick(24),BUTTON);
+        full(side,"Read .prproj or .drp cuts",()->pick(26),BUTTON);
+        hint(side,"Experimental. One contiguous sequence only. For Resolve, set FPS first. Match original filenames. Effects and audio edits are skipped.");
         full(side,"Import timeline XML  ·  V1",()->pick(25),BUTTON);
         hint(side,"Import source videos into the pool first. XML restores cuts only. Original clip sound follows the cuts.");
         hint(side,"Snapshots require this installation and the original media. XML carries video cuts only.");
@@ -1354,6 +1372,7 @@ public final class Editor extends Activity {
                 if(p.response==null)Response.enter(this);else{p.response=null;preview();inspector(false);}
             },p.response==null?BUTTON:ACTIVE);
             hint(side,"Reset before measuring all five patches. Verify again with the meter. Preview only.");
+            full(side,"Check measured PQ output",()->Response.check(this),BUTTON);
             full(side,"Reset monitor",()->{p.response=null;p.red=p.green=p.blue=1000;preview();inspector(false);},BUTTON);
         }
         full(side,p.metadata?"PQ metadata   ·   On":"PQ metadata   ·   Off",()->change(()->p.metadata=!p.metadata),p.metadata?ACTIVE:BUTTON);
@@ -1407,6 +1426,9 @@ public final class Editor extends Activity {
     void render(Uri to){render(to,p,null);}
     void render(Uri to,Project source,Runnable done){render(to,source,done,-1);}
     void render(Uri to,Project source,Runnable done,int bus){
+        if(source.studio.liveMix&&(bus<0||bus==4)&&!Submix.supported(source)){
+            toast("Live group effects bypassed. Turn off live submix before exporting.");return;
+        }
         Diagnostics.operation="Video export";release();
         try{
             final int expected=source.hdr?Hdr.validate(this,source):0;
