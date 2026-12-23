@@ -52,6 +52,11 @@ final class Render {
         return new OverlayEffect(Collections.singletonList(BitmapOverlay.createStaticBitmapOverlay(bitmap,settings)));
     }
     static Composition graph(android.content.Context ctx,Project p, boolean bypass, boolean preview){
+        return graph(ctx,p,bypass,preview,-1);
+    }
+    static Composition graph(android.content.Context ctx,Project p,boolean bypass,boolean preview,int bus){
+        boolean audioOnly=bus>=0;
+        EditedMediaItemSequence.Builder sound=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
         boolean high=p.hdr&&(!preview||p.monitor);
         int w=p.width(),h=p.height();
         if(preview && p.resolution>720){w=w*720/p.resolution;h=h*720/p.resolution;}
@@ -60,7 +65,11 @@ final class Render {
         Clip[] shots=new Clip[p.cuts.size()];
         int index=0;
         for(Clip c:p.cuts){
+            if(audioOnly&&(c.still()||bus<4&&c.bus!=bus)){
+                sound.addGap(c.duration()*1000L);continue;
+            }
             ArrayList<Effect> fx=new ArrayList<>();
+            if(!audioOnly){
             if(preview)fx.add(new MatrixTransformation(){
                 final Matrix identity=new Matrix();
                 public Matrix getMatrix(long time){return identity;}
@@ -96,7 +105,8 @@ final class Render {
             if(c.blur>0)fx.add(new GaussianBlur(c.blur*.5f));
             if(c.skin+c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
-            EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
+            }
+            EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out)).setRemoveVideo(audioOnly)
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
                 .setEffects(new Effects(c.still()?Collections.emptyList():audio(ctx,c,p.studio.gain(c,c.gain),c.out-c.in,c.soundFade),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
@@ -110,6 +120,7 @@ final class Render {
                     }
                 },true));
             }
+            if(audioOnly){sound.addItem(item.build());continue;}
             list.add(item.build());
             shots[index]=c.copy();
             fades[index]=Math.min(c.fade*1000L,c.duration()*500L);
@@ -118,8 +129,8 @@ final class Render {
         List<EditedMediaItemSequence> tracks=new ArrayList<>();
         Composite overlay=p.layered()?new Composite(p,w,h):null;
         if(overlay!=null)overlay.append(tracks,p.total());
-        tracks.add(EditedMediaItemSequence.withAudioAndVideoFrom(list));
-        if(p.music!=null && p.musicStart<p.total()){
+        tracks.add(audioOnly?sound.build():EditedMediaItemSequence.withAudioAndVideoFrom(list));
+        if(p.music!=null && p.musicStart<p.total()&&(!audioOnly||bus==4||p.music.bus==bus)){
             Clip song=p.music;
             long len=Math.min(p.total()-p.musicStart,song.out-song.in);
             List<AudioProcessor> music=audio(ctx,song,p.studio.gain(song,p.musicGain),len,p.musicFade);
@@ -138,7 +149,7 @@ final class Render {
             if(p.musicStart>0)track.addGap(p.musicStart*1000L);
             tracks.add(track.addItem(bg).build());
         }
-        for(Bed bed:p.audio)if(bed.at<p.total()){
+        for(Bed bed:p.audio)if(bed.at<p.total()&&(!audioOnly||bus==4||bed.clip.bus==bus)){
             Clip song=bed.clip;
             long len=Math.min(p.total()-bed.at,song.out-song.in);
             EditedMediaItem extra=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
@@ -150,6 +161,10 @@ final class Render {
         }
         Composition.Builder composition=new Composition.Builder(tracks)
             .setHdrMode(high?Composition.HDR_MODE_KEEP_HDR:Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
+        int[] eq=p.studio.fx[audioOnly?bus:4];
+        List<AudioProcessor> post=new ArrayList<>();
+        if(!Arrays.equals(eq,new int[5]))post.add(new StripProcessor(eq));
+        if(audioOnly)return composition.setEffects(new Effects(post,Collections.emptyList())).build();
         List<Effect> finish=new ArrayList<>();
         if(overlay!=null)composition.setVideoCompositorSettings(overlay);
         // Project-time movement also works after seeking or changing clip speed.
@@ -188,7 +203,7 @@ final class Render {
         }
         List<Cue> lines=Cue.timeline(p);
         if(!(preview&&ctx instanceof Editor&&((Editor)ctx).page==7)&&(p.hasTitles()||p.burn&&!lines.isEmpty()))finish.add(new OverlayEffect(Collections.singletonList(new Captions(p,p.burn?lines:Collections.emptyList()))));
-        if(!finish.isEmpty())composition.setEffects(new Effects(Collections.emptyList(),finish));
+        if(!finish.isEmpty()||!post.isEmpty())composition.setEffects(new Effects(post,finish));
         return composition.build();
     }
 }

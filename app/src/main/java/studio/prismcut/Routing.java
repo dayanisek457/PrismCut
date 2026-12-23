@@ -4,14 +4,15 @@ import java.util.*;
 /** One-based topological node IDs. Zero is the source. Nodes can fan out freely. */
 final class Routing {
     static final int A=9,B=10,MODE=11,MERGE=6;
-    static final String[] types=Arrays.copyOf(NodePass.types,MERGE+1);
-    static{types[MERGE]="Merge";}
+    static final String[] types=Arrays.copyOf(NodePass.types,MERGE+2);
+    static{types[MERGE]="Merge";types[7]="Transform";}
     static int[] add(int type,int from){
         int[] v=Arrays.copyOf(NodePass.create(type),12);
-        v[A]=from;v[MODE]=1;if(type==MERGE)v[2]=100;
+        if(type==7){v[2]=0;v[5]=v[6]=100;}v[A]=from;v[MODE]=1;if(type==MERGE)v[2]=100;
         return v;
     }
     static void remove(Layer l,int index){
+        l.animation.remove(l.route.get(index));
         l.plates.remove(l.route.get(index));
         int id=index+1,replacement=l.route.remove(index)[A];
         for(int[] v:l.route)for(int port=A;port<=B;port++)

@@ -456,4 +456,58 @@ public class ProjectTest {
         assertEquals(2f,MatrixAudio.map(4,1,3,true),0);
         assertEquals(0f,MatrixAudio.map(5,3,3,false),0);
     }
+
+    @Test public void liveSwitchesKeepDurationAndAssignment(){
+        Project p=demo();p.current().bus=2;Project.Clip a=p.current().copy(),b=a.copy();b.uri="other";b.bus=0;
+        p.studio.sync.put("other",400L);
+        java.util.TreeMap<Long,Integer> cuts=new java.util.TreeMap<>();
+        cuts.put(1250L,1);cuts.put(2000L,0);cuts.put(5000L,1);
+        assertTrue(Live.conform(p,cuts,new Project.Clip[]{a,b}));
+        assertEquals(4,p.cuts.size());assertEquals(10000,p.total());
+        assertEquals(1650,p.cuts.get(1).in);assertEquals(3000,p.cuts.get(2).in);
+        assertEquals(2,p.cuts.get(3).bus);
+    }
+    @Test public void maskFlowFollowsTranslation(){
+        int[] a=new int[16384],b=a.clone();java.util.Random r=new java.util.Random(27);
+        for(int i=0;i<a.length;i++)a[i]=r.nextInt(256);
+        for(int y=4;y<128;y++)for(int x=0;x<125;x++)b[y*128+x+3]=a[(y-4)*128+x];
+        int[] shape=Follow.advance(a,b,Roto.DEFAULT);
+        assertNotNull(shape);assertEquals(274,shape[0]);assertEquals(281,shape[1]);
+        assertNull(Follow.advance(new int[16384],b,Roto.DEFAULT));
+    }
+    @Test public void processOnlySelectedAudio()throws Exception{
+        Project p=demo();p.studio.master=45;p.studio.mute=1;p.studio.fx[0][2]=-4;
+        Project q=Buses.isolate(p,0);assertEquals(100,q.studio.master);assertEquals(0,q.studio.mute);
+        assertEquals(-4,q.studio.fx[0][2]);assertEquals(1,q.studio.solo);assertEquals(1,p.studio.mute);
+        assertEquals(45,Buses.isolate(p,4).studio.master);
+        try{Buses.isolate(p,3);fail();}catch(IllegalArgumentException expected){}
+    }
+    @Test public void xmlRoundTripWithRepeatedSource()throws Exception{
+        Project p=demo();p.fps=25;p.bin.get(0).name=p.current().name="A & B.mp4";
+        p.seek(3200);p.cut(0);Project q=Conform.read(Exchange.xml(p),p);
+        assertEquals(25,q.fps);assertEquals(10000,q.total());assertEquals(4200,q.cuts.get(1).in);
+        assertEquals(1,q.bin.size());assertEquals("A & B.mp4",q.current().name);
+    }
+    @Test public void xmlRejectsAmbiguousAndUnsafeInputs()throws Exception{
+        Project p=demo();String xml=Exchange.xml(p);Project.Clip other=p.current().copy();other.uri="different";p.bin.add(other);
+        try{Conform.read(xml,p);fail();}catch(java.io.IOException expected){}
+        p.bin.remove(1);
+        for(String invalid:new String[]{xml.replace("<start>0","<start>1"),xml.replace("FALSE","TRUE"),"<!DOCTYPE xmeml SYSTEM 'external'>"+xml}){
+            try{Conform.read(invalid,p);fail();}catch(java.io.IOException expected){}
+        }
+    }
+    @Test public void pqResponseIsBounded(){
+        assertArrayEquals(new float[]{.01f,.0203f,.04f,.1f},Response.inverse(Response.reference),.00001f);
+        float[] fit=Response.inverse(new float[]{0,90,195,390,950});
+        assertTrue(fit[0]>.01f);assertEquals(.1f,fit[3],.00001f);
+        try{Response.inverse(new float[]{0,100,Float.NaN,400,1000});fail();}catch(IllegalArgumentException expected){}
+    }
+    @Test public void nodeAnimationSurvivesPersistenceAndDeletion()throws Exception{
+        Layer l=new Layer(demo().current(),0);int[] node=Routing.add(7,0);l.route.add(node);
+        Anim a=new Anim();l.animation.put(node,a);a.keys.put(0L,node.clone());node[3]=90;a.keys.put(3000L,node.clone());
+        Layer copy=new Layer(l.json());int[] v=copy.route.get(0);
+        assertEquals(45,Anim.sample(v,copy.animation.get(v),1500)[3]);
+        assertEquals(90,Anim.sample(v,copy.animation.get(v),4200)[3]);
+        Routing.remove(copy,0);assertTrue(copy.animation.isEmpty());
+    }
 }

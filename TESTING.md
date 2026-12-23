@@ -118,3 +118,11 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 5. Pan stereo dialogue, solo Effects, then mute Effects. Compare preview and MP4. Check for clipping at the loudest point.
 6. Measure neutral patches with an external meter. Verify the monitor adjustments leave the output unchanged. Independently validate HDR metadata, peak response, gamut and transfer function before mastering.
 7. Save a snapshot, edit the original, restore a copy and compare. Open XML in the destination NLE, relink, and compare every in and out frame.
+
+## 0.12.0 device and interchange checks
+
+- Use two recordings with a common clock and an audible clap. Confirm both monitors prepare, pause and resume. Mark three changes and discard. Repeat and apply. Check boundaries and undo. Background the app while monitoring and try a device with only one available decoder.
+- Track an eight-point polygon over textured motion in both directions. Check endpoints against manual keys, test cancellation, then inspect an occlusion. Add two transform keys on a graph branch and compare scrubbed, playing and encoded orientation.
+- Route one source to Dialogue and one to Music. Attach distinct EQ curves, export each group, and verify isolation, duration and starting gaps. Bounce Music to Direct and check that Music mutes. Listen for clipping and AAC priming delay. Compare the master M4A and MP4 soundtrack.
+- Reset all monitor corrections. Log external meter readings before and after a PQ fit with adaptive brightness off. Verify the exported file remains unchanged. Record the panel, mode, brightness and ambient light.
+- Test a 25 fps V1 sequence in Premiere and Resolve using legacy Final Cut XML. Match pool names, then compare every boundary and source frame. Separately try gaps, multiple video tracks and conflicting names. Keep original projects until relink and playback have been verified.

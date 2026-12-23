@@ -11,6 +11,7 @@ final class Layer {
     final ArrayList<int[]> passes=new ArrayList<>();int rotation,mode,mix=100;
     final ArrayList<int[]> branch=new ArrayList<>(),post=new ArrayList<>();
     final ArrayList<int[]> route=new ArrayList<>();
+    final IdentityHashMap<int[],Anim> animation=new IdentityHashMap<>();
     final IdentityHashMap<int[],String> plates=new IdentityHashMap<>();
     JSONArray sources(){
         JSONArray a=new JSONArray();
@@ -59,13 +60,14 @@ final class Layer {
             for(int v:entry.getValue())arr.put(v);
             stops.put(arr);
         }
-        return new JSONObject().put("roto",roto.json()).put("bridge",bridge).put("custom",custom).put("output",output).put("route",write(route)).put("plates",sources()).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
+        return new JSONObject().put("anim",Anim.save(this)).put("roto",roto.json()).put("bridge",bridge).put("custom",custom).put("output",output).put("route",write(route)).put("plates",sources()).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
             .put("opacity",opacity).put("motion",motion).put("endX",endX).put("endY",endY)
             .put("endSize",endSize).put("endOpacity",endOpacity).put("fade",fade);
     }
     Layer(JSONObject j)throws JSONException{
         roto.read(j.optJSONObject("roto"));bridge=j.optBoolean("bridge");rotation=j.optInt("rotation");
         custom=j.optBoolean("custom");output=j.optInt("output");read(j.optJSONArray("route"),route);
+        Anim.load(this,j.optJSONArray("anim"));
         JSONArray platesJson=j.optJSONArray("plates");
         if(platesJson!=null)for(int i=0;i<route.size();i++){
             String uri=platesJson.optString(i,"");

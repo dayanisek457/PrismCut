@@ -161,6 +161,7 @@ final class Project {
     int highest(){int n=0;for(Layer l:layers)n=Math.max(n,l.track);return n;}
     boolean hideLayers,hdr,burn=true;boolean master;
     boolean monitor,patches;
+    float[] response;
     int red=1000,green=1000,blue=1000;
     boolean metadata,p3=true;
     int nits=1000,black=50,cll=1000,fall=400;

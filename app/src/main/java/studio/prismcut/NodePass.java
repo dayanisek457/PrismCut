@@ -17,6 +17,14 @@ final class NodePass implements GlEffect {
         uniform sampler2D frame;
         uniform vec4 rect,params;
         void main(){
+            if(params.x>6.5){
+                float angle=params.y*1.74532925;
+                vec2 scale=vec2(params.w,1.);
+                vec2 q=(uv-rect.xy)*scale;
+                q=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*q/scale/(rect.zw*2.)+.5;
+                gl_FragColor=any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))?vec4(0.):texture2D(frame,q);
+                return;
+            }
             vec4 c=texture2D(frame,uv);
             float l=dot(c.rgb,vec3(.2126,.7152,.0722));
             if(params.x<2.5){

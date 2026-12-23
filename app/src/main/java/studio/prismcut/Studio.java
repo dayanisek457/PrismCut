@@ -6,16 +6,20 @@ import studio.prismcut.Project.Clip;
 final class Studio {
     static final String[] groups={"Direct","Dialogue","Music","Effects"};
     final int[] levels={100,100,100,100};
+    final int[][] fx=new int[5][5];
+    int output=4;
     int mute,solo,master=100;
     final TreeMap<String,Long> sync=new TreeMap<>();
     JSONObject json()throws JSONException{
         JSONArray a=new JSONArray();for(int x:levels)a.put(x);
         JSONObject offsets=new JSONObject();for(String id:sync.keySet())offsets.put(id,sync.get(id));
-        return new JSONObject().put("levels",a).put("mute",mute).put("solo",solo).put("master",master).put("sync",offsets);
+        return new JSONObject().put("busFx",new JSONArray(fx)).put("levels",a).put("mute",mute).put("solo",solo).put("master",master).put("sync",offsets);
     }
     void read(JSONObject j)throws JSONException{
         if(j==null)return;
         for(int i=0;i<4;i++)levels[i]=j.getJSONArray("levels").getInt(i);
+        JSONArray rows=j.optJSONArray("busFx");
+        if(rows!=null)for(int i=0;i<5;i++)for(int k=0;k<5;k++)fx[i][k]=rows.getJSONArray(i).getInt(k);
         mute=j.getInt("mute");solo=j.getInt("solo");master=j.getInt("master");
         JSONObject a=j.getJSONObject("sync");for(Iterator<String> it=a.keys();it.hasNext();){String k=it.next();sync.put(k,a.getLong(k));}
     }
@@ -29,7 +33,7 @@ final class Studio {
         long local=p.cursor-p.start(p.selected),len=c.duration()-local;
         long in=p.cursor+p.studio.sync.getOrDefault(angle.uri,angle.in);
         if(in<0||len<80||in+len>angle.length||local>0&&local<80)return false;
-        Clip next=angle.copy();next.speed=100;next.endRate=0;next.in=in;next.out=in+len;next.gain=c.gain;
+        Clip next=angle.copy();next.speed=100;next.endRate=0;next.in=in;next.out=in+len;next.gain=c.gain;next.bus=c.bus;next.mapping=c.mapping;next.pan=c.pan;
         if(local>0&&!p.cut(0))return false;
         p.cuts.set(p.selected,next);return true;
     }

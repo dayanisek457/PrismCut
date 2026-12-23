@@ -119,4 +119,21 @@ public class SmokeTest {
    Assert.assertEquals(-1,h.selected);Assert.assertEquals(curve?50:500,h.points[0]);
   }
  }
+
+ @Test public void busGraphAndEditingControls()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Angle";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.p.studio.fx[4][1]=3;e.p.studio.fx[2][2]=-2;
+  Project.Clip music=c.copy();music.mime="audio/mp4";music.bus=2;e.p.audio.add(new Bed(music,500));
+  for(int target:new int[]{0,2,4}){
+    Project q=Buses.isolate(e.p,target);
+    androidx.media3.transformer.Composition graph=Render.graph(e,q,false,false,target);
+    Assert.assertEquals(target==0?1:2,graph.sequences.size());
+    Assert.assertEquals(target==0?0:1,graph.effects.audioProcessors.size());
+  }
+  e.refresh();e.page=2;e.inspector(true);
+  Layer l=new Layer(c,0);l.custom=true;l.route.add(Routing.add(7,0));l.output=1;
+  e.routing(l);e.root.measure(View.MeasureSpec.makeMeasureSpec(1280,1073741824),View.MeasureSpec.makeMeasureSpec(800,1073741824));e.root.layout(0,0,1280,800);
+  e.root.draw(new Canvas(Bitmap.createBitmap(1280,800,Bitmap.Config.ARGB_8888)));
+ }
 }

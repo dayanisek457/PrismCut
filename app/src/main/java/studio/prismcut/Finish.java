@@ -83,7 +83,15 @@ final class Finish implements GlEffect {
         precision highp float;
         varying vec2 uv;
         uniform sampler2D frame;
-        uniform vec4 calibration;
+        uniform vec4 calibration,response;
+        float compensate(float y){
+            if(response.w<=0.)return y;
+            if(y<.01)return response.x*y/.01;
+            if(y<.0203)return mix(response.x,response.y,(y-.01)/.0103);
+            if(y<.04)return mix(response.y,response.z,(y-.0203)/.0197);
+            if(y<.1)return mix(response.z,response.w,(y-.04)/.06);
+            return response.w+(y-.1)*(1.-response.w)/.9;
+        }
         void main(){
             vec3 c=texture2D(frame,uv).rgb;
             if(calibration.w>0.5){
@@ -91,10 +99,14 @@ final class Finish implements GlEffect {
                 float patch=x<.2?0.:x<.4?.01:x<.6?.0203:x<.8?.04:.1;
                 c=vec3(patch);
             }
+            float y=dot(c,vec3(.2627,.678,.0593));
+            if(y>.000001)c*=compensate(y)/y;
             gl_FragColor=vec4(clamp(c*calibration.rgb,0.,1.),1.);
         }
         """;
+    float[] response=new float[4];
     Finish(Project p,boolean patches){
+        if(p.response!=null)response=p.response.clone();
         code=MONITOR;duration=0;
         settings=new float[]{p.red*.001f,p.green*.001f,p.blue*.001f,patches?1:0};
     }
@@ -126,7 +138,7 @@ final class Finish implements GlEffect {
                 }
                 program=new GlProgram(Cutout.VERT,src);
                 program.setBufferAttribute("position",GlUtil.getNormalizedCoordinateBounds(),4);
-                if(code==MONITOR)program.setFloatsUniform("calibration",settings);
+                if(code==MONITOR){program.setFloatsUniform("calibration",settings);program.setFloatsUniform("response",response);}
                 if(code==MASTER)program.setFloatsUniform("trim",settings);
             }catch(Exception e){throw new VideoFrameProcessingException(e);}
         }

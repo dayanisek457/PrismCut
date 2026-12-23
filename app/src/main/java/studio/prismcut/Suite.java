@@ -14,6 +14,7 @@ import static studio.prismcut.Editor.*;
 final class Suite {
     final Editor e;
     int group=1;
+    Live live;
     Suite(Editor editor){e=editor;}
     void camera(){
         e.pause();Project p=e.p;
@@ -22,6 +23,14 @@ final class Suite {
         LinearLayout l=e.box(false,PANEL);ScrollView scroll=new ScrollView(e);scroll.addView(l);
         AlertDialog dialog=new AlertDialog.Builder(e).setTitle("Switch angle at "+Timeline.time(p.cursor)).setView(scroll).setNegativeButton("Close",null).create();
         e.hint(l,"Set each source time at this playhead in milliseconds. Tap a camera to replace the rest of the selected shot. Extract the master audio first for continuous sound.");
+        if(list.size()>1)e.full(l,"Live switch   ·   A / B",()->{
+            dialog.dismiss();
+            String[] names=list.stream().map(c->c.name).toArray(String[]::new);
+            e.type.pick("Camera A and monitor audio",names,a->e.type.pick("Camera B",names,b->{
+                if(a==b){e.toast("Choose two different cameras");return;}
+                new Live(e,list.get(a),list.get(b)).open();
+            }));
+        },ACTIVE);
         for(Clip c:list){
             long offset=p.studio.sync.getOrDefault(c.uri,c.in);
             LinearLayout r=e.row(l);ImageView img=new ImageView(e);img.setImageBitmap(e.thumbs.get(c.uri));e.add(r,img,88,56,0);
@@ -111,6 +120,11 @@ final class Suite {
             });
         },ACTIVE);
         if(r.keys.isEmpty())return;
+        if(!l.clip.still()){
+            LinearLayout scan=e.row(e.side);
+            e.button(scan,"Track back",()->Follow.scan(e,l,-1),BUTTON,1);
+            e.button(scan,"Track forward",()->Follow.scan(e,l,1),ACTIVE,1);
+        }
         LinearLayout row=e.row(e.side);
         e.button(row,"Invert",()->e.change(()->r.inverse=!r.inverse),r.inverse?ACTIVE:BUTTON,1);
         e.button(row,r.disabled?"Enable":"Bypass",()->e.change(()->r.disabled=!r.disabled),BUTTON,1);
@@ -163,11 +177,12 @@ final class Suite {
         if(uri==null)return;
         Project p=e.p;
         e.pro.run("Project exchange",(stop,progress)->{
-            if(request==24){
+            if(request==24||request==25){
                 ByteArrayOutputStream b=new ByteArrayOutputStream();
                 try(InputStream s=e.getContentResolver().openInputStream(uri)){
                     byte[] buf=new byte[32768];int n;while((n=s.read(buf))!=-1){if(b.size()+n>16000032)throw new IOException("Snapshot too large");b.write(buf,0,n);}
                 }
+                if(request==25){Project edit=Conform.read(b.toString("UTF-8"),p);return ()->e.pro.save(edit);}
                 Project q=Exchange.unpack(b.toByteArray(),secret());q.name+=" · Restored";return ()->e.pro.save(q);
             }
             byte[] data=request==22?Exchange.xml(p).getBytes(java.nio.charset.StandardCharsets.UTF_8):Exchange.pack(p,secret());

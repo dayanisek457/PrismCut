@@ -2,7 +2,18 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.11.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.12.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+
+## New in 0.12.0
+
+| Where | How to use it | Limits |
+|---|---|---|
+| Cut → Angles → Live switch | Set sync offsets, choose A and B, then play. Tap each camera to mark a change. Undo removes the last mark. Apply commits the set as a single edit. | Both videos must cover the remainder of one normal-speed shot. Allow 80 ms between edits. Monitor audio follows A. Timeline audio follows the cuts. Dual hardware playback and sync accuracy vary by device. |
+| Overlay → Polygon mask | Set a seed on a textured object. Track forward or backward. Correct a lost match with a new seed. | Moves the shape as a whole in 100 ms steps. Stops at an existing key, weak match, frame edge or 60 seconds. No automatic deformation or occlusion reconstruction. |
+| Custom graph → Transform | Adjust branch rotation, position and scale. Set node keys at different times to animate. Load a key to edit it. | Continuous controls interpolate linearly. Static routing, inversion, bypass and blend mode remain unchanged between keys. Each graph still takes one video and optional stills. |
+| Audio → Output processing | Select Master to process the combined signal in preview and export. Select a group for a processed M4A stem. Bounce to another group to hear it as a new track. | Group export ignores solo, mute and master gain. Bounce mutes the source group, clears solo and unmutes the destination. Changes to originals require a fresh bounce. There are no live group inserts or separate hardware outputs. |
+| HDR → Monitor | Reset, display the five PQ patches, measure each in nits and enter readings left to right. Measure again to check the correction. | Preview-only interpolation within a limited response range. Peak output is limited by the display. Hardware tone mapping can shift the result. No certified calibration. |
+| Deliver → Import timeline XML | Put matching files in the pool. Pick a legacy Final Cut XML file to build a new project with original camera sound. | One contiguous video track, normal speed, integer frame rates and unique media names. No separate audio edits, effects, grading, nested sequences or native DRP/PRPROJ files. Test relinking before relying on desktop interchange. |
 
 ## New in 0.11.0
 

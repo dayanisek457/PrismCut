@@ -287,7 +287,7 @@ public final class Editor extends Activity {
     void release(){if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
     void preview(){
         ui.removeCallbacks(redraw);uiPending=false;
-        if(!active||busy||encoder!=null)return;
+        if(!active||busy||encoder!=null||suite.live!=null)return;
         Diagnostics.operation=colorPage()?"Grade preview":"Preview";
         status.setVisibility(View.GONE);
         if(p.current()==null){release();return;}
@@ -338,7 +338,7 @@ public final class Editor extends Activity {
             else toast("Voiceover requires microphone permission");
         }
     }
-    @Override protected void onStop(){mic.stop(true);active=false;ui.removeCallbacks(tick);persist();release();super.onStop();}
+    @Override protected void onStop(){mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
     @Override protected void onDestroy(){
         media.close();
         if(enlarging!=null)enlarging.set(true);
@@ -388,7 +388,7 @@ public final class Editor extends Activity {
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if(kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
+        if(kind==25||kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
         else if(kind==MUSIC||kind==16)intent.setType("audio/*");
         else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -503,7 +503,12 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
-        if(request>=22&&request<=24){suite.document(request,data.getData());return;}
+        if(request>=30&&request<=34){
+            if(data.getData()!=null)try{render(data.getData(),Buses.isolate(p,request-30),null,request-30);}
+            catch(Exception ex){error("Audio export unavailable",ex);}
+            return;
+        }
+        if(request>=22&&request<=25){suite.document(request,data.getData());return;}
         if(request==21){if(data.getData()!=null)pro.write(data.getData());return;}
         if(request==19){type.font(data.getData());return;}
         if(request==20){type.subtitles(data.getData());return;}
@@ -666,8 +671,14 @@ public final class Editor extends Activity {
         button(row,v[1]==0?"Bypass":"Enable",()->change(()->v[1]=1-v[1]),BUTTON,1);
         button(row,"Delete",()->change(()->Routing.remove(l,selectedPass)),BUTTON,1);
         editPass(v);
+        Anim.panel(this,l,v);
     }
     void editPass(int[] v){
+        if(v[0]==7){
+            slider("Angle (°)",-180,180,v[2],x->v[2]=x);
+            slider("Translate X",-200,200,v[3],x->v[3]=x);slider("Translate Y",-200,200,v[4],x->v[4]=x);
+            slider("Scale X (%)",1,400,v[5],x->v[5]=x);slider("Scale Y (%)",1,400,v[6],x->v[6]=x);
+        }
         if(v[0]<2){
             slider("X",-100,100,v[3],x->v[3]=x);slider("Y",-100,100,v[4],x->v[4]=x);
             slider("Width",1,200,v[5],x->v[5]=x);slider("Height",1,200,v[6],x->v[6]=x);
@@ -1120,6 +1131,7 @@ public final class Editor extends Activity {
     }
     void audioPanel(Clip c){
         suite.mix();
+        Buses.panel(this,suite.group);
         full(side,"Record voiceover",mic::begin,ACTIVE);
         full(side,"Detect beats  ·  A2 or current clip",pro::beats,ACTIVE);
         LinearLayout quick=row(side);button(quick,"Narrate",()->input("Text to speech","",s->media.speak(s,Math.min(p.cursor,p.total()-1))),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
@@ -1178,6 +1190,8 @@ public final class Editor extends Activity {
             full(side,"Save project snapshot",()->suite.send(false),BUTTON);
         }
         full(side,"Open project snapshot",()->pick(24),BUTTON);
+        full(side,"Import timeline XML  ·  V1",()->pick(25),BUTTON);
+        hint(side,"Import source videos into the pool first. XML restores cuts only. Original clip sound follows the cuts.");
         hint(side,"Snapshots require this installation and the original media. XML carries video cuts only.");
         full(side,"Local diagnostics",this::diagnostics,BUTTON);
         hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+(p.hdr?"   ·   Keep HDR":"   ·   SDR"));
@@ -1212,7 +1226,7 @@ public final class Editor extends Activity {
         }
         header(side,"FRAME RATE LIMIT");
         LinearLayout rates=row(side);
-        for(int fps:new int[]{0,24,30,60}){TextView rate=button(rates,fps==0?"Auto":""+fps,()->change(()->p.fps=fps),p.fps==fps?ACTIVE:BUTTON,1);rate.setPadding(0,0,0,0);}
+        for(int fps:new int[]{0,24,25,30,50,60}){TextView rate=button(rates,fps==0?"Auto":""+fps,()->change(()->p.fps=fps),p.fps==fps?ACTIVE:BUTTON,1);rate.setPadding(0,0,0,0);}
         slider("Video Mb/s  ·  0 auto",0,80,p.mbps,v->p.mbps=v);
         hint(side,"Preview up to 720p. Export depends on available storage and the device encoder. Keep PrismCut open until it finishes.");
         full(side,"Export movie",this::export,ACCENT);
@@ -1324,7 +1338,7 @@ public final class Editor extends Activity {
             if(caps==null||!Arrays.stream(caps.getSupportedHdrTypes()).anyMatch(x->x==need))
                 throw new IOException("The current display does not advertise the required HDR format.");
         }catch(Exception e){error("HDR preview unavailable",e);return;}
-        release();p.monitor=!p.monitor;p.patches=false;preview();inspector(false);
+        release();p.response=null;p.monitor=!p.monitor;p.patches=false;preview();inspector(false);
     }
     void hdrControls(){
         full(side,p.monitor?"Monitor   ·   HDR requested":"Monitor   ·   SDR",this::toggleMonitor,p.monitor?ACTIVE:BUTTON);
@@ -1336,7 +1350,11 @@ public final class Editor extends Activity {
             slider("Monitor G (‰)",750,1250,p.green,v->p.green=v);
             slider("Monitor B (‰)",750,1250,p.blue,v->p.blue=v);
             full(side,"Balance from meter readings",suite::balance,ACTIVE);
-            full(side,"Unity gains",()->{p.red=p.green=p.blue=1000;preview();inspector(false);},BUTTON);
+            full(side,p.response==null?"Fit PQ response from meter":"PQ correction active · clear",()->{
+                if(p.response==null)Response.enter(this);else{p.response=null;preview();inspector(false);}
+            },p.response==null?BUTTON:ACTIVE);
+            hint(side,"Reset before measuring all five patches. Verify again with the meter. Preview only.");
+            full(side,"Reset monitor",()->{p.response=null;p.red=p.green=p.blue=1000;preview();inspector(false);},BUTTON);
         }
         full(side,p.metadata?"PQ metadata   ·   On":"PQ metadata   ·   Off",()->change(()->p.metadata=!p.metadata),p.metadata?ACTIVE:BUTTON);
         if(p.metadata){
@@ -1387,7 +1405,8 @@ public final class Editor extends Activity {
         });
     }
     void render(Uri to){render(to,p,null);}
-    void render(Uri to,Project source,Runnable done){
+    void render(Uri to,Project source,Runnable done){render(to,source,done,-1);}
+    void render(Uri to,Project source,Runnable done,int bus){
         Diagnostics.operation="Video export";release();
         try{
             final int expected=source.hdr?Hdr.validate(this,source):0;
@@ -1410,14 +1429,14 @@ public final class Editor extends Activity {
                                     if(out==null)throw new IOException("No writable destination");
                                     byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
                                 }
-                                movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();if(done!=null)done.run();else media.saved(to);}});
+                                movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();if(done!=null)done.run();else if(bus>=0)toast("Audio saved");else media.saved(to);}});
                             }catch(Exception e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Copy failed",e);}});}
                         });
                     }
                     public void onError(Composition graph,ExportResult result,ExportException ex){failed(ex);}
                 }).build();
             showBusy("Preparing video…");
-            encoder.start(Render.graph(this,source,false,false),temp.getAbsolutePath());
+            encoder.start(Render.graph(this,source,false,false,bus),temp.getAbsolutePath());
             ui.postDelayed(new Runnable(){
                 public void run(){
                     if(encoder==null||isDestroyed())return;

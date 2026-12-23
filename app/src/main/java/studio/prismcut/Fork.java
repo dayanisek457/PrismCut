@@ -124,7 +124,7 @@ final class Fork implements GlEffect {
                         draw(blur,input);
                     }else{
                         node.setFloatsUniform("rect",new float[]{.5f+v[3]*.005f,.5f-v[4]*.005f,v[5]*.005f,v[6]*.005f});
-                        node.setFloatsUniform("params",new float[]{v[0],v[2]*.01f,Math.max(.001f,v[7]*.01f),v[8]});
+                        node.setFloatsUniform("params",new float[]{v[0],v[2]*.01f,Math.max(.001f,v[7]*.01f),v[0]==7?w/(float)h:v[8]});
                         draw(node,input);
                     }
         }
@@ -148,10 +148,11 @@ final class Fork implements GlEffect {
                     try{
                         for(Routing.Step s:plan.steps){
                             GlUtil.focusFramebufferUsingCurrentContext(fb[s.dest],w,h);
+                            int[] params=Anim.sample(s.node,layer.animation.get(s.node),Math.max(0,time/1000-layer.at));
                             if(s.node[0]==Routing.MERGE){
-                                merge.setFloatsUniform("mixMode",new float[]{s.node[Routing.MODE],s.node[2]*.01f});
+                                merge.setFloatsUniform("mixMode",new float[]{s.node[Routing.MODE],params[2]*.01f});
                                 merge.setSamplerTexIdUniform("other",images.getOrDefault(layer.plates.get(s.node),textures[s.b]),1);draw(merge,textures[s.a]);
-                            }else effect(s.node,s.axis,textures[s.a]);
+                            }else effect(params,s.axis,textures[s.a]);
                         }
                         GlUtil.focusFramebufferUsingCurrentContext(saved[0],w,h);
                         merge.setFloatsUniform("mixMode",new float[]{1,0});
