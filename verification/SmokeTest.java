@@ -106,4 +106,17 @@ public class SmokeTest {
    if(mode==1){gestures=0;exercise(e.side);Assert.assertEquals(6,gestures);}
   }
  }
+
+ @Test public void dragDraftHandles(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  for(boolean curve:new boolean[]{true,false}){
+   Handles h=new Handles(e,curve?new int[]{25,10,75,90}:Roto.DEFAULT.clone(),null,curve);
+   h.layout(0,0,500,500);h.draw(new Canvas(Bitmap.createBitmap(500,500,Bitmap.Config.ARGB_8888)));
+   for(int a:new int[]{0,2,1,0,2,3}){
+    MotionEvent m=MotionEvent.obtain(0,5,a,a==2?250:h.x(0),a==2?250:h.y(0),0);
+    h.dispatchTouchEvent(m);m.recycle();
+   }
+   Assert.assertEquals(-1,h.selected);Assert.assertEquals(curve?50:500,h.points[0]);
+  }
+ }
 }

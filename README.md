@@ -2,7 +2,17 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. It cannot open DaVinci Resolve projects.
 
-Version 0.10.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.11.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+
+## New in 0.11.0
+
+- **Cut → Angles** shows frames from the pool at the playhead. Set Sync to the matching source time in milliseconds for each camera. Tap a camera to replace the rest of the selected normal-speed shot. Audio follows the cut. For continuous sound, separate the master audio and mute camera sound. Check that the new angle covers the whole interval.
+- **Cut → Nest** renders another saved SDR project and inserts it as a clip. Open the child to make changes. Return to the parent via Projects and refresh each affected instance. Old renders remain in app storage for undo and snapshots. Allow room for the render and its copy.
+- **Cut → Keys → Interpolation → Bézier** opens a timing curve option after the first key. Drag the handles and apply. The clip shares a curve across all animated parameters and intervals.
+- **Overlay → Polygon mask** lets you drag eight vertices on the source frame, save keys at different times and adjust feathering or invert the result. Motion between shapes is linear. In a custom graph, select a Merge and choose **Use pool image as B** to stretch a still to the frame. Images are sampled at up to 2048 pixels on their longest edge. Reconnect B to switch back to another node.
+- **Audio** assigns each source to Direct, Dialogue, Music or Effects. Adjust individual stereo mapping and balance, group gain, mute, solo and master level. The groups set gains before the mix. There are no independent hardware outputs or shared insert processors.
+- **HDR** accepts three linear RGB readings for a neutral patch. This attenuates monitor channels to match the weakest reading. It does not characterize the panel, measure luminance or calibrate its transfer function.
+- **Project exchange** saves a .prism snapshot and restores it as a separate project. Keep the installation, app data, child projects and original media. Uninstalling or clearing data loses the snapshot key. For another editor, export normal-speed V1 video cuts as legacy Final Cut Pro XML and relink by filename. Check the frame rate and trims. Audio, graphics, effects and stills do not transfer. Premiere and Resolve imports have not been verified.
 
 ## New in 0.10.0
 

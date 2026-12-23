@@ -179,6 +179,7 @@ public final class Editor extends Activity {
     void gotoPage(int k){
         pause();boolean restart=(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
     }
+    final Suite suite=new Suite(this);
     final Voiceover mic=new Voiceover(this);
     final Workbench pro=new Workbench(this);
     final TypePanel type=new TypePanel(this);
@@ -387,7 +388,7 @@ public final class Editor extends Activity {
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if(kind==17||kind==19||kind==20)intent.setType("*/*");
+        if(kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
         else if(kind==MUSIC||kind==16)intent.setType("audio/*");
         else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -502,6 +503,7 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(request>=22&&request<=24){suite.document(request,data.getData());return;}
         if(request==21){if(data.getData()!=null)pro.write(data.getData());return;}
         if(request==19){type.font(data.getData());return;}
         if(request==20){type.subtitles(data.getData());return;}
@@ -643,15 +645,21 @@ public final class Editor extends Activity {
         selectedPass=Math.max(0,Math.min(selectedPass,l.route.size()-1));
         for(int i=0;i<l.route.size();i++){
             int index=i;int[] n=l.route.get(i);
-            String link=" ← "+n[9]+(n[0]==6?" + "+n[10]:"");
+            String link=" ← "+n[9]+(n[0]==6?" + "+(l.plates.containsKey(n)?"Image":n[10]):"");
             full(side,nodeName(l,i+1)+link+(n[1]==0?"":" · Off"),()->{selectedPass=index;inspector(false);},selectedPass==index?ACTIVE:BUTTON);
         }
         int[] v=l.route.get(selectedPass);
         full(side,"Input A   ←   "+nodeName(l,v[9]),()->connect(l,selectedPass,"Input A",i->v[9]=i),BUTTON);
         if(v[0]==6){
-            full(side,"Input B   ←   "+nodeName(l,v[10]),()->connect(l,selectedPass,"Input B",i->v[10]=i),BUTTON);
+            full(side,"Input B   ←   "+(l.plates.containsKey(v)?"Image":nodeName(l,v[10])),()->connect(l,selectedPass,"Input B",i->{l.plates.remove(v);v[10]=i;}),BUTTON);
+            full(side,"Use pool image as B",()->{
+                ArrayList<Clip> images=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+                for(Clip c:p.bin)if(c.still()){images.add(c);names.add(c.name);}
+                if(images.isEmpty()){toast("Import a still image first");return;}
+                type.pick("Fit image to frame",names.toArray(new String[0]),i->change(()->l.plates.put(v,images.get(i).uri)));
+            },BUTTON);
             full(side,"Blend   ·   "+Fork.modes[v[11]],()->new AlertDialog.Builder(this).setTitle("Blend")
-                .setItems(Arrays.copyOfRange(Fork.modes,1,6),(d,i)->change(()->v[11]=i+1)).show(),BUTTON);
+                .setItems(Arrays.copyOfRange(Fork.modes,1,Fork.modes.length),(d,i)->change(()->v[11]=i+1)).show(),BUTTON);
             slider("B mix (%)",0,100,v[2],i->v[2]=i);
         }
         LinearLayout row=row(side);
@@ -707,6 +715,7 @@ public final class Editor extends Activity {
         full(side,"Cutout  ·  "+Cutout.names[l.keyMode],()->new AlertDialog.Builder(this).setTitle("Keep subject or key out color").setItems(Cutout.names,(d,i)->change(()->l.keyMode=i)).show(),l.keyMode==0?BUTTON:ACTIVE);
         if(l.keyMode!=0)slider("Threshold",0,100,l.edge,v->l.edge=v);
         if(l.keyMode>=3)hint(side,"Local AI runs on every frame. Playback may be slow. All subjects in this category are kept.");
+        suite.mask(l);
         stack(l);
         header(side,"TRANSFORM    /    START");
         slider("Size (%)",5,160,l.size,v->l.size=v);
@@ -870,6 +879,12 @@ public final class Editor extends Activity {
     void cutPanel(Clip c){
         LinearLayout proRow=row(side);
         button(proRow,"Trim",()->pro.open(0),ACTIVE,1);button(proRow,"Keys",()->pro.open(1),ACTIVE,1);button(proRow,"Tools",()->pro.open(2),ACTIVE,1);
+        LinearLayout multicam=row(side);
+        button(multicam,"Angles",suite::camera,ACTIVE,1);button(multicam,"Nest",suite::nest,BUTTON,1);
+        if(!c.child.isEmpty()){
+            full(side,"Refresh nested timeline",()->suite.bake(c.child,c),ACTIVE);
+            full(side,"Open child project",()->{try{persist();open(c.child,Project.load(prefs.getString(c.child,"")));}catch(Exception ex){error("Child unavailable",ex);}},BUTTON);
+        }
         if(!c.still())subtitlePanel(c);
         if(!c.still())full(side,"Auto highlights",()->type.pick("Pick active, well-lit sections",new String[]{"Up to 10 seconds","Up to 20 seconds","Up to 30 seconds"},i->scan(c,.39f,5*(i+1))),BUTTON);
         if(!c.still())full(side,"Detect scene cuts",()->new AlertDialog.Builder(this)
@@ -1045,6 +1060,7 @@ public final class Editor extends Activity {
         }
     }
     void channel(Clip c,String name){
+        suite.route(c);
         header(side,name+"    /    EQ + DYNAMICS");
         String[] stems={"Original","Speech","Residual"};
         full(side,"Neural separation  ·  "+stems[c.stem],()->new AlertDialog.Builder(this)
@@ -1103,6 +1119,7 @@ public final class Editor extends Activity {
         });
     }
     void audioPanel(Clip c){
+        suite.mix();
         full(side,"Record voiceover",mic::begin,ACTIVE);
         full(side,"Detect beats  ·  A2 or current clip",pro::beats,ACTIVE);
         LinearLayout quick=row(side);button(quick,"Narrate",()->input("Text to speech","",s->media.speak(s,Math.min(p.cursor,p.total()-1))),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
@@ -1156,6 +1173,12 @@ public final class Editor extends Activity {
     void delivery(){
         header(side,"FORMAT   /   MP4");
         if(p.current()!=null)full(side,"Export EDL  ·  Video cuts",pro::export,BUTTON);
+        if(p.current()!=null){
+            full(side,"Export timeline XML  ·  V1",()->suite.send(true),BUTTON);
+            full(side,"Save project snapshot",()->suite.send(false),BUTTON);
+        }
+        full(side,"Open project snapshot",()->pick(24),BUTTON);
+        hint(side,"Snapshots require this installation and the original media. XML carries video cuts only.");
         full(side,"Local diagnostics",this::diagnostics,BUTTON);
         hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+(p.hdr?"   ·   Keep HDR":"   ·   SDR"));
         LinearLayout shapes=row(side);
@@ -1312,6 +1335,7 @@ public final class Editor extends Activity {
             slider("Monitor R (‰)",750,1250,p.red,v->p.red=v);
             slider("Monitor G (‰)",750,1250,p.green,v->p.green=v);
             slider("Monitor B (‰)",750,1250,p.blue,v->p.blue=v);
+            full(side,"Balance from meter readings",suite::balance,ACTIVE);
             full(side,"Unity gains",()->{p.red=p.green=p.blue=1000;preview();inspector(false);},BUTTON);
         }
         full(side,p.metadata?"PQ metadata   ·   On":"PQ metadata   ·   Off",()->change(()->p.metadata=!p.metadata),p.metadata?ACTIVE:BUTTON);
@@ -1362,16 +1386,17 @@ public final class Editor extends Activity {
             finally{if(png!=null)png.delete();if(bitmap!=null)bitmap.recycle();}
         });
     }
-    void render(Uri to){
+    void render(Uri to){render(to,p,null);}
+    void render(Uri to,Project source,Runnable done){
         Diagnostics.operation="Video export";release();
         try{
-            final int expected=p.hdr?Hdr.validate(this,p):0;
-            final byte[] tags=p.hdr&&p.metadata?Mastering.boxes(p.p3,p.nits,p.black,p.cll,p.fall):null;
+            final int expected=source.hdr?Hdr.validate(this,source):0;
+            final byte[] tags=source.hdr&&source.metadata?Mastering.boxes(source.p3,source.nits,source.black,source.cll,source.fall):null;
             temp=File.createTempFile("render-",".mp4",getCacheDir());
             Transformer.Builder builder=new Transformer.Builder(this);
-            if(p.mbps>0)builder.setEncoderFactory(new DefaultEncoderFactory.Builder(this)
-                .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder().setBitrate(p.mbps*1000000).build()).build());
-            encoder=builder.setVideoMimeType(p.codec==1?MimeTypes.VIDEO_H265:MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+            if(source.mbps>0)builder.setEncoderFactory(new DefaultEncoderFactory.Builder(this)
+                .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder().setBitrate(source.mbps*1000000).build()).build());
+            encoder=builder.setVideoMimeType(source.codec==1?MimeTypes.VIDEO_H265:MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .addListener(new Transformer.Listener(){
                     public void onCompleted(Composition graph,ExportResult result){
                         if(encoder==null||isDestroyed())return;
@@ -1385,14 +1410,14 @@ public final class Editor extends Activity {
                                     if(out==null)throw new IOException("No writable destination");
                                     byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
                                 }
-                                movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();media.saved(to);}});
+                                movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();if(done!=null)done.run();else media.saved(to);}});
                             }catch(Exception e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Copy failed",e);}});}
                         });
                     }
                     public void onError(Composition graph,ExportResult result,ExportException ex){failed(ex);}
                 }).build();
             showBusy("Preparing video…");
-            encoder.start(Render.graph(this,p,false,false),temp.getAbsolutePath());
+            encoder.start(Render.graph(this,source,false,false),temp.getAbsolutePath());
             ui.postDelayed(new Runnable(){
                 public void run(){
                     if(encoder==null||isDestroyed())return;

@@ -407,4 +407,53 @@ public class ProjectTest {
         String s=EditOps.edl(p);assertTrue(s.contains("00:00:06:12"));assertTrue(s.contains("00:00:05:12"));
         assertTrue(s.contains("002  AX000001"));assertTrue(s.contains("00:00:10:00"));
     }
+
+    @Test public void angleCutMaintainsClock(){
+        Project p=demo();p.seek(2400);Project.Clip b=p.current().copy();b.uri="second";
+        p.studio.sync.put(b.uri,2100L);assertFalse(Studio.switchTo(p,b));assertEquals(1,p.cuts.size());
+        p.studio.sync.put(b.uri,600L);assertTrue(Studio.switchTo(p,b));
+        assertEquals(3000,p.current().in);assertEquals(10000,p.total());assertEquals(2,p.cuts.size());
+    }
+    @Test public void easingHasIndependentTimeAxis(){
+        assertEquals(.5f,Studio.bezier(.5f,new int[]{20,0,80,100}),.001);
+        assertTrue(Studio.bezier(.5f,new int[]{80,0,100,20})<.2f);
+    }
+    @Test public void groupOrdering(){
+        Project p=demo();p.current().bus=1;p.studio.levels[1]=80;p.studio.master=50;
+        assertEquals(40,p.studio.gain(p.current(),100));p.studio.solo=1;assertEquals(0,p.studio.gain(p.current(),100));
+        p.studio.solo=2;p.studio.mute=2;assertEquals(0,p.studio.gain(p.current(),100));
+    }
+    @Test public void snapshotAndRoto()throws Exception{
+        Project p=demo();Layer l=new Layer(p.current(),0);p.layers.add(l);
+        l.roto.keys.put(0L,Roto.DEFAULT.clone());int[] end=Roto.DEFAULT.clone();end[0]=450;l.roto.keys.put(2000L,end);
+        p.current().keys.handles[0]=61;p.studio.sync.put("other",120L);p.studio.levels[2]=81;
+        byte[] key=new byte[32],data=Exchange.pack(p,key);Project q=Exchange.unpack(data,key);
+        assertEquals(350,q.layers.get(0).roto.at(1000)[0]);assertEquals(61,q.current().keys.handles[0]);
+        assertEquals(120L,(long)q.studio.sync.get("other"));assertEquals(81,q.studio.levels[2]);
+        data[36]^=1;try{Exchange.unpack(data,key);fail();}catch(java.io.IOException expected){}
+    }
+    @Test public void xmlHasTrimmedFramePositions()throws Exception{
+        Project p=demo();p.current().name="A & B <1>";p.fps=25;
+        String s=Exchange.xml(p);assertTrue(s.contains("A &amp; B &lt;1&gt;"));assertTrue(s.contains("<end>250</end><in>25</in><out>275</out>"));
+        javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new java.io.ByteArrayInputStream(s.getBytes("UTF-8")));
+    }
+    @Test public void neutralPatch(){
+        assertArrayEquals(new int[]{800,1000,1000},Studio.balance(100,80,80));
+        try{Studio.balance(100,0,80);fail();}catch(IllegalArgumentException expected){}
+    }
+
+    @Test public void imageMergePrunesUnusedBranch()throws Exception{
+        Layer l=new Layer(demo().current(),0);
+        l.route.add(Routing.add(1,0));int[] merge=Routing.add(Routing.MERGE,0);
+        merge[Routing.B]=1;l.route.add(merge);l.output=2;
+        assertEquals(2,new Routing(l).steps.size());l.plates.put(merge,"content://still");
+        Layer copy=new Layer(l.json());assertEquals(1,new Routing(copy).steps.size());
+        Routing.remove(copy,0);assertEquals("content://still",copy.plates.get(copy.route.get(0)));
+        Routing.remove(copy,0);assertTrue(copy.plates.isEmpty());
+    }
+    @Test public void stereoMatrix(){
+        assertEquals(3f,MatrixAudio.map(1,1,3,false),0);
+        assertEquals(2f,MatrixAudio.map(4,1,3,true),0);
+        assertEquals(0f,MatrixAudio.map(5,3,3,false),0);
+    }
 }

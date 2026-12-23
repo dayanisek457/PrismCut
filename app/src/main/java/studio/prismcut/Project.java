@@ -8,6 +8,7 @@ final class Project {
     static final int EXP=0, CONTRAST=1, SAT=2, TEMP=3, TINT=4, BLACK=5, MID=6, WHITE=7,
         VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, SAT_MIN=28, SAT_CUT=29, LUM_MIN=30, LUM_CUT=31, SOFT=32, INVERT=33, COUNT=34;
     static final class Clip {
+        int bus,pan,mapping;String child="";
         String uri="", name="", mime="", title="";
         final ArrayList<Cue> cues=new ArrayList<>();int voice;
     int stem=0,rx=0,ry=0,rw=12,rh=12,ex=0,ey=0;
@@ -59,6 +60,8 @@ final class Project {
             if(settings!=null)for(int i=0;i<strip.length;i++)strip[i]=settings.optInt(i);
             skin=j.optInt("skin");noise=j.optInt("noise");motionMode=j.optInt("motionMode");soundFade=j.optInt("soundFade");blur=j.optInt("blur");grain=j.optInt("grain");
             sharpen=j.optInt("sharpen");glow=j.optInt("glow");pixel=j.optInt("pixel");fringe=j.optInt("fringe");
+            bus=j.optInt("bus");pan=j.optInt("pan");mapping=j.optInt("mapping");child=j.optString("child");
+            if(bus<0||bus>3||Math.abs((long)pan)>100||mapping<0||mapping>5)throw new JSONException("Invalid audio route");
             uri=j.getString("uri"); name=j.getString("name"); mime=j.getString("mime");
             length=j.getLong("length"); in=j.getLong("in"); out=j.getLong("out");
             voice=j.optInt("voice");
@@ -89,18 +92,19 @@ final class Project {
             for(int[] values:nodes){JSONArray a=new JSONArray();for(int v:values)a.put(v);chain.put(a);}
             JSONArray settings=new JSONArray();for(int n:strip)settings.put(n);
             JSONArray subtitles=new JSONArray();for(Cue cue:cues)subtitles.put(cue.json());
-            return new JSONObject().put("cues",subtitles).put("voice",voice)
+            return new JSONObject().put("bus",bus).put("mapping",mapping).put("pan",pan).put("child",child).put("cues",subtitles).put("voice",voice)
             .put("stem",stem).put("rx",rx).put("ry",ry).put("rw",rw).put("rh",rh).put("ex",ex).put("ey",ey).put("strip",settings).put("skin",skin).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
                 .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
                 .put("length",length).put("in",in).put("out",out).put("speed",speed).put("endRate",endRate).put("rampIn",rampIn).put("rampOut",rampOut).put("lut",lut).put("amount",amount)
                 .put("gain",gain).put("turn",turn).put("zoom",zoom).put("flow",flow).put("ai",ai).put("repair",repair).put("gan",gan).put("stability",stability).put("fill",fill)
-                .put("keys",keys.json()).put("ease",keys.easing).put("flipX",flipX).put("flipY",flipY).put("motion",motion).put("endZoom",endZoom).put("endPanX",endPanX).put("endPanY",endPanY).put("transition",transition)
+                .put("keys",keys.json()).put("handles",new JSONArray(keys.handles)).put("ease",keys.easing).put("flipX",flipX).put("flipY",flipY).put("motion",motion).put("endZoom",endZoom).put("endPanX",endPanX).put("endPanY",endPanY).put("transition",transition)
                 .put("fade",fade).put("title",title).put("textY",textY).put("textSize",textSize)
                 .put("panX",panX).put("panY",panY).put("nodes",chain).put("disabled",disabled).put("activeNode",activeNode);
         }
         Clip copy(){try{return new Clip(json());}catch(JSONException ex){throw new IllegalStateException(ex);}}
     }
 
+    final Studio studio=new Studio();
     String name="Untitled film";
     int mbps=0, codec=0, fps=0;
     int duck=0,shape=0, resolution=720, selected=0, musicGain=25, musicFade=1000;
@@ -180,7 +184,7 @@ final class Project {
             JSONArray b=new JSONArray(),t=new JSONArray(),m=new JSONArray();
             for(Clip c:bin)b.put(c.json()); for(Clip c:cuts)t.put(c.json());
             for(long x:markers)m.put(x);
-            JSONObject j=new JSONObject().put("name",name).put("bin",b).put("cuts",t)
+            JSONObject j=new JSONObject().put("studio",studio.json()).put("name",name).put("bin",b).put("cuts",t)
                 .put("mbps",mbps).put("codec",codec).put("fps",fps).put("shape",shape).put("resolution",resolution).put("cursor",cursor)
                 .put("duck",duck).put("marks",m).put("gain",musicGain).put("fade",musicFade).put("at",musicStart);
             JSONArray titlesJson=new JSONArray();for(Title title:titles)titlesJson.put(title.json());
@@ -196,7 +200,7 @@ final class Project {
     }
     static Project load(String s) throws JSONException {
         JSONObject j=new JSONObject(s); Project p=new Project();
-        p.name=j.getString("name");p.mbps=j.optInt("mbps");p.codec=j.optInt("codec");p.fps=j.optInt("fps"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
+        p.studio.read(j.optJSONObject("studio"));p.name=j.getString("name");p.mbps=j.optInt("mbps");p.codec=j.optInt("codec");p.fps=j.optInt("fps"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
         JSONArray b=j.getJSONArray("bin"),t=j.getJSONArray("cuts"),m=j.getJSONArray("marks");
         for(int i=0;i<b.length();i++)p.bin.add(new Clip(b.getJSONObject(i)));
         for(int i=0;i<t.length();i++)p.cuts.add(new Clip(t.getJSONObject(i)));

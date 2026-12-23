@@ -1,5 +1,8 @@
 package studio.prismcut;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
+import android.net.Uri;
 import androidx.media3.common.VideoFrameProcessingException;
 import androidx.media3.common.util.*;
 import androidx.media3.effect.*;
@@ -7,7 +10,7 @@ import static android.opengl.GLES20.*;
 import java.util.*;
 
 final class Fork implements GlEffect {
-    static final String[] modes={"Serial","B over A","Screen","Multiply","Add","B as matte"};
+    static final String[] modes={"Serial","B over A","Screen","Multiply","Add","B as matte","Difference","Darken","Lighten","Overlay","Exclusion","Subtract","Luma matte","Hard light"};
     static final String MERGE="""
         precision highp float;
         varying vec2 uv;
@@ -18,10 +21,18 @@ final class Fork implements GlEffect {
             float mode=mixMode.x;
             float beta=b.a*mixMode.y;
             vec3 blend=b.rgb;
-            if(mode>4.5){
+            if(mode>4.5&&mode<5.5){
                 gl_FragColor=vec4(a.rgb,a.a*mix(1.,b.a,mixMode.y));return;
             }
-            if(mode>3.5)blend=min(vec3(1.),a.rgb+b.rgb);
+            if(mode>12.5)blend=mix(2.*a.rgb*b.rgb,1.-2.*(1.-a.rgb)*(1.-b.rgb),step(vec3(.5),b.rgb));
+            else if(mode>11.5){gl_FragColor=vec4(a.rgb,a.a*mix(1.,dot(b.rgb,vec3(.2126,.7152,.0722))*b.a,mixMode.y));return;}
+            else if(mode>10.5)blend=max(vec3(0.),a.rgb-b.rgb);
+            else if(mode>9.5)blend=a.rgb+b.rgb-2.*a.rgb*b.rgb;
+            else if(mode>8.5)blend=mix(2.*a.rgb*b.rgb,1.-2.*(1.-a.rgb)*(1.-b.rgb),step(vec3(.5),a.rgb));
+            else if(mode>7.5)blend=max(a.rgb,b.rgb);
+            else if(mode>6.5)blend=min(a.rgb,b.rgb);
+            else if(mode>5.5)blend=abs(a.rgb-b.rgb);
+            else if(mode>3.5)blend=min(vec3(1.),a.rgb+b.rgb);
             else if(mode>2.5)blend=a.rgb*b.rgb;
             else if(mode>1.5)blend=a.rgb+b.rgb-a.rgb*b.rgb;
             float alpha=beta+a.a*(1.-beta);
@@ -47,7 +58,7 @@ final class Fork implements GlEffect {
         """;
     final Layer layer;
     Fork(Layer l){layer=l;}
-    public GlShaderProgram toGlShaderProgram(Context ctx,boolean hdr)throws VideoFrameProcessingException{return new Shader(hdr);}
+    public GlShaderProgram toGlShaderProgram(Context ctx,boolean hdr)throws VideoFrameProcessingException{return new Shader(ctx,hdr);}
     final class Shader extends BaseGlShaderProgram {
         final GlProgram node,blur,merge;
         final Routing plan=layer.custom?new Routing(layer):null;
@@ -59,14 +70,34 @@ final class Fork implements GlEffect {
             p.setBufferAttribute("position",GlUtil.getNormalizedCoordinateBounds(),4);
             return p;
         }
-        Shader(boolean hdr)throws VideoFrameProcessingException{
-            super(hdr,1);
+        final Context context;
+        final Map<String,Integer> images=new HashMap<>();
+        void loadImage(String path)throws Exception{
+            if(path==null||images.containsKey(path))return;
+            Uri uri=Uri.parse(path);
+            ImageDecoder.Source src="file".equals(uri.getScheme())?ImageDecoder.createSource(new java.io.File(uri.getPath())):ImageDecoder.createSource(context.getContentResolver(),uri);
+            Bitmap image=ImageDecoder.decodeBitmap(src,(decoder,info,source)->{
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB));
+                int x=info.getSize().getWidth(),y=info.getSize().getHeight();
+                float k=Math.min(1f,2048f/Math.max(x,y));
+                decoder.setTargetSize(Math.max(1,Math.round(k*x)),Math.max(1,Math.round(k*y)));
+            });
+            try{
+                android.graphics.Matrix m=new android.graphics.Matrix();m.setScale(1,-1);
+                Bitmap flipped=Bitmap.createBitmap(image,0,0,image.getWidth(),image.getHeight(),m,false);
+                try{images.put(path,GlUtil.createTexture(flipped));}finally{flipped.recycle();}
+            }finally{image.recycle();}
+        }
+        Shader(Context ctx,boolean hdr)throws VideoFrameProcessingException{
+            super(hdr,1);context=ctx;
             try{
                 node=program(NodePass.FRAG);blur=program(BLUR);merge=program(MERGE);
                 merge.setFloatsUniform("mixMode",new float[]{layer.mode,layer.mix*.01f});
             }catch(Exception e){throw new VideoFrameProcessingException(e);}
         }
         void free()throws Exception{
+            for(int tex:images.values())GlUtil.deleteTexture(tex);images.clear();
             for(int i=0;i<count;i++){
                 if(fb[i]!=0)GlUtil.deleteFbo(fb[i]);
                 if(textures[i]!=0)GlUtil.deleteTexture(textures[i]);
@@ -76,6 +107,7 @@ final class Fork implements GlEffect {
         public Size configure(int width,int height)throws VideoFrameProcessingException{
             try{
                 w=width;h=height;free();
+                if(plan!=null)for(Routing.Step step:plan.steps)loadImage(layer.plates.get(step.node));
                 for(int i=0;i<count;i++){
                     if(plan!=null&&i==0)continue;
                     textures[i]=GlUtil.createTexture(w,h,false);fb[i]=GlUtil.createFboForTexture(textures[i]);
@@ -118,7 +150,7 @@ final class Fork implements GlEffect {
                             GlUtil.focusFramebufferUsingCurrentContext(fb[s.dest],w,h);
                             if(s.node[0]==Routing.MERGE){
                                 merge.setFloatsUniform("mixMode",new float[]{s.node[Routing.MODE],s.node[2]*.01f});
-                                merge.setSamplerTexIdUniform("other",textures[s.b],1);draw(merge,textures[s.a]);
+                                merge.setSamplerTexIdUniform("other",images.getOrDefault(layer.plates.get(s.node),textures[s.b]),1);draw(merge,textures[s.a]);
                             }else effect(s.node,s.axis,textures[s.a]);
                         }
                         GlUtil.focusFramebufferUsingCurrentContext(saved[0],w,h);

@@ -23,6 +23,7 @@ final class Render {
         if(clip.stem!=0)chain.add(new SpeechNet(ctx,clip.stem));
         if(clip.voice>0)chain.add(new VoiceProcessor(clip.voice));
         if(!Arrays.equals(clip.strip,new int[5]))chain.add(new StripProcessor(clip.strip));
+        if(clip.pan!=0||clip.mapping!=0)chain.add(new MatrixAudio(clip));
         if(volume==100 && fade==0)return chain;
         float gain=volume/100f;
         DefaultGainProvider.Builder b=new DefaultGainProvider.Builder(gain);
@@ -97,7 +98,7 @@ final class Render {
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(c,c.in,c.out))
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
-                .setEffects(new Effects(c.still()?Collections.emptyList():audio(ctx,c,c.gain,c.out-c.in,c.soundFade),fx));
+                .setEffects(new Effects(c.still()?Collections.emptyList():audio(ctx,c,p.studio.gain(c,c.gain),c.out-c.in,c.soundFade),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);
             if(c.speed!=100||c.endRate!=0){
                 Ramp ramp=new Ramp(c);long first=c.in,last=c.out;
@@ -121,7 +122,7 @@ final class Render {
         if(p.music!=null && p.musicStart<p.total()){
             Clip song=p.music;
             long len=Math.min(p.total()-p.musicStart,song.out-song.in);
-            List<AudioProcessor> music=audio(ctx,song,p.musicGain,len,p.musicFade);
+            List<AudioProcessor> music=audio(ctx,song,p.studio.gain(song,p.musicGain),len,p.musicFade);
             if(p.duck>0){
                 Duck duck=new Duck(p);
                 if(!duck.windows.isEmpty()){
@@ -142,7 +143,7 @@ final class Render {
             long len=Math.min(p.total()-bed.at,song.out-song.in);
             EditedMediaItem extra=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
                 .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(audio(ctx,song,song.gain,len,song.soundFade),Collections.emptyList())).build();
+                .setEffects(new Effects(audio(ctx,song,p.studio.gain(song,song.gain),len,song.soundFade),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder lane=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
             if(bed.at>0)lane.addGap(bed.at*1000L);
             tracks.add(lane.addItem(extra).build());

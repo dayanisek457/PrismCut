@@ -4,12 +4,19 @@ import java.util.*;
 
 /** One silent V2 shot. Coordinates use a -100 to 100 frame, independent of resolution. */
 final class Layer {
+    final Roto roto=new Roto();
     Project.Clip clip;
     long at;
     int x=54,y=-54,size=38,opacity=100,endX=54,endY=-54,endSize=38,endOpacity=100,fade=0;
     final ArrayList<int[]> passes=new ArrayList<>();int rotation,mode,mix=100;
     final ArrayList<int[]> branch=new ArrayList<>(),post=new ArrayList<>();
     final ArrayList<int[]> route=new ArrayList<>();
+    final IdentityHashMap<int[],String> plates=new IdentityHashMap<>();
+    JSONArray sources(){
+        JSONArray a=new JSONArray();
+        for(int[] node:route)a.put(plates.getOrDefault(node,""));
+        return a;
+    }
     boolean custom,bridge;
     int output;
     boolean motion=false;
@@ -52,13 +59,18 @@ final class Layer {
             for(int v:entry.getValue())arr.put(v);
             stops.put(arr);
         }
-        return new JSONObject().put("bridge",bridge).put("custom",custom).put("output",output).put("route",write(route)).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
+        return new JSONObject().put("roto",roto.json()).put("bridge",bridge).put("custom",custom).put("output",output).put("route",write(route)).put("plates",sources()).put("mode",mode).put("mix",mix).put("branch",write(branch)).put("post",write(post)).put("passes",write(passes)).put("rotation",rotation).put("keyMode",keyMode).put("edge",edge).put("track",track).put("keys",stops).put("interpolation",interpolation).put("clip",clip.json()).put("at",at).put("x",x).put("y",y).put("size",size)
             .put("opacity",opacity).put("motion",motion).put("endX",endX).put("endY",endY)
             .put("endSize",endSize).put("endOpacity",endOpacity).put("fade",fade);
     }
     Layer(JSONObject j)throws JSONException{
-        bridge=j.optBoolean("bridge");rotation=j.optInt("rotation");
+        roto.read(j.optJSONObject("roto"));bridge=j.optBoolean("bridge");rotation=j.optInt("rotation");
         custom=j.optBoolean("custom");output=j.optInt("output");read(j.optJSONArray("route"),route);
+        JSONArray platesJson=j.optJSONArray("plates");
+        if(platesJson!=null)for(int i=0;i<route.size();i++){
+            String uri=platesJson.optString(i,"");
+            if(!uri.isEmpty())plates.put(route.get(i),uri);
+        }
         mode=j.optInt("mode");mix=j.optInt("mix",100);
         read(j.optJSONArray("passes"),passes);read(j.optJSONArray("branch"),branch);read(j.optJSONArray("post"),post);
         keyMode=j.optInt("keyMode");edge=j.optInt("edge",50);track=j.optInt("track");interpolation=j.optInt("interpolation");

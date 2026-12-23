@@ -108,3 +108,13 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 5. Deny microphone access and keep editing. Then allow it, record a voiceover with headphones, discard a take, keep another and verify synchronization. Background the app during a recording and check that capture stops.
 6. Import click-track music. Compare the markers to audible clicks. Test caption ducking on playback and export, including seeking into a caption. Create a transcript edit and check original media ranges.
 7. Import the EDL in a second editor at the chosen non-drop frame rate, relink and inspect cut positions. Test duplicate filenames and unsupported speeds.
+
+## 0.11.0 acceptance checks on the Oppo Pad 3 Pro
+
+1. Sync two recordings using a visible clap. Switch mid-shot and compare the cut, sound and total duration before and after undo and reopen. Try an angle that ends too early.
+2. Nest a five-second child, shorten it and refresh. Check parent playback, seek and export. Attempt reciprocal nesting and verify rejection.
+3. Animate scale between two keys. Drag both curve handles repeatedly and cancel, then apply. Stress the grading wheels and upscaling during the same session.
+4. Put an overlay two seconds into a sequence. Move an inverted polygon between local times 0 and 1 second. Compare preview with encoded frames at project times 2, 2.5 and 3 seconds. Test a portrait PNG with transparency on Merge B for orientation, alpha and color.
+5. Pan stereo dialogue, solo Effects, then mute Effects. Compare preview and MP4. Check for clipping at the loudest point.
+6. Measure neutral patches with an external meter. Verify the monitor adjustments leave the output unchanged. Independently validate HDR metadata, peak response, gamut and transfer function before mastering.
+7. Save a snapshot, edit the original, restore a copy and compare. Open XML in the destination NLE, relink, and compare every in and out frame.

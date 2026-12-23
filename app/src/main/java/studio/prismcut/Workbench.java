@@ -67,6 +67,7 @@ final class Workbench {
         },ACCENT);
         if(c.keys.points.isEmpty()){e.hint(l,"Place two or more keys to animate framing, rotation, fade to black or exposure. Keys override the simple motion controls.");return;}
         e.full(l,"Interpolation  ·  "+Keys.modes[c.keys.easing],()->e.type.pick("Interpolation",Keys.modes,i->e.change(()->c.keys.easing=i)),BUTTON);
+        if(c.keys.easing==3)e.full(l,"Edit Bézier curve",()->e.suite.curve(c.keys),ACTIVE);
         ArrayList<Long> all=new ArrayList<>(c.keys.points.subMap(c.in,true,c.out,false).keySet());
         e.full(l,"Select key  ·  "+all.size(),()->e.type.pick("Source time",all.stream().map(Timeline::time).toArray(String[]::new),i->{
             key=all.get(i);e.seek(p.start(p.selected)+Math.min(c.duration()-1,new Ramp(c).duration(c.in,key)));e.inspector(true);

@@ -42,6 +42,7 @@ final class Composite implements VideoCompositorSettings {
                 if(pass[0]==5)effects.add(new GaussianBlur(pass[2]*.2f));
                 else effects.add(new NodePass(pass));
             }
+            if(!l.roto.disabled&&!l.roto.keys.isEmpty())effects.add(new Matte(l));
             effects.add(Presentation.createForWidthAndHeight(canvas.getWidth(),canvas.getHeight(),c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
             if(l.bridge){
                 android.graphics.Matrix m=new android.graphics.Matrix();

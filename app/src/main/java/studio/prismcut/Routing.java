@@ -12,6 +12,7 @@ final class Routing {
         return v;
     }
     static void remove(Layer l,int index){
+        l.plates.remove(l.route.get(index));
         int id=index+1,replacement=l.route.remove(index)[A];
         for(int[] v:l.route)for(int port=A;port<=B;port++)
             v[port]=v[port]==id?replacement:v[port]>id?v[port]-1:v[port];
@@ -34,7 +35,7 @@ final class Routing {
         int end=resolved[l.output];uses[end]++;
         for(int i=n;i>=1;i--)if(uses[i]>0){
             int[] v=l.route.get(i-1);uses[resolved[v[A]]]++;
-            if(v[0]==MERGE)uses[resolved[v[B]]]++;
+            if(v[0]==MERGE&&!l.plates.containsKey(v))uses[resolved[v[B]]]++;
         }
         ArrayDeque<Integer> free=new ArrayDeque<>();
         for(int i=1;i<=n;i++)if(uses[i]>0){
@@ -43,7 +44,7 @@ final class Routing {
             int dest=free.isEmpty()?++buffers:free.pop();
             steps.add(new Step(v,slot[a],slot[b],dest,0));
             if(--uses[a]==0&&a!=0)free.push(slot[a]);
-            if(v[0]==MERGE&&--uses[b]==0&&b!=0)free.push(slot[b]);
+            if(v[0]==MERGE&&!l.plates.containsKey(v)&&--uses[b]==0&&b!=0)free.push(slot[b]);
             if(v[0]==5){
                 int second=free.isEmpty()?++buffers:free.pop();
                 steps.add(new Step(v,dest,0,second,1));free.push(dest);dest=second;
