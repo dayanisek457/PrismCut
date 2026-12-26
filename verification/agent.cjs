@@ -8,7 +8,7 @@ window.prompt=(kind,value)=>{
   if(kind==='tool'){assert.equal(data.name,'inspect');return '{"clips":2}';}
   if(kind==='done'){assert.equal(data,'Ready');done=true;return 'ok';}
   assert.equal(kind,'request');
-  assert.equal(data.tools[0].functionDeclarations.length,6);
+  assert.equal(data.tools[0].functionDeclarations.length,13);
   assert(!value.includes('native-transport'));
   if(turns++){
     assert.equal(data.contents[1].parts[0].thoughtSignature,'YWJj');

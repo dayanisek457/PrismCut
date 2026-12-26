@@ -24,7 +24,7 @@ final class AgentPlan {
         JSONArray clips=new JSONArray();long at=draft.start(first-1);
         for(int i=first-1;i<Math.min(draft.cuts.size(),first+19);i++){
             Clip c=draft.cuts.get(i);
-            JSONObject info=new JSONObject().put("clip",i+1).put("start",at).put("duration",c.duration()).put("photo",c.still());
+            JSONObject info=new JSONObject().put("clip",i+1).put("start",at).put("duration",c.duration()).put("photo",c.still()).put("keyCount",c.keys.points.size()).put("motion",c.motion);
             int[] values={c.grade[0],c.grade[1],c.grade[2],c.grade[3],c.grade[4],c.zoom,c.gain,c.style,c.intensity,c.transition,c.fade,c.sharpen,c.glow,c.grain,c.noise,c.soundFade};
             for(int j=0;j<params.length;j++)info.put(params[j],values[j]);
             clips.put(info);at+=c.duration();
@@ -46,6 +46,75 @@ final class AgentPlan {
         long total=draft.total();String summary;
         switch(tool){
             case "inspect":return inspect(number(a,"first",1,draft.cuts.size()));
+            case "layers":{
+                JSONArray t=new JSONArray(),v=new JSONArray(),b=new JSONArray();
+                int start=number(a,"first",1,100000)-1;
+                for(int i=start;i<start+20;i++){
+                    if(i<draft.titles.size()){
+                        Title z=draft.titles.get(i);
+                        t.put(new JSONObject().put("id",i+1).put("from",z.start).put("to",z.end).put("x",z.x).put("y",z.y).put("size",z.size));
+                    }
+                    if(i<draft.layers.size()){
+                        Layer l=draft.layers.get(i);
+                        v.put(new JSONObject().put("id",i+1).put("track",Tracks.video(l.track)).put("from",l.at).put("to",l.end())
+                            .put("x",l.x).put("y",l.y).put("size",l.size).put("opacity",l.opacity).put("keyframed",!l.keys.isEmpty()));
+                    }
+                    if(i<draft.audio.size()){
+                        Bed bed=draft.audio.get(i);
+                        b.put(new JSONObject().put("id",i+1).put("at",bed.at).put("volume",bed.clip.gain));
+                    }
+                }
+                return new JSONObject().put("titles",t).put("overlays",v).put("audio",b).put("music",draft.music!=null)
+                    .put("musicGain",draft.musicGain).put("duck",draft.duck).put("captions",draft.burn).put("resolution",draft.resolution).put("fps",draft.fps);
+            }
+            case "layout":{
+                check(Tracks.TEXT);
+                int id=number(a,"id",0,draft.titles.size()),x=number(a,"x",0,100),y=number(a,"y",0,100),size=number(a,"size",2,32);
+                Title t=id==0?draft.caption:draft.titles.get(id-1);
+                t.x=x;t.y=y;t.size=size;
+                summary=(id==0?"Caption style":"Title "+id)+" · position "+x+", "+y+" · size "+size+"%";break;
+            }
+            case "overlay":{
+                int id=number(a,"id",1,draft.layers.size());
+                Layer l=draft.layers.get(id-1);check(Tracks.video(l.track));
+                if(!l.keys.isEmpty())throw new IllegalArgumentException("Overlay keyframes take precedence");
+                int x=number(a,"x",-100,100),y=number(a,"y",-100,100),size=number(a,"size",5,160),alpha=number(a,"opacity",0,100);
+                l.x=x;l.y=y;l.size=size;l.opacity=alpha;
+                summary="Overlay "+id+" · position "+x+", "+y+" · size "+size+"% · opacity "+alpha+"%";break;
+            }
+            case "mix":{
+                int id=number(a,"id",0,draft.audio.size()),gain=number(a,"volume",0,id==0?100:150),fade=number(a,"fadeMs",0,5000);
+                if(id==0){
+                    check(Tracks.MUSIC);
+                    if(draft.music==null)throw new IllegalArgumentException("No music track");
+                    draft.duck=number(a,"duck",0,100);draft.musicGain=gain;draft.musicFade=fade;
+                }else{
+                    check(Tracks.AUDIO);Clip bed=draft.audio.get(id-1).clip;bed.gain=gain;bed.soundFade=fade;
+                }
+                summary=(id==0?"Music · duck "+draft.duck+"%":"Audio bed "+id)+" · volume "+gain+"% · fade "+fade+" ms";break;
+            }
+            case "keyframe":{
+                check(Tracks.MAIN);
+                int id=number(a,"clip",1,draft.cuts.size());Clip c=draft.cuts.get(id-1);
+                if(c.motion||c.endRate!=0)throw new IllegalArgumentException("Existing motion or speed ramp");
+                int t=number(a,"offset",0,c.duration()-1),z=number(a,"zoom",10,400),x=number(a,"x",-100,100),y=number(a,"y",-100,100),angle=number(a,"degrees",-180,180);
+                int[] key=c.keys.insert(c.sourceAt(t));key[0]=z;key[1]=x;key[2]=y;key[3]=angle;
+                summary="Clip "+id+" · key at +"+t+" ms · "+z+"% · position "+x+", "+y+" · "+angle+"°";break;
+            }
+            case "copy_grade":{
+                check(Tracks.MAIN);
+                int src=number(a,"source",1,draft.cuts.size()),from=number(a,"first",1,draft.cuts.size()),to=number(a,"last",from,draft.cuts.size());
+                Clip grade=draft.cuts.get(src-1);
+                for(int i=from;i<=to;i++)if(i!=src)draft.cuts.get(i-1).copyTree(grade);
+                summary="Replace grades on clips "+from+"–"+to+" with clip "+src+" grade";break;
+            }
+            case "output":{
+                check(Tracks.MAIN);
+                int res=number(a,"resolution",720,2160),fps=number(a,"fps",0,60);
+                if(!Arrays.asList(720,1080,2160).contains(res)||!Arrays.asList(0,24,25,30,50,60).contains(fps))throw new IllegalArgumentException("Unsupported format");
+                draft.resolution=res;draft.fps=fps;
+                summary="Output "+res+"p · "+(fps==0?"auto":fps+" fps");break;
+            }
             case "marker":{
                 check(Tracks.MARK);int ms=number(a,"ms",0,total-1);
                 if(!draft.markers.add((long)ms))return new JSONObject().put("alreadyPresent",true);

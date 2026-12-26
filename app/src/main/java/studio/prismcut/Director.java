@@ -25,12 +25,16 @@ final class Director {
         EditText v=new EditText(e);v.setHint(hint);v.setTextColor(TEXT);v.setHintTextColor(MUTED);
         v.setSingleLine();v.setTextSize(15);e.add(l,v,MATCH_PARENT,WRAP_CONTENT,0);return v;
     }
-    void open(){
+    final int budget(){return 2<<prefs.getInt("budget",2);}
+    void open(){open(false);}
+    void open(boolean setup){
         e.pause();
         LinearLayout l=e.box(false,PANEL);l.setPadding(e.dp(16),e.dp(8),e.dp(16),e.dp(8));
         ScrollView scroll=new ScrollView(e);scroll.addView(l);
         EditText task=field(l,"What should change?");task.setSingleLine(false);task.setMinLines(3);task.setMaxLines(6);
         e.full(l,"Example  ·  Vertical highlight",()->task.setText("Make this a 9:16 edit. Add a headline for the first two seconds and a subtle zoom on the first clip."),BUTTON);
+        if(setup){l.removeAllViews();}
+        int first=l.getChildCount();
         e.header(l,"GEMINI   /   MODEL ID");
         EditText id=field(l,"Model supporting function calls");id.setText(prefs.getString("model",""));
         EditText key=field(l,prefs.contains("secret")?"Saved key · leave blank to reuse":"Google AI Studio API key");
@@ -40,8 +44,16 @@ final class Director {
         CheckBox remember=new CheckBox(e);remember.setText("Remember key on this device");remember.setTextColor(TEXT);
         remember.setChecked(prefs.contains("secret"));l.addView(remember);
         if(prefs.contains("secret"))e.full(l,"Forget saved key",()->{AgentKey.forget(prefs);remember.setChecked(false);key.setText("");key.setHint("Google AI Studio API key");e.toast("Key removed");},BUTTON);
-        e.hint(l,"Sends your prompt, timeline numbers and tool results to Google. No footage, filenames or existing text. Up to 8 API requests may incur charges. Review before applying.");
-        AlertDialog d=new AlertDialog.Builder(e).setTitle("Edit with Gemini").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Run agent",null).create();
+        if(!setup&&prefs.contains("secret")&&!prefs.getString("model","").isEmpty()){
+            int last=l.getChildCount();
+            for(int i=first;i<last;i++)l.getChildAt(i).setVisibility(View.GONE);
+            e.full(l,id.getText()+"   ·   Change",()->{
+                for(int i=first;i<last;i++)l.getChildAt(i).setVisibility(View.VISIBLE);
+                l.getChildAt(last).setVisibility(View.GONE);
+            },BUTTON);
+        }
+        e.hint(l,"Sends your prompt, timeline numbers and tool results to Google. No footage, filenames or existing text. Up to "+budget()+" API requests may incur charges. Review before applying.");
+        AlertDialog d=new AlertDialog.Builder(e).setTitle(setup?"Gemini settings":"Edit with Gemini").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton(setup?"Save":"Run agent",null).create();
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);d.show();
         browse.setOnClickListener(v->{
             try{
@@ -53,14 +65,15 @@ final class Director {
         d.getButton(-1).setOnClickListener(v->{
             model=id.getText().toString().trim().replaceFirst("^models/","");
             String prompt=task.getText().toString().trim(),raw;
-            if(e.p.current()==null){e.toast("Add a clip first");return;}
-            if(prompt.isEmpty()||prompt.length()>3500){task.setError("Enter 1 to 3500 characters");return;}
+            if(!setup&&e.p.current()==null){e.toast("Add a clip first");return;}
+            if(!setup&&(prompt.isEmpty()||prompt.length()>3500)){task.setError("Enter 1 to 3500 characters");return;}
             if(!model.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}")){id.setError("Enter a model ID, not a URL");return;}
             try{
-                raw=credential(key);if(raw==null)return;
+                raw=setup&&!remember.isChecked()?"":credential(key);if(raw==null)return;
                 if(remember.isChecked())AgentKey.save(prefs,raw);else AgentKey.forget(prefs);
                 prefs.edit().putString("model",model).apply();
             }catch(Exception ex){e.toast("Key storage unavailable. Re-enter your key without Remember.");return;}
+            if(setup){key.setText("");d.dismiss();e.toast(remember.isChecked()?"Model and key saved":"Model saved · enter key when running");return;}
             secret=raw;key.setText("");d.dismiss();start(prompt);
         });
     }
@@ -107,7 +120,7 @@ final class Director {
         e.ui.postDelayed(timeout,240000);
         try{
             plan=new AgentPlan(e.p);
-            String args=new JSONObject().put("prompt",task).put("model",model).put("context",AgentPlan.context()).toString();
+            String args=new JSONObject().put("prompt",task).put("model",model).put("budget",budget()).put("context",AgentPlan.context()).toString();
             runtime=new WebView(e);
             WebSettings settings=runtime.getSettings();settings.setBlockNetworkLoads(true);settings.setAllowFileAccess(false);
             settings.setAllowContentAccess(false);settings.setJavaScriptEnabled(true);
@@ -117,8 +130,8 @@ final class Director {
                     try{
                         switch(kind){
                             case "request":{
-                                if(++turns>8||body.length()>300000)throw new IOException();
-                                e.progress.setMessage("Gemini · turn "+turns+" of 8\n"+plan.edits.size()+" draft changes");
+                                if(++turns>budget()||body.length()>300000)throw new IOException();
+                                e.progress.setMessage("Gemini · turn "+turns+" of "+budget()+"\n"+plan.edits.size()+" draft changes");
                                 e.io.execute(()->send(body,reply));break;
                             }
                             case "tool":{

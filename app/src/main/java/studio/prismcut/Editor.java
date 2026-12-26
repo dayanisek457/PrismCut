@@ -111,6 +111,7 @@ public final class Editor extends Activity {
         prefs=getSharedPreferences("edits",MODE_PRIVATE); key=prefs.getString("current","film0");
         try{if(prefs.contains(key))p=Project.load(prefs.getString(key,""));}
         catch(Exception ex){key="film"+System.currentTimeMillis();error("Unable to reopen project",ex);}
+        pro.snap=prefs.getBoolean("snap",false);scopeMode=prefs.getInt("scope",1);
         root=box(false,BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
@@ -226,11 +227,22 @@ public final class Editor extends Activity {
         if(busy)return;
         director=new Director(this);director.open();
     }
+    final int[] panels=new int[9];
+    int tabs(String... names){
+        int target=page;
+        LinearLayout row=row(side);
+        for(int i=0;i<names.length;i++){
+            int k=i;
+            TextView v=button(row,names[k],()->{panels[target]=k;inspector(true);},panels[target]==k?ACTIVE:PANEL,1);
+            v.setPadding(0,0,0,0);v.setTextSize(12);
+        }
+        return panels[target];
+    }
     final Set<String> sections=new HashSet<>();
     boolean section(String name){
-        boolean open=sections.contains(name);
+        boolean open=sections.contains(name)!=prefs.getBoolean("details",false);
         TextView v=button(row(side),(open?"−   ":"＋   ")+name,()->{
-            if(open)sections.remove(name);else sections.add(name);
+            if(!sections.remove(name))sections.add(name);
             inspector(false);
         },open?ACTIVE:BUTTON,1);
         v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);return open;
@@ -287,16 +299,13 @@ public final class Editor extends Activity {
         new Icon(this,bottom,Mark.MORE,"More",this::moreTools,page==8||page==4||page==3?ACTIVE:0,true);
     }
     void moreTools(){
-        new AlertDialog.Builder(this).setTitle("More tools").setItems(new String[]{
-            "Color grading","Photo editor","Export settings","Precision trim","Video keyframes","Advanced tools","Studio toolbar","Timeline gestures","Media pool","Edit with Gemini"
+        new AlertDialog.Builder(this).setTitle("More").setItems(new String[]{
+            "Settings","Media pool","Color grading","Photo editor","Advanced tools","Studio toolbar"
         },(d,i)->{
-            poolOpen=false;
-            if(i<3)gotoPage(new int[]{1,4,3}[i]);
-            else if(i<6)pro.open(i-3);
-            else if(i==6){studioTools=true;showInspector=false;gotoPage(0);strip.scrollTo(0,0);}
-            else if(i==8){poolOpen=true;showInspector=false;gotoPage(0);}
-            else if(i==9)agent();
-            else new AlertDialog.Builder(this).setTitle("Moving around").setMessage("Pinch or double tap a clip to zoom. Flick a zoomed track to pan. Hold a clip for trim, duplicate and delete. In Layers, drag an overlay to move it. Drag the ruler to scrub, or use the overview to jump anywhere. Tap + to add a layer at the playhead. Double tap again to fit the edit.").setPositiveButton("Got it",null).show();
+            if(i==0){new PreferencesPanel(this).show();return;}
+            poolOpen=i==1;showInspector=false;studioTools=i==5;
+            if(i==4)pro.open(2);else gotoPage(i==2?1:i==3?4:0);
+            strip.scrollTo(0,0);
         }).show();
     }
     void filmstrip(){
@@ -321,7 +330,7 @@ public final class Editor extends Activity {
         System.arraycopy(Clip.transitions,0,options,1,Clip.transitions.length);
         LinearLayout form=box(false,PANEL);
         TextView duration=label("",14,TEXT);add(form,duration,MATCH_PARENT,36,0);
-        SeekBar length=new SeekBar(this);length.setMin(50);length.setMax(2000);length.setProgress(c.fade>0?c.fade:350);
+        SeekBar length=new SeekBar(this);length.setMin(50);length.setMax(2000);length.setProgress(c.fade>0?c.fade:new int[]{150,250,350,500,1000}[prefs.getInt("edgeLength",2)]);
         duration.setText("Duration   "+length.getProgress()+" ms");
         length.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){}
@@ -962,7 +971,9 @@ public final class Editor extends Activity {
         if(v[0]==5)slider("Blur",1,100,v[2],x->v[2]=x);
     }
     void layersPanel(){
+        int group=tabs("Track","Place","Cutout");
         lane=Math.min(lane,p.highest()+1);
+        if(group==0||p.layers.isEmpty()){
         full(side,"＋   Add overlay",this::quickLayer,ACTIVE);
         full(side,"Track   V"+(lane+2)+"    ▾",()->{
             String[] tracks=new String[p.highest()+2];
@@ -974,14 +985,19 @@ public final class Editor extends Activity {
         full(side,"Place from pool on this track",this::addLayer,ACTIVE);
         if(p.layers.isEmpty()){hint(side,"Add overlay places a video or photo on a free track at the playhead.");return;}
         full(side,p.hideLayers?"Enable overlays":"Disable overlays",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
+        }
         if(!p.layers.contains(editing)||editing.track!=lane){
             editing=null;for(Layer l:p.layers)if(l.track==lane){editing=l;break;}
         }
         if(editing==null){hint(side,"Empty track. Place a clip at the playhead.");return;}
-        for(Layer item:p.layers)if(item.track==lane)full(side,Timeline.time(item.at).substring(3)+"    "+item.clip.name,()->{
-            editing=item;selectedKey=-1;seek(item.at);inspector(false);
-        },item==editing?ACTIVE:BUTTON);
         Layer l=editing;
+        ArrayList<Layer> items=new ArrayList<>();
+        for(Layer item:p.layers)if(item.track==lane)items.add(item);
+        full(side,"V"+(lane+2)+"   ·   "+l.clip.name+"   ▾",()->type.pick("Select overlay",
+            items.stream().map(a->Timeline.time(a.at)+"   "+a.clip.name).toArray(String[]::new),k->{
+                editing=items.get(k);selectedKey=-1;seek(editing.at);inspector(false);
+            }),ACTIVE);
+        if(group==0){
         LinearLayout row=row(side);
         button(row,"Full frame",()->change(()->{l.size=100;l.x=l.y=0;l.clip.fill=true;l.motion=false;}),BUTTON,1);
         button(row,"Inset",()->change(()->{l.size=38;l.x=54;l.y=-54;l.clip.fill=false;l.motion=false;}),BUTTON,1);
@@ -991,12 +1007,15 @@ public final class Editor extends Activity {
             else toast("Seek inside this layer");
         }),BUTTON);
         full(side,"Remove layer",()->change(()->p.layers.remove(l)),BUTTON);
-        header(side,"MATTE    /    ON DEVICE");
+        return;
+        }
+        if(group==2){
         full(side,"Cutout  ·  "+Cutout.names[l.keyMode],()->new AlertDialog.Builder(this).setTitle("Keep subject or key out color").setItems(Cutout.names,(d,i)->change(()->l.keyMode=i)).show(),l.keyMode==0?BUTTON:ACTIVE);
         if(l.keyMode!=0)slider("Threshold",0,100,l.edge,v->l.edge=v);
         if(l.keyMode>=3)hint(side,"Local AI runs on every frame. Playback may be slow. All subjects in this category are kept.");
         if(section("Mask & node graph")){suite.mask(l);stack(l);}
-        header(side,"TRANSFORM    /    START");
+        return;
+        }
         slider("Size (%)",5,160,l.size,v->l.size=v);
         slider("X",-100,100,l.x,v->l.x=v);slider("Y",-100,100,l.y,v->l.y=v);
         slider("Opacity",0,100,l.opacity,v->l.opacity=v);
@@ -1163,9 +1182,11 @@ public final class Editor extends Activity {
         }catch(Exception e){error("Could not save subtitles",e);}
     }
     void cutPanel(Clip c){
+        int group=tabs("Clip","Motion","Smart","Tools");
+        if(group==3){
         LinearLayout proRow=row(side);
         button(proRow,"Trim",()->pro.open(0),ACTIVE,1);button(proRow,"Keys",()->pro.open(1),ACTIVE,1);button(proRow,"Tools",()->pro.open(2),ACTIVE,1);
-        if(section("Advanced editing & captions")){
+
         full(side,"Track locks and ripple",()->p.tracks.panel(this),BUTTON);
         LinearLayout multicam=row(side);
         button(multicam,"Angles",suite::camera,ACTIVE,1);button(multicam,"Nest",suite::nest,BUTTON,1);
@@ -1175,6 +1196,9 @@ public final class Editor extends Activity {
             full(side,"Open child project",()->{try{persist();open(c.child,Project.load(prefs.getString(c.child,"")));}catch(Exception ex){error("Child unavailable",ex);}},BUTTON);
         }
         if(!c.still())subtitlePanel(c);
+        return;
+        }
+        if(group==2){
         if(!c.still())full(side,"Auto highlights",()->type.pick("Pick active, well-lit sections",new String[]{"Up to 10 seconds","Up to 20 seconds","Up to 30 seconds"},i->scan(c,.39f,5*(i+1))),BUTTON);
         if(!c.still())full(side,"Detect scene cuts",()->new AlertDialog.Builder(this)
             .setTitle("Scene detection sensitivity")
@@ -1186,7 +1210,7 @@ public final class Editor extends Activity {
             slider("Title height (%)",5,15,c.textSize,v->c.textSize=v);
             slider("Vertical position",5,95,c.textY,v->c.textY=v);
         }
-        }
+        }else if(group==0){
         LinearLayout r=row(side);
         button(r,c.fill?"Fill":"Fit",()->change(()->c.fill=!c.fill),c.fill?ACTIVE:BUTTON,1);
         button(r,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON,1);
@@ -1196,7 +1220,8 @@ public final class Editor extends Activity {
         full(side,c.fade>0?"Transition  ·  "+Clip.transitions[c.transition]:"Add transition",this::transition,BUTTON);
         if(c.still())slider("Photo duration (s)",1,30,(int)Math.max(1,c.duration()/1000),v->{c.length=c.out=v*1000L;c.in=0;p.select(p.selected);});
         else slider("Speed (%)",25,400,c.speed,v->{c.speed=v;p.select(p.selected);});
-        if(section("Framing & motion")){
+        return;
+        }else{
         full(side,c.motion?"Pan and zoom  ·  On":"＋  Animate frame",()->change(()->{
             c.motion=!c.motion;if(c.motion){c.endZoom=Math.min(300,c.zoom+20);c.endPanX=c.panX;c.endPanY=c.panY;}
         }),c.motion?ACTIVE:BUTTON);
@@ -1209,7 +1234,7 @@ public final class Editor extends Activity {
         }
         full(side,"Reset framing",()->change(()->{c.panX=c.panY=c.turn=0;c.fill=c.flipX=c.flipY=c.motion=false;c.zoom=100;}),BUTTON);
         }
-        if(!section("Retiming & neural tools"))return;
+        if(group==1)return;
         if(!c.still())full(side,c.flow?"Optical flow  ·  2× frames":"Optical flow  ·  Off",()->change(()->c.flow=!c.flow),c.flow?ACTIVE:BUTTON);
         full(side,c.ai?"Neural 2×  ·  Export on":"Neural 2×  ·  Off",()->change(()->c.ai=!c.ai),c.ai?ACTIVE:BUTTON);
         if(c.ai)hint(side,"Every frame of this shot. Select a larger SDR output in Deliver. Maximum source edge 2048 px.");
@@ -1256,26 +1281,23 @@ public final class Editor extends Activity {
         });
     }
     void colorPanel(Clip c){
+        int group=tabs("Grade","Looks","Nodes");
+        if(group==0){
         full(side,"Auto enhance & shot match",()->AutoLook.offer(this),ACTIVE);
-        boolean manual=prefs.getBoolean("manualGrade",false);
-        full(side,manual?"Preview · manual":"Preview · automatic",()->{
-            prefs.edit().putBoolean("manualGrade",!manual).apply();
-            if(uiPending){ui.removeCallbacks(redraw);redraw.run();}
-            inspector(false);
-        },manual?ACTIVE:BUTTON);
-        if(manual)hint(side,"Tap the viewer message or press Play to apply slider changes to the preview.");
-
         if(page==4){
             LinearLayout gallery=row(side);
             button(gallery,"Import stills",()->pick(14),ACTIVE,1);
             button(gallery,"Save PNG",this::captureFrame,BUTTON,1);
         }
+        }
+        if(group==1){
         full(side,c.lut.isEmpty()?"＋   Import 3D LUT (.cube)":"Replace 3D LUT",()->pick(17),BUTTON);
         if(!c.lut.isEmpty()){
             slider("LUT mix (%)",0,100,c.amount,v->c.amount=v);
             full(side,"Remove LUT",()->change(()->c.lut=""),BUTTON);
         }
-        header(side,"NODES    /    SERIAL");
+        }
+        if(group==2){
         add(side,new Nodes(this,c),MATCH_PARENT,88,0);
         LinearLayout manage=row(side);
         button(manage,(c.disabled&(1<<c.activeNode))!=0?"Enable":"Bypass",()->change(()->c.disabled^=1<<c.activeNode),BUTTON,1);
@@ -1285,16 +1307,18 @@ public final class Editor extends Activity {
         button(copy,"Copy",()->{copied=c.grade.clone();toast("Node copied");},BUTTON,1);
         button(copy,"Paste",()->{if(copied!=null)change(()->c.replaceGrade(copied));else toast("Copy a node first");},BUTTON,1);
         full(side,"Apply grade to all shots",()->change(()->{for(Clip other:p.cuts)other.copyTree(c);}),BUTTON);
-        if(page==4){
+        }
+        if(group==0&&page==4){
             full(side,c.fill?"Fill frame":"Fit frame",()->change(()->c.fill=!c.fill),BUTTON);
             full(side,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON);
             slider("Zoom (%)",100,300,c.zoom,v->c.zoom=v);
             slider("Position X",-100,100,c.panX,v->c.panX=v);slider("Position Y",-100,100,c.panY,v->c.panY=v);
         }
-        header(side,"LOOKS");
+        if(group==1){
         String[] looks={"Monochrome","Warm print","Cool shadows","Soft light"};
         int[][] recipes={{0,12,-100},{3,14,7,30,4,-14,0,9,24},{0,16,-10,-14,0,-12,3,7,20,-28,28,0,0,20,-10},{9,-14,-8,8,2,12}};
         for(int i=0;i<looks.length;i++){int k=i;full(side,looks[i],()->change(()->c.replaceGrade(Arrays.copyOf(recipes[k],COUNT))),BUTTON);}
+        }
         LinearLayout main=box(false,0xff262626);add(dock,main,0,MATCH_PARENT,2);
         LinearLayout selector=row(main);
         String[] names={"Primaries","Curves","Qualifier","Window"};
@@ -1303,7 +1327,7 @@ public final class Editor extends Activity {
         if(narrowHeight()||getResources().getConfiguration().screenWidthDp<610)add(side,scopes,MATCH_PARENT,205,0);
         else add(dock,scopes,0,MATCH_PARENT,1);
         String[] scopesList={"Histogram","Waveform","RGB parade","Vectorscope"};
-        full(scopes,"Scopes    /    "+scopesList[scopeMode]+"  ▾",()->new AlertDialog.Builder(this).setItems(scopesList,(d,v)->{scopeMode=v;inspector(false);}).show(),PANEL);
+        full(scopes,"Scopes    /    "+scopesList[scopeMode]+"  ▾",()->new AlertDialog.Builder(this).setItems(scopesList,(d,v)->{scopeMode=v;prefs.edit().putInt("scope",v).apply();inspector(false);}).show(),PANEL);
         scope=new Scope(this,scopeMode);add(scopes,scope,MATCH_PARENT,0,1);
         if(palette==0){
             LinearLayout bank=row(main);
@@ -1427,12 +1451,11 @@ public final class Editor extends Activity {
         });
     }
     void audioPanel(Clip c){
+        int group=tabs("Clip","Music","Tracks","Mix");
+        if(group==3){suite.mix();Buses.panel(this,suite.group);return;}
+        if(group==0){
         if(!c.still())full(side,"Balance volume or cut silence",()->Dialogue.offer(this,c),ACTIVE);
-        full(side,"＋   Add audio track at playhead",()->pick(16),ACTIVE);
-        if(section("Mixer & routing")){suite.mix();Buses.panel(this,suite.group);}
-        full(side,"Record voiceover",mic::begin,ACTIVE);
-        full(side,"Detect beats  ·  A2 or current clip",pro::beats,ACTIVE);
-        LinearLayout quick=row(side);button(quick,"Narrate",()->input("Text to speech","",s->media.speak(s,Math.min(p.cursor,p.total()-1))),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
+        if(c.still())hint(side,"Photos have no clip audio. Open Music or Tracks to add sound.");
         if(!c.still())full(side,"Extract audio",()->media.capture(false),BUTTON);
         if(!c.still()){
             full(side,"Separate two speakers",()->splitVoices(c),ACTIVE);
@@ -1441,6 +1464,14 @@ public final class Editor extends Activity {
             full(side,c.gain==0?"Restore audio":"Mute clip",()->change(()->c.gain=c.gain==0?100:0),BUTTON);
         }
         if(!c.still())channel(c,"A1");
+        return;
+        }
+        if(group==2){
+        full(side,"＋   Add audio track at playhead",()->pick(16),ACTIVE);
+        full(side,"Record voiceover",mic::begin,ACTIVE);
+        full(side,"Detect beats  ·  A2 or current clip",pro::beats,ACTIVE);
+        LinearLayout quick=row(side);button(quick,"Narrate",()->input("Text to speech","",s->media.speak(s,Math.min(p.cursor,p.total()-1))),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
+
         if(!p.audio.isEmpty()){
             audioLane=Math.max(0,Math.min(p.audio.size()-1,audioLane));
             Bed activeBed=p.audio.get(audioLane);
@@ -1467,7 +1498,8 @@ public final class Editor extends Activity {
             channel(song,"A"+(i+3));
             full(side,"Remove track",()->change(()->p.audio.remove(bed)),BUTTON);
         }
-        header(side,"A2    SOUNDTRACK");
+        return;
+        }
         full(side,p.music==null?"＋  Choose music":"Replace music",()->pick(MUSIC),ACTIVE);
         if(p.music==null){hint(side,"Music plays once, starting at the beginning of the timeline. Move it to the playhead after importing.");return;}
         hint(side,p.music.name+"   ·   "+Timeline.time(p.musicStart));
@@ -1480,7 +1512,8 @@ public final class Editor extends Activity {
         full(side,"Remove music",()->change(()->p.music=null),BUTTON);
     }
     void delivery(){
-        if(section("Batch, project files & interchange")){
+        int group=tabs("Movie","Quality","Files","Still");
+        if(group==2){
         full(side,"Batch export projects",deliver::batch,BUTTON);
         if(p.current()!=null)full(side,"Export EDL  ·  Video cuts",pro::export,BUTTON);
         if(p.current()!=null){
@@ -1496,17 +1529,20 @@ public final class Editor extends Activity {
         full(side,"Import timeline XML  ·  V1",()->pick(25),BUTTON);
         hint(side,"Import source videos into the pool first. XML restores cuts only. Original clip sound follows the cuts.");
         hint(side,"Snapshots require this installation and the original media. XML carries video cuts only.");
-        full(side,"Local diagnostics",this::diagnostics,BUTTON);
+        return;
         }
+        if(group==0){
         hint(side,p.width()+" × "+p.height()+"   ·   "+(p.codec==0?"H.264":"H.265")+" / AAC\n"+Timeline.time(p.total())+(p.hdr?"   ·   Keep HDR":"   ·   SDR"));
-        LinearLayout shapes=row(side);
-        String[] ratios={"16:9","9:16","1:1","4:5","4:3","3:2"};
-        for(int i=0;i<ratios.length;i++){if(i==3)shapes=row(side);int j=i;button(shapes,ratios[i],()->change(()->p.shape=j),p.shape==i?ACTIVE:BUTTON,1);}
-        LinearLayout sizes=row(side);
-        for(int s:new int[]{720,1080,2160})button(sizes,s==2160?"4K":s+"p",()->change(()->p.resolution=s),p.resolution==s?ACTIVE:BUTTON,1);
-        LinearLayout formats=row(side);
-        button(formats,"H.264",()->change(()->{p.codec=0;p.hdr=false;p.monitor=false;p.patches=false;release();}),p.codec==0?ACTIVE:BUTTON,1);
-        button(formats,"H.265",()->change(()->p.codec=1),p.codec==1?ACTIVE:BUTTON,1);
+        full(side,"Canvas & output format   ›",()->{PreferencesPanel menu=new PreferencesPanel(this);menu.show();menu.display(4);},BUTTON);
+        full(side,"Export movie",this::export,ACCENT);
+        if(!Cue.timeline(p).isEmpty()){
+            full(side,p.burn?"Burn captions   ·   On":"Burn captions   ·   Off",()->change(()->p.burn=!p.burn),BUTTON);
+            full(side,"Save subtitles (.srt)",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE,p.name+".srt"),18),BUTTON);
+        }
+        return;
+        }
+        if(group==1){
         full(side,p.hdr?"Keep source HDR   ·   HEVC":"SDR   ·   Tap to preserve HDR",()->change(()->{
             p.hdr=!p.hdr;if(p.hdr)p.codec=1;p.monitor=false;p.patches=false;release();
         }),p.hdr?ACTIVE:BUTTON);
@@ -1523,18 +1559,10 @@ public final class Editor extends Activity {
                 full(side,"PQ  ·  1000 nit ceiling",()->change(()->{p.peak=100;p.knee=75;}),BUTTON);
             }
         }
-        if(!Cue.timeline(p).isEmpty()){
-            full(side,p.burn?"Burn captions   ·   On":"Burn captions   ·   Off",()->change(()->p.burn=!p.burn),BUTTON);
-            full(side,"Save subtitles (.srt)",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE,p.name+".srt"),18),BUTTON);
-        }
-        header(side,"FRAME RATE LIMIT");
-        LinearLayout rates=row(side);
-        for(int fps:new int[]{0,24,25,30,50,60}){TextView rate=button(rates,fps==0?"Auto":""+fps,()->change(()->p.fps=fps),p.fps==fps?ACTIVE:BUTTON,1);rate.setPadding(0,0,0,0);}
         slider("Video Mb/s  ·  0 auto",0,80,p.mbps,v->p.mbps=v);
         hint(side,"Preview up to 720p. Export depends on available storage and the device encoder. Keep PrismCut open until it finishes.");
-        full(side,"Export movie",this::export,ACCENT);
-        if(!section("Still frames & AI upscale"))return;
+        full(side,"Export movie",this::export,ACCENT);return;
+        }
         full(side,"AI upscale 4×   ·   ESRGAN",()->captureFrame(1),BUTTON);
         full(side,"Remove object   ·   Texture fill",()->captureFrame(2),BUTTON);
         hint(side,"4× uses a capture up to 1280 × 720 or the portrait equivalent. These tools create separate still images. They leave the movie unchanged.");
@@ -1682,7 +1710,7 @@ public final class Editor extends Activity {
     void export(){
         if(p.current()==null){toast("Add a clip first");return;}
         pause();persist();
-        if(page!=3){gotoPage(3);return;}
+        if(page!=3||panels[3]>1){panels[3]=0;gotoPage(3);return;}
         if(p.hdr)try{Hdr.validate(this,p);}catch(Exception e){error("HDR export unavailable",e);return;}
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,p.name+".mp4"),SAVE);

@@ -31,7 +31,7 @@ final class Workbench {
     void trim(Clip c){
         Project p=e.p;LinearLayout l=e.side;
         e.hint(l,Timeline.time(c.in)+" – "+Timeline.time(c.out));
-        e.full(l,snap?"Snap to cuts and markers  ·  On":"Snap to cuts and markers  ·  Off",()->{snap=!snap;e.inspector(false);},snap?ACTIVE:BUTTON);
+        e.full(l,snap?"Snap to cuts and markers  ·  On":"Snap to cuts and markers  ·  Off",()->{snap=!snap;e.prefs.edit().putBoolean("snap",snap).apply();e.inspector(false);},snap?ACTIVE:BUTTON);
         int fps=p.fps==0?30:p.fps;
         for(int i=0;i<3;i++){
             int m=i;e.header(l,new String[]{"SLIP   /   SOURCE","ROLL   /   NEXT CUT","SLIDE   /   SHOT"}[i]);

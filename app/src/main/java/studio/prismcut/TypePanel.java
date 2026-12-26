@@ -83,12 +83,12 @@ final class TypePanel {
         new AlertDialog.Builder(e).setTitle(original==null?"New text layer":"Edit text").setView(input)
             .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,i)->{
                 String s=input.getText().toString().trim();if(s.isEmpty()){e.toast("Enter some text first");return;}
-                if(original!=null)amend(()->original.text=s);else add(s,0);
+                if(original!=null)amend(()->original.text=s);else add(s,e.prefs.getInt("template",0));
             }).show();
     }
     void add(String s,int preset){
         long at=e.p.cursor>=e.p.total()?e.p.start(e.p.selected):e.p.cursor;
-        Title t=new Title(s,at,Math.min(e.p.total(),at+3000)).preset(preset);
+        Title t=new Title(s,at,Math.min(e.p.total(),at+new int[]{1000,2000,3000,5000,10000}[e.prefs.getInt("titleLength",2)])).preset(preset);
         e.change(()->{e.p.seek(at);index=e.p.titles.size();e.p.titles.add(t);captions=false;tab=0;e.page=7;e.expanded=false;});
     }
     void pick(String title,String[] names,IntConsumer run){
@@ -194,11 +194,12 @@ final class TypePanel {
         e.button(r,"AA",()->amend(()->t.upper=!t.upper),t.upper?ACTIVE:BUTTON,1);
         slide("Size (% of frame height)",2,32,t.size,v->t.size=v);
         color("Fill",t.ink,v->t.ink=v);slide("Opacity (%)",0,100,t.alpha,v->t.alpha=v);
+        if(!e.section("Outline, shadow & background"))return;
         color("Outline",t.edge,v->t.edge=v);slide("Stroke",0,18,t.outline,v->t.outline=v);
         slide("Shadow",0,100,t.shadow,v->t.shadow=v);
         color("Background",t.box,v->t.box=v);slide("Background opacity (%)",0,100,t.shade,v->t.shade=v);
         slide("Corner radius",0,100,t.round,v->t.round=v);
-        e.full(l,"Import font  ·  TTF / OTF",()->e.pick(19),BUTTON);
+
     }
     void color(String name,int value,IntConsumer set){
         String hex=String.format(Locale.ROOT,"#%06X",value&0xffffff);

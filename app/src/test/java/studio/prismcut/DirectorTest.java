@@ -5,6 +5,28 @@ import static org.junit.Assert.*;
 import java.util.*;
 
 public class DirectorTest {
+    @Test public void advancedDraft()throws Exception{
+        Project p=sample();p.layers.add(new Layer(p.current(),0));p.music=p.current().copy();
+        p.current().grade[0]=23;p.append(p.current());p.current().grade[0]=0;
+        AgentPlan a=new AgentPlan(p);
+        a.run("copy_grade",new JSONObject("{source:1,first:2,last:2}"));
+        a.run("layout",new JSONObject("{id:1,x:50,y:80,size:10}"));
+        a.run("output",new JSONObject("{resolution:1080,fps:24}"));
+        a.run("keyframe",new JSONObject("{clip:1,offset:2000,zoom:115,x:0,y:0,degrees:20}"));
+        a.run("mix",new JSONObject("{id:0,volume:31,fadeMs:800,duck:60}"));
+        a.run("overlay",new JSONObject("{id:1,x:10,y:15,size:50,opacity:70}"));
+        assertFalse(a.run("layers",new JSONObject("{first:1}")).toString().contains("private"));
+        Project q=Project.load(a.draft.save());assertEquals(23,q.cuts.get(1).grade[0]);assertEquals(80,q.titles.get(0).y);
+        assertEquals(24,q.fps);assertEquals(115,q.cuts.get(0).keys.points.get(2000L)[0]);
+        assertEquals(31,q.musicGain);assertEquals(70,q.layers.get(0).opacity);assertEquals(p.save(),a.original);
+    }
+    @Test public void agentChecksBeforeEditing()throws Exception{
+        Project p=sample();p.layers.add(new Layer(p.current(),0));p.tracks.locks.add("V2");
+        AgentPlan a=new AgentPlan(p);String before=a.draft.save();
+        try{a.run("overlay",new JSONObject("{id:1,x:10,y:15,size:50,opacity:70}"));fail();}catch(IllegalArgumentException expected){}
+        try{a.run("output",new JSONObject("{resolution:1080,fps:59}"));fail();}catch(IllegalArgumentException expected){}
+        assertEquals(before,a.draft.save());assertTrue(a.edits.isEmpty());
+    }
     Project sample(){
         Project p=new Project();Project.Clip c=new Project.Clip();c.name="secretName";c.uri="content://private/example";c.mime="video/mp4";c.length=c.out=5000;
         p.append(c);p.titles.add(new Title("private title",0,2000));p.seek(100);return p;

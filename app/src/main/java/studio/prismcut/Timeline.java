@@ -70,15 +70,15 @@ final class Timeline extends View {
             public boolean onDown(MotionEvent e){return true;}
             public boolean onDoubleTap(MotionEvent e){
                 if(!clipGesture||pinch)return false;
-                handled=true;scaleAt(e.getX(),e.getX(),zoom>1?1/zoom:4);return true;
+                handled=true;scaleAt(e.getX(),e.getX(),zoom>1?1/zoom:2<<host.prefs.getInt("magnify",1));return true;
             }
             public void onLongPress(MotionEvent e){
                 if(!clipGesture||pinch||panning||handled)return;
-                handled=true;performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                handled=true;if(host.prefs.getBoolean("vibrate",true))performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 host.seek(timeAt(e.getX()));host.clipMenu();
             }
             public boolean onFling(MotionEvent a,MotionEvent b,float vx,float vy){
-                if(!panning||pinch||Math.abs(vx)<=Math.abs(vy))return false;
+                if(!host.prefs.getBoolean("inertia",true)||!panning||pinch||Math.abs(vx)<=Math.abs(vy))return false;
                 inertia.fling(Math.round(scroll),0,(int)-vx,0,0,(int)(viewWidth()*(zoom-1)),0,0);
                 postInvalidateOnAnimation();return true;
             }

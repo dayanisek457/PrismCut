@@ -2,11 +2,19 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.17.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.18.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.17.0
+## Installing PrismCut 0.18.0
 
-Install over the signed 0.16.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.17.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.18.0
+
+- **More → Settings** separates app preferences from project controls. Set snapping, panning inertia, haptics, double-tap zoom, expanded sections, default title template and timing, transition timing, proxy playback, grade preview and scopes. Configure Gemini here, including an optional remembered key and a two, four or eight request limit. Choose a supported model and enable Remember key to save a credential. Leaving it off saves the model only.
+- **Project settings** cover canvas, resolution, codec, frame rate, caption display, ripple and track visibility. Links open the detailed HDR, mixer, lock and caption tools. Clip controls stay in their respective workspaces.
+- **Edit → Adjust** separates clip, motion, smart and advanced tools. Audio has Clip, Music, Tracks and Mix views. Layers has Track, Place and Cutout. Color separates Grade, Looks and Nodes. Tap the export arrow for Movie, Quality, Files and Still. Use More → Studio toolbar for advanced shortcuts.
+- **Gemini drafts** add seven tools. The agent can inspect layer metadata, adjust title and caption geometry, position overlays, mix audio beds and music, set transform keyframes, copy color nodes to a range and configure output resolution and frame rate. It cannot start a render or access footage. Review the draft before applying. Existing text and media paths stay local. Model responses may vary and API use may incur charges.
+- Try “Add two zoom keys to clip 1, starting at 100% and ending at 115%. Move title 1 to the lower third, set music to 25% with 40% ducking and set output to 1080p at 30 fps.”
 
 ## New in 0.17.0
 

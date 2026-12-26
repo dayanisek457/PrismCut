@@ -8,6 +8,23 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ public void settingsAndTabs(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.p.layers.add(new Layer(c,0));e.refresh();
+  PreferencesPanel menu=new PreferencesPanel(e);menu.show();
+  for(int id=0;id<9;id++){menu.display(id);Assert.assertTrue(menu.list.getChildCount()>0);}
+  menu.display(1);menu.list.getChildAt(0).performClick();
+  Assert.assertTrue(e.pro.snap);Assert.assertTrue(e.prefs.getBoolean("snap",false));menu.close();
+  int[] counts={4,3,4,4,3,3};
+  for(int page=0;page<6;page++)for(int k=0;k<counts[page];k++){
+    e.panels[page]=k;e.gotoPage(page);Assert.assertTrue(e.side.getChildCount()>1);
+    e.root.measure(View.MeasureSpec.makeMeasureSpec(360,1073741824),View.MeasureSpec.makeMeasureSpec(740,1073741824));
+    e.root.layout(0,0,360,740);
+  }
+  new Director(e).open(true);Assert.assertTrue(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().isShowing());
+ }
  @Test @Config(sdk=34,qualifiers="w740dp-h360dp-land-mdpi")
  public void compactLandscape(){
   Editor e=Robolectric.buildActivity(Editor.class).create().get();
