@@ -11,9 +11,23 @@ final class Timeline extends View {
     final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
     final float d;
     float zoom=1, scroll, initialX, initialScroll;
-    boolean panning, overview;
+    boolean panning, overview, pinch, onTracks, gutter;
+    final ScaleGestureDetector detector;
+    void scaleAt(float oldX,float newX,float factor){
+        float anchor=(oldX-52*d+scroll)/scale();
+        zoom=Math.min(128,Math.max(1,zoom*factor));
+        scroll=anchor*scale()+52*d-newX;clamp();invalidate();
+    }
     Timeline(Editor host){
         super(host); this.host=host; d=getResources().getDisplayMetrics().density;
+        detector=new ScaleGestureDetector(host,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            float focus;
+            public boolean onScaleBegin(ScaleGestureDetector g){focus=g.getFocusX();return true;}
+            public boolean onScale(ScaleGestureDetector g){
+                scaleAt(focus,g.getFocusX(),g.getScaleFactor());focus=g.getFocusX();return true;
+            }
+        });
+        detector.setQuickScaleEnabled(false);
         setContentDescription("Timeline. Drag the ruler to seek. Drag clips sideways to pan when zoomed.");
     }
     float viewWidth(){return Math.max(1,getWidth()-60*d);}
@@ -77,7 +91,8 @@ final class Timeline extends View {
             canvas.restore();top+=28*d;
         }
         for(float line:new float[]{top,video,audio})rect(canvas,0xff393939,0,line,w,line+d);
-        label(canvas,"ALL",10*d,16*d,Editor.MUTED);
+        rect(canvas,Editor.ACTIVE,4*d,2*d,47*d,40*d);
+        label(canvas,"＋",19*d,25*d,Editor.ACCENT);
         label(canvas,"V1",14*d,(top+video)/2+4*d,0xffa0c4ff);
         label(canvas,"A1",14*d,video+15*d,0xff89dfc4);
         if(!p.audio.isEmpty())label(canvas,"A"+(Math.min(host.audioLane,p.audio.size()-1)+3),14*d,bottom+16*d,0xff86eedf);
@@ -195,13 +210,28 @@ final class Timeline extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
         float px=event.getX();
         if(host.p.cuts.isEmpty())return true;
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            pinch=false;gutter=px<52*d&&event.getY()<43*d;onTracks=event.getY()>=43*d;
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+        if(event.getPointerCount()>1){
+            pinch=true;
+            if(moving!=null){moving.start=begin;moving.end=end;moving=null;host.type.glass.invalidate();invalidate();}
+        }
+        detector.onTouchEvent(event);
+        if(pinch)return true;
+        if(gutter){if(action==MotionEvent.ACTION_UP&&px<52*d&&event.getY()<43*d)host.quickLayer();return true;}
         if(textTouch(event,px))return true;
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 initialX=px; initialScroll=scroll; panning=false; overview=event.getY()<22*d;
-                host.pause(); break;
+                host.pause(); if(onTracks)return true;break;
             case MotionEvent.ACTION_MOVE:
-                if(zoom>1&&!overview&&event.getY()>43*d&&Math.abs(initialX-px)>6*d)panning=true;
+                if(zoom>1&&onTracks){
+                    if(!panning&&Math.abs(initialX-px)<5*d)return true;
+                    panning=true;
+                }
                 if(panning){scroll=initialScroll+initialX-px;clamp();invalidate();return true;}break;
             case MotionEvent.ACTION_CANCEL:return true;
             case MotionEvent.ACTION_UP: if(panning)return true;break;

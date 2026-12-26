@@ -23,7 +23,7 @@ final class Hdr {
         if(p.hasTitles()||p.layered()||(p.burn&&!Cue.timeline(p).isEmpty()))throw new IOException("Disable text layers, overlays and burned captions first.");
         int type=0;
         for(Project.Clip c:p.cuts){
-            if(c.ai||c.repair||c.still()||c.flow||c.motionMode+c.noise+c.fade+c.blur+c.skin+c.grain+c.pixel+c.glow+c.fringe+c.sharpen>0||!c.title.isEmpty()||!c.lut.isEmpty())
+            if(c.ai||c.repair||c.still()||c.flow||c.motionMode+c.noise+c.fade+c.blur+c.style+c.skin+c.grain+c.pixel+c.glow+c.fringe+c.sharpen>0||!c.title.isEmpty()||!c.lut.isEmpty())
                 throw new IOException("Remove stills, titles, fades, effects and LUTs for HDR export.");
             for(int[] g:c.nodes)if(!Arrays.equals(g,new int[Project.COUNT]))throw new IOException("Reset SDR color corrections first.");
             MediaExtractor e=new MediaExtractor();

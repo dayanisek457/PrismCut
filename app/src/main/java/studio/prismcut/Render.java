@@ -104,7 +104,7 @@ final class Render {
                 fx.add((MatrixTransformation)time->matrix);
             }
             if(c.blur>0)fx.add(new GaussianBlur(c.blur*.5f));
-            if(c.skin+c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
+            if(c.style+c.skin+c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             }
             EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(preview&&ctx instanceof Editor ed?ed.deliver.preview(c):c,c.in,c.out)).setRemoveVideo(audioOnly)
@@ -176,16 +176,27 @@ final class Render {
                 int i=Math.max(0,Math.min(shots.length-1,k<0?-k-2:k));
                 Clip shot=shots[i];
                 float[] frame=shot.pose(us-starts[i]);
-                float z=frame[0]*.01f,x=frame[1]*.01f,y=-frame[2]*.01f;
+                float squeeze=1;float z=frame[0]*.01f,x=frame[1]*.01f,y=-frame[2]*.01f;
                 if(shot.transition>=2&&fades[i]>0){
                     float enter=1-Math.max(0,Math.min(1,(us-starts[i])/(float)fades[i]));
                     float exit=1-Math.max(0,Math.min(1,(starts[i+1]-us)/(float)fades[i]));
                     float delta=enter*enter-exit*exit;
                     if(shot.transition==2)x+=2*delta;
                     else if(shot.transition==3)y-=2*delta;
-                    else z*=1+.6f*Math.abs(delta);
+                    else switch(shot.transition){
+                        case 5 -> x-=2*delta;
+                        case 6 -> y+=2*delta;
+                        case 7 -> {frame[3]+=110*delta;z*=1+.7f*Math.abs(delta);}
+                        case 8 -> z*=1-.8f*Math.abs(delta);
+                        case 9 -> { /* Horizontal scale applied after pose. */ }
+                        case 10 -> {frame[3]-=18*delta;x+=delta;}
+                        case 11 -> {x+=2*delta;y-=2*delta;}
+                        case 12 -> z*=1+.35f*(float)Math.sin(5*Math.abs(delta));
+                        default -> z*=1+.6f*Math.abs(delta);
+                    }
+                    if(shot.transition==9)squeeze=1-.98f*Math.abs(delta);
                 }
-                Matrix m=new Matrix();m.setScale(z,z);if(frame[3]!=0){float aspect=p.width()/(float)p.height();m.postScale(aspect,1);m.postRotate(-frame[3]);m.postScale(1/aspect,1);}m.postTranslate(x,y);return m;
+                Matrix m=new Matrix();m.setScale(z*squeeze,z);if(frame[3]!=0){float aspect=p.width()/(float)p.height();m.postScale(aspect,1);m.postRotate(-frame[3]);m.postScale(1/aspect,1);}m.postTranslate(x,y);return m;
             });
         }
         if(Arrays.stream(fades).anyMatch(f->f>0)||Arrays.stream(shots).anyMatch(c->!c.keys.points.isEmpty())){
@@ -193,7 +204,7 @@ final class Render {
                 int k=Arrays.binarySearch(starts,us);
                 int i=Math.max(0,Math.min(fades.length-1,k<0?-k-2:k));
                 float a=fades[i]==0?1:Math.min(1f,Math.max(0f,(float)Math.min(us-starts[i],starts[i+1]-us)/fades[i]));
-                if(shots[i].transition==2||shots[i].transition==3)a=1;
+                if(shots[i].transition==2||shots[i].transition==3||shots[i].transition==5||shots[i].transition==6||shots[i].transition==11)a=1;
                 float white=shots[i].transition==1?1-a:0;
                 if(!shots[i].keys.points.isEmpty()){
                     float[] key=shots[i].pose(us-starts[i]);

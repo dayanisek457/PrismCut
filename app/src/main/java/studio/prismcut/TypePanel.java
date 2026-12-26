@@ -182,6 +182,7 @@ final class TypePanel {
         e.button(r,"Delete",()->e.change(()->e.p.titles.remove(t)),ACTIVE,1);
     }
     void style(Title t){
+        e.full(e.side,t.file.contains("/GoogleFonts/")?"Google Fonts  ·  "+new File(t.file).getName().replace(".ttf",""):"Search Google Fonts",()->new FontShelf(e,t).show(),ACTIVE);
         LinearLayout l=e.side,r=e.row(l);
         e.button(r,"Templates",()->pick("Apply a style",Title.styles,i->amend(()->t.preset(i))),BUTTON,1);
         e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":"Custom  ▾",()->pick("Font family",Title.fonts,i->amend(()->{t.font=i;t.file="";})),BUTTON,1);

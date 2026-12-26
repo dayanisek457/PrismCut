@@ -566,4 +566,24 @@ public class ProjectTest {
         assertTrue(Response.report(new float[]{0,105,203,400,900}).contains("10.0%"));
         try{Response.report(new float[]{1,2,Float.NaN,4,5});fail();}catch(IllegalArgumentException expected){}
     }
+    @Test public void creativeLooksAndEdgesSurviveReload()throws Exception{
+        Project p=demo();
+        for(int i=0;i<Project.Clip.transitions.length;i++){
+            Project.Clip c=p.current();c.transition=i;c.fade=200;
+            c.style=i%Project.Clip.styles.length;c.intensity=63;
+            Project.Clip restored=Project.load(p.save()).current();
+            assertEquals(i,restored.transition);assertEquals(200,restored.fade);
+            assertEquals(c.style,restored.style);assertEquals(63,restored.intensity);
+        }
+    }
+    @Test public void liveFontCatalogSearch()throws Exception{
+        String raw="""
+        {"familyMetadataList":[{"family":"Sample","category":"Display","subsets":["latin"],"fonts":{"400i":{},"700":{}}}]}
+        """;
+        FontShelf.Family item=FontShelf.parse(raw).get(0);
+        assertTrue(item.matches("LATIN sam display"));assertFalse(item.matches("serif"));assertEquals(700,item.weight());
+        String url="https://fonts.gstatic.com/s/sample/test.ttf";
+        assertEquals(url,FontShelf.source("src: url("+url+") format('truetype');"));
+        try{FontShelf.source("url(https://example.com/s/file.ttf)");fail();}catch(java.io.IOException expected){}
+    }
 }

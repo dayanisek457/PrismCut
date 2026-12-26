@@ -2,11 +2,20 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.15.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.16.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.15.0
+## Installing PrismCut 0.16.0
 
-Install over the signed 0.14.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.15.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.16.0
+
+- **Edit** opens a clean timeline. Tap Adjust for the clip inspector or More → Studio toolbar for all editing shortcuts. Tap Simple to return. Photo, grading, export and advanced tools remain in More.
+- **Timeline** supports pinch zoom around your fingers. Drag the clip area to pan when zoomed, drag the ruler to seek, or use Fit to see the entire project. Text bars still move and trim directly.
+- **Overlay** or **+** in the timeline gutter adds media at the playhead. Choose a video or photo from your device or media pool. The editor picks a free unlocked lane and keeps V1 intact. Overlays stop at the end of the sequence. Use Layers to select another lane.
+- **Text → Style → Search Google Fonts** loads the Google Fonts website catalog on demand and refreshes it after a day when reopened. Search by family, category, script or designer. Tap to fetch a preview, then Apply. Saved shows downloaded fonts. The app uses Google's public metadata feed and CSS2 service, with no embedded API key. Only the chosen family and weight are requested for a preview. Search text, titles and footage stay local. The catalog format can change and some families lack compatible TrueType files. Local font imports remain available. Cached files are device-local.
+- **Effects → Look** adds ten adjustable SDR looks. **Edit → Transition** offers eight more clip entrance and exit effects and duration control. These animate each clip's edges independently. Use the existing dissolve tools for overlapping shots.
+- Portrait stacks controls under the viewer. Rotate back to see them alongside the viewer. In older notes below, Cut is now Edit → Adjust and Deliver is More → Export settings.
 
 ## New in 0.15.0
 
@@ -158,7 +167,7 @@ For PQ, enable **PQ metadata** and enter measured mastering display and content 
 - **Layers → Merge** forks the cutout into A and B. Use independent node lists for each path. Merge with B over A, Screen, Multiply, Add or B as matte. The Output list applies after the merge. For a selective brightening effect, keep A empty, add an ellipse and exposure to B and choose B over A. Serial uses A alone and keeps the remaining settings for later. This preset has one fixed fork and merge.
 - **Deliver → Keep source HDR → HDR trim** adjusts linear exposure, BT.2020 saturation, peak and highlight roll-off during export. Peak uses thousandths of the linear range. With PQ, 100 means 1000 nits. HLG is relative. Matching BT.2020 transfer and HEVC are checked before copying. Use a separate HDR monitor and bitstream inspection for delivery. See the 0.8.0 section for static metadata and monitor controls.
 
-The small video networks ship as GLSL. Run `python train_zoom.py` and `python train_fill.py` with NumPy to regenerate their weights. The trained shaders are already included in the repository. The DTLN models are fetched at build time with pinned hashes. No network permission is required on the device.
+The small video networks ship as GLSL. Run `python train_zoom.py` and `python train_fill.py` with NumPy to regenerate their weights. The trained shaders are already included in the repository. The DTLN models are fetched at build time with pinned hashes. The models run locally.
 
 ## 0.6.0 tools
 
@@ -177,7 +186,7 @@ The small video networks ship as GLSL. Run `python train_zoom.py` and `python tr
 ## 0.5.0 tools
 
 - **Cut → Layers → Track** selects the overlay lane shown on the timeline. Pick the next numbered track to stack an overlay. Higher tracks appear in front. Clips on the same lane cannot overlap. Turning off overlays hides all overlay lanes.
-- **Layers → Cutout** applies a matte to the selected overlay. Put a background on V1, put a subject on V2 and choose Full frame, then Person. The bundled DeepLab v3 model runs on the CPU for every processed frame and keeps all instances of the selected category. It can miss hair, fine edges and small subjects. Increase Threshold for a tighter AI mask. Green and blue screen use a separate color key. This feature has no upload or sign-in step. The app does not request internet access. Android file providers can themselves use cloud storage, so select local footage for an entirely offline edit.
+- **Layers → Cutout** applies a matte to the selected overlay. Put a background on V1, put a subject on V2 and choose Full frame, then Person. The bundled DeepLab v3 model runs on the CPU for every processed frame and keeps all instances of the selected category. It can miss hair, fine edges and small subjects. Increase Threshold for a tighter AI mask. Green and blue screen use a separate color key. This feature has no upload or sign-in step. The Google Fonts picker uses internet access. Android file providers can themselves use cloud storage, so select local footage for an entirely offline edit.
 - **Effects → Motion** compensates for translation using sparse patch matching. Stabilize estimates global shake with a crop. Track center follows a textured patch at the center of the initial frame. Play from the shot start. Seeks can reset the estimate and results can drift. Noise reduction combines a spatial filter with a motion-gated previous frame.
 - **Color → Import 3D LUT** reads normalized .cube tables with 2 to 33 samples per axis. The editor stores a private 8-bit copy, applies it after grading in the working RGB space and lets you mix the result. Test your LUT with a chart before delivery. No automatic log or camera conversion is applied.
 - **Inspector → Speed ramp** changes from the initial speed to the chosen end speed in up to 32 intervals. Pitch preservation is requested. This retimes existing frames without generating intermediate ones.
@@ -204,7 +213,7 @@ Scene detection compares color distributions and pixel changes. It samples every
 
 ## First edit
 
-1. Open PrismCut in landscape on Android 9 or later. At 1000 dp or wider you can keep both side panels open. Start with a short local H.264/AAC MP4.
+1. Open PrismCut in portrait or landscape on Android 9 or later. At 1000 dp or wider you can keep both side panels open. Start with a short local H.264/AAC MP4.
 2. Tap **Import footage** and select one or more files. They appear in the media pool and on the timeline. Tap a pool entry or **Browse sources** to set in and out points. Append, insert at the playhead or replace the selected shot. Use the project name at the top to rename the edit, create another project or switch between saved edits.
 3. Drag the playhead to a point inside a shot. **Split** makes two independently editable shots. **Trim in** removes the part before the playhead and **Trim out** removes the part after it. Use **Restore full length** to expose the entire source again. Moving or deleting a shot closes the gap. Scroll the tool row horizontally to reach the zoom and marker buttons.
 4. Open **Inspector** in **Cut** for framing, rotation, shot length, speed, or a transition. Use Text for independent title ranges. Drag the ruler to seek when zoomed and drag the clip strip to pan. Tap a marker button at the same time position to remove the marker.

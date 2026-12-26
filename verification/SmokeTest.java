@@ -8,6 +8,53 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void googleFontsOffline()throws Exception{
+  String path=System.getProperty("prism.catalog");
+  org.junit.Assume.assumeTrue(path!=null);
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.type.add("Title preview",0);FontShelf shelf=new FontShelf(e,e.type.current());
+  shelf.dir.mkdirs();java.io.File dir=new java.io.File(path);
+  java.nio.file.Files.copy(new java.io.File(dir,"catalog16").toPath(),new java.io.File(shelf.dir,"index.json").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  java.nio.file.Files.copy(new java.io.File(dir,"live16.ttf").toPath(),new java.io.File(shelf.dir,"DM Sans.ttf").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  shelf.show();e.io.submit(()->{}).get();Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  System.out.println("Catalog size "+shelf.all.size());Assert.assertTrue(shelf.all.size()>1500);
+  shelf.query.setText("DM Sans");shelf.group="Saved";shelf.filter();Assert.assertEquals(1,shelf.results.size());
+  shelf.preview(shelf.results.get(0));e.io.submit(()->{}).get();Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  Assert.assertTrue(shelf.apply.isEnabled());shelf.apply.performClick();
+  Assert.assertTrue(Project.load(e.p.save()).titles.get(0).file.endsWith("/DM Sans.ttf"));
+ }
+ @Test @Config(sdk=34,qualifiers="w800dp-h1280dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void portrait()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Evening.mp4";c.uri="content://example/foo";c.length=c.out=12000;c.mime="video/mp4";e.p.append(c);
+  e.p.seek(2000);e.p.tracks.locks.add("V2");e.placeOverlay(c,true);e.placeOverlay(c,false);
+  Assert.assertEquals(1,e.p.cuts.size());Assert.assertEquals(2,e.p.layers.size());
+  Assert.assertEquals(2,e.lane);Assert.assertEquals(2000,e.editing.at);
+  for(int page:new int[]{0,1,2,3,4,5,6,7,8}){
+   e.gotoPage(page);
+   for(int i=0;i<2;i++){
+    e.root.measure(View.MeasureSpec.makeMeasureSpec(800,1073741824),View.MeasureSpec.makeMeasureSpec(1280,1073741824));
+    e.root.layout(0,0,800,1280);e.fit();
+   }
+   Assert.assertTrue(e.monitor.getHeight()>180);
+   if(page!=0)Assert.assertTrue(e.sideScroll.getHeight()>165);
+   if(Boolean.getBoolean("prism.screenshots")){
+    Bitmap image=Bitmap.createBitmap(800,1280,Bitmap.Config.ARGB_8888);e.root.draw(new Canvas(image));
+    try(java.io.FileOutputStream out=new java.io.FileOutputStream("build/portrait"+page+".png")){image.compress(Bitmap.CompressFormat.PNG,100,out);}
+   }
+  }
+  Timeline tl=e.timeline;
+  float px=tl.x(5000);tl.scaleAt(px,px,4);Assert.assertEquals(px,tl.x(5000),.1f);
+  long time=e.p.cursor;float old=tl.scroll;
+  for(int act:new int[]{0,2,1}){
+   MotionEvent event=MotionEvent.obtain(10,30+act,act,act==0?400:510,90,0);
+   tl.onTouchEvent(event);event.recycle();
+  }
+  Assert.assertEquals(time,e.p.cursor);Assert.assertEquals(old-110,tl.scroll,.1f);
+ }
  static int gestures;
  static void exercise(View v){
   if(v instanceof Wheel||v instanceof Curves||v instanceof android.widget.SeekBar){

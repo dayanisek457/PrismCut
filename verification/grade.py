@@ -94,3 +94,17 @@ for inverse,grow,expected in [(0,0,255),(1,0,0),(0,-.2,0)]:
  draw();out=(c.c_ubyte*16)();g.glReadPixels(0,0,2,2,0x1908,0x1401,out)
  assert out[3]==expected,(out[3],expected)
 print('Matte alpha, inversion and erosion OK')
+
+program=program_for('Filters','FRAG')
+g.glUniform1i(loc('frame'),0)
+g.glUniform2fv(loc('stepSize'),1,floats(.5,.5))
+base=draw()
+for mode in range(1,11):
+ g.glUniform1f(loc('style'),F(mode))
+ g.glUniform1f(loc('intensity'),F(0))
+ assert draw()==base
+ g.glUniform1f(loc('intensity'),F(1))
+ result=draw()
+ if mode==3:assert all(abs(a+b-255)<2 for a,b in zip(result[:3],base[:3]))
+ if mode not in [6,7]:assert result!=base,(mode,base,result)
+print('Creative filters and zero strength OK')
