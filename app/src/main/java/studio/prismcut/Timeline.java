@@ -13,6 +13,51 @@ final class Timeline extends View {
     float zoom=1, scroll, initialX, initialScroll;
     boolean panning, overview, pinch, onTracks, gutter;
     final ScaleGestureDetector detector;
+    final GestureDetector taps;
+    final android.widget.OverScroller inertia;
+    Layer sliding;
+    long originalAt,proposed;
+    boolean clipGesture,handled;
+    long timeAt(float px){return Math.max(0,Math.min(host.p.total()-1,Math.round((px-52*d+scroll)/scale())));}
+    @Override public void computeScroll(){
+        if(inertia!=null&&inertia.computeScrollOffset()){
+            scroll=inertia.getCurrX();clamp();postInvalidateOnAnimation();
+        }
+    }
+    boolean slide(MotionEvent ev,float px){
+        int action=ev.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            sliding=null;
+            if(host.page!=5||ev.getY()<43*d||ev.getY()>=69*d||px<52*d||host.p.tracks.locks.contains(Tracks.video(host.lane)))return false;
+            sliding=host.p.layerAt(timeAt(px),host.lane);
+            if(sliding==null)return false;
+            initialX=px;originalAt=proposed=sliding.at;host.pause();
+        }
+        if(sliding==null)return false;
+        if(action==MotionEvent.ACTION_MOVE){
+            long min=0,len=sliding.clip.duration(),max=host.p.total()-len;
+            for(Layer other:host.p.layers)if(other!=sliding&&other.track==sliding.track){
+                if(other.at<originalAt)min=Math.max(min,other.end());else max=Math.min(max,other.at-len);
+            }
+            if(min<=max){
+                long next=originalAt+Math.round((px-initialX)/scale());
+                if(host.pro.snap&&Math.abs(next-host.p.cursor)*scale()<10*d)next=host.p.cursor;
+                proposed=Math.max(min,Math.min(max,next));invalidate();
+            }
+        }
+        if(action==MotionEvent.ACTION_UP){
+            Layer item=sliding;sliding=null;
+            if(host.p.layers.contains(item)){
+                host.editing=item;host.selectedKey=-1;
+                if(proposed!=originalAt){
+                    host.snapshot();item.at=proposed;host.p.layers.sort(java.util.Comparator.comparingLong(l->l.at));
+                    host.p.seek(proposed);host.applyEdit();
+                }else{host.seek(timeAt(px));host.inspector(false);}
+            }
+        }
+        if(action==MotionEvent.ACTION_CANCEL){sliding=null;invalidate();}
+        return true;
+    }
     void scaleAt(float oldX,float newX,float factor){
         float anchor=(oldX-52*d+scroll)/scale();
         zoom=Math.min(128,Math.max(1,zoom*factor));
@@ -20,6 +65,24 @@ final class Timeline extends View {
     }
     Timeline(Editor host){
         super(host); this.host=host; d=getResources().getDisplayMetrics().density;
+        inertia=new android.widget.OverScroller(host);
+        taps=new GestureDetector(host,new GestureDetector.SimpleOnGestureListener(){
+            public boolean onDown(MotionEvent e){return true;}
+            public boolean onDoubleTap(MotionEvent e){
+                if(!clipGesture||pinch)return false;
+                handled=true;scaleAt(e.getX(),e.getX(),zoom>1?1/zoom:4);return true;
+            }
+            public void onLongPress(MotionEvent e){
+                if(!clipGesture||pinch||panning||handled)return;
+                handled=true;performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                host.seek(timeAt(e.getX()));host.clipMenu();
+            }
+            public boolean onFling(MotionEvent a,MotionEvent b,float vx,float vy){
+                if(!panning||pinch||Math.abs(vx)<=Math.abs(vy))return false;
+                inertia.fling(Math.round(scroll),0,(int)-vx,0,0,(int)(viewWidth()*(zoom-1)),0,0);
+                postInvalidateOnAnimation();return true;
+            }
+        });
         detector=new ScaleGestureDetector(host,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             float focus;
             public boolean onScaleBegin(ScaleGestureDetector g){focus=g.getFocusX();return true;}
@@ -28,7 +91,7 @@ final class Timeline extends View {
             }
         });
         detector.setQuickScaleEnabled(false);
-        setContentDescription("Timeline. Drag the ruler to seek. Drag clips sideways to pan when zoomed.");
+        setContentDescription("Timeline. Drag the ruler to seek. Pinch or double tap to zoom. Flick to pan. Hold for clip actions.");
     }
     float viewWidth(){return Math.max(1,getWidth()-60*d);}
     float scale(){return viewWidth()*zoom/Math.max(1,host.p.total());}
@@ -38,6 +101,7 @@ final class Timeline extends View {
     }
     void clamp(){scroll=Math.min(Math.max(0,scroll),viewWidth()*(zoom-1));}
     void follow(){
+        inertia.forceFinished(true);clamp();
         if(x(host.p.cursor)<52*d||x(host.p.cursor)>getWidth()-8*d){
             scroll=host.p.cursor*scale()-viewWidth()*.35f;clamp();
         }
@@ -61,12 +125,12 @@ final class Timeline extends View {
             label(canvas,"V"+(host.lane+2),14*d,60*d,0xffd9b2ef);
             canvas.save();canvas.clipRect(start,top,w-7*d,top+25*d);
             for(Layer l:p.layers)if(l.track==host.lane){
-                float a=x(l.at),b=x(Math.min(l.end(),p.total()));
+                long at=l==sliding?proposed:l.at;float a=x(at),b=x(Math.min(at+l.clip.duration(),p.total()));
                 canvas.save();canvas.clipRect(a,top,b,top+24*d);
                 rect(canvas,p.hideLayers?0xff393939:l==host.editing?0xff8247af:0xff574079,a,top,b-d,top+24*d);
                 label(canvas,(l.motion?"◆  ":"")+l.clip.name,Math.max(a,start)+5*d,top+16*d,Color.WHITE);
                 if(l.motion)for(long t:l.keys.keySet())if(t<l.clip.duration())
-                    label(canvas,"◆",x(l.at+t)-5*d,top+22*d,0xffffbf63);
+                    label(canvas,"◆",x(at+t)-5*d,top+22*d,0xffffbf63);
                 canvas.restore();
             }
             canvas.restore();top+=26*d;
@@ -212,15 +276,21 @@ final class Timeline extends View {
         if(host.p.cuts.isEmpty())return true;
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
+            inertia.forceFinished(true);handled=panning=false;
+            float y=event.getY()/d;
+            clipGesture=px>=52*d&&y>=43+(host.p.layers.isEmpty()?0:26)+(host.p.titles.isEmpty()?0:28)
+                &&y<getHeight()/d-29-(host.p.audio.isEmpty()?0:24);
             pinch=false;gutter=px<52*d&&event.getY()<43*d;onTracks=event.getY()>=43*d;
             getParent().requestDisallowInterceptTouchEvent(true);
         }
         if(event.getPointerCount()>1){
-            pinch=true;
+            pinch=true;sliding=null;invalidate();
             if(moving!=null){moving.start=begin;moving.end=end;moving=null;host.type.glass.invalidate();invalidate();}
         }
         detector.onTouchEvent(event);
-        if(pinch)return true;
+        if(clipGesture)taps.onTouchEvent(event);
+        if(pinch||handled)return true;
+        if(slide(event,px))return true;
         if(gutter){if(action==MotionEvent.ACTION_UP&&px<52*d&&event.getY()<43*d)host.quickLayer();return true;}
         if(textTouch(event,px))return true;
         switch(event.getActionMasked()){

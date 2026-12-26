@@ -2,11 +2,27 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.16.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.17.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.16.0
+## Installing PrismCut 0.17.0
 
-Install over the signed 0.15.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.16.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.17.0
+
+- Phones show five shortcuts on Edit. Hold a main clip or tap Clip for trim, duplicate, transition, fit and delete. The full Studio toolbar remains in More. Tap an active tab to return to the timeline. Expand the sections marked + for advanced controls. On short landscape displays the timeline sits beside the viewer.
+- Double tap a clip to zoom around your finger or return to fit. Pinch for fine control and flick to pan. In Layers, drag an overlay on its track. Movement stops at neighbors and respects locks. Undo restores the previous timing.
+- Effects and Color → Auto enhance & shot match analyzes source luminance, contrast, chroma and neutral tones. It adds a separate grade node on each target. Match one shot to the previous source or the whole edit to the current source. SDR only. This estimates corrections from up to five samples per clip and does not analyze rendered grades.
+- Audio → Balance volume or cut silence measures active mono levels. Balance targets roughly −18 dBFS RMS with a peak cap and a 150% maximum gain. This is a source estimate, not a loudness meter. Cut silence removes quiet stretches of at least 550 ms, keeping 100 ms before and 160 ms after active audio. Review the new single-shot project for missed quiet syllables. No transcription required.
+- Text → Style → Templates has six more animated designs. The editing tools above run locally.
+
+### Optional Gemini edit agent
+
+Open the sparkle icon beside Export. Enter your own Google AI Studio key in the app, then type a Gemini model ID or tap List models from Google. Choose a model that supports function calling. The list includes generation models that may lack tool support. Remember key is optional. It encrypts the credential with a key in Android Keystore. Forget saved key clears it. Use a dedicated API key with usage limits. Client-side key use has risks even with encrypted storage.
+
+Try “Switch to 9:16, split the first clip at 3000 ms, put a title saying Sunrise over the first two seconds and add a marker at the split.” Gemini receives your instructions and requested project metadata. It can inspect the draft, split normal-speed shots, add text or markers, set canvas ratio and change exposure, contrast, tint, saturation, warmth, zoom, gain, effects and fades. No footage, existing title text, transcript, filename or URI is supplied by the editor. It cannot see the footage. Review the exact tool results before applying. Close discards the draft. Undo rolls back the applied batch.
+
+The online agent uses Google's GenAI JavaScript SDK in an isolated WebView. Android sends the SDK request bodies directly to Google's Gemini API over HTTPS and adds the key outside JavaScript. Up to eight generation requests and 32 tool calls per run. Google API usage may be billed. Model listing makes a separate request. SDK files and dependency licenses are assembled by prepare-agent.py using hash-pinned packages from npm. Rebuilding from a clean checkout requires Python 3 and internet access. Run node verification/agent.cjs after assembly to test an SDK tool exchange with simulated responses.
 
 ## New in 0.16.0
 
@@ -186,7 +202,7 @@ The small video networks ship as GLSL. Run `python train_zoom.py` and `python tr
 ## 0.5.0 tools
 
 - **Cut → Layers → Track** selects the overlay lane shown on the timeline. Pick the next numbered track to stack an overlay. Higher tracks appear in front. Clips on the same lane cannot overlap. Turning off overlays hides all overlay lanes.
-- **Layers → Cutout** applies a matte to the selected overlay. Put a background on V1, put a subject on V2 and choose Full frame, then Person. The bundled DeepLab v3 model runs on the CPU for every processed frame and keeps all instances of the selected category. It can miss hair, fine edges and small subjects. Increase Threshold for a tighter AI mask. Green and blue screen use a separate color key. This feature has no upload or sign-in step. The Google Fonts picker uses internet access. Android file providers can themselves use cloud storage, so select local footage for an entirely offline edit.
+- **Layers → Cutout** applies a matte to the selected overlay. Put a background on V1, put a subject on V2 and choose Full frame, then Person. The bundled DeepLab v3 model runs on the CPU for every processed frame and keeps all instances of the selected category. It can miss hair, fine edges and small subjects. Increase Threshold for a tighter AI mask. Green and blue screen use a separate color key. This feature has no upload or sign-in step. The Google Fonts picker and optional Gemini agent use internet access. Android file providers can themselves use cloud storage, so select local footage for an entirely offline edit.
 - **Effects → Motion** compensates for translation using sparse patch matching. Stabilize estimates global shake with a crop. Track center follows a textured patch at the center of the initial frame. Play from the shot start. Seeks can reset the estimate and results can drift. Noise reduction combines a spatial filter with a motion-gated previous frame.
 - **Color → Import 3D LUT** reads normalized .cube tables with 2 to 33 samples per axis. The editor stores a private 8-bit copy, applies it after grading in the working RGB space and lets you mix the result. Test your LUT with a chart before delivery. No automatic log or camera conversion is applied.
 - **Inspector → Speed ramp** changes from the initial speed to the chosen end speed in up to 32 intervals. Pitch preservation is requested. This retimes existing frames without generating intermediate ones.

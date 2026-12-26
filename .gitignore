@@ -11,3 +11,5 @@ app/libs/*.aar
 app/src/main/assets/*.tflite
 app/src/main/assets/vosk*.zip
 app/src/main/assets/*.onnx
+app/src/main/assets/genai.js
+app/src/main/assets/genai-notices.txt

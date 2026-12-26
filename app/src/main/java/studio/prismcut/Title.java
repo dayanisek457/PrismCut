@@ -4,7 +4,7 @@ import java.util.*;
 
 /** Titles live in project time, so that one line may span several shots. */
 final class Title {
-    static final String[] styles={"Studio","Headline","Lower third","Editorial","Neon","Subtitles","Sticker"};
+    static final String[] styles={"Studio","Headline","Lower third","Editorial","Neon","Subtitles","Sticker","Kinetic yellow","Film credits","Signal","Type label","Mint pop","Magazine"};
     static final String[] fonts={"Sans","Condensed","Serif","Mono","Rounded","Script"};
     static final String[] faces={"sans-serif","sans-serif-condensed","serif","monospace","sans-serif-rounded","cursive"};
     static final String[] moves={"None","Fade","Rise","Slide","Pop","Typewriter","Bounce","Spin in","Whip","Drop","Elastic zoom","Drift"};
@@ -48,6 +48,12 @@ final class Title {
             case 3:t.font=2;t.bold=false;t.italic=true;t.size=9;t.spacing=4;t.enter=1;t.exit=1;break;
             case 4:t.ink=0xff84fff2;t.edge=0xff123555;t.outline=6;t.shadow=90;t.enter=2;t.exit=1;break;
             case 5:t.y=85;t.size=5;t.shade=73;t.outline=3;t.shadow=0;break;
+            case 7:t.font=1;t.size=13;t.ink=0xff171619;t.upper=true;t.box=0xffffd747;t.shade=100;t.round=3;t.enter=8;t.exit=9;t.ms=220;break;
+            case 8:t.font=2;t.size=5;t.y=74;t.spacing=16;t.upper=true;t.enter=11;t.exit=1;t.ms=750;break;
+            case 9:t.font=3;t.size=7;t.ink=0xffff6451;t.shade=90;t.box=0xff121215;t.enter=5;t.exit=8;t.ms=480;break;
+            case 10:t.font=3;t.bold=false;t.y=80;t.ink=0xff141820;t.shade=100;t.box=-1;t.size=5;t.enter=3;t.exit=3;break;
+            case 11:t.ink=0xffa4ffdf;t.outline=8;t.edge=0xff123529;t.enter=10;t.exit=4;t.ms=480;t.size=11;break;
+            case 12:t.font=2;t.italic=true;t.size=12;t.ink=0xffffefd7;t.enter=2;t.exit=1;t.animate=true;t.endSize=14;t.endX=t.x;t.endY=t.y;break;
             case 6:t.size=16;t.shadow=20;t.enter=4;break;
         }
         apply(t.json());return this;

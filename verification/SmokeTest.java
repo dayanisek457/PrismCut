@@ -8,6 +8,59 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @Config(sdk=34,qualifiers="w740dp-h360dp-land-mdpi")
+ public void compactLandscape(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.refresh();
+  for(int page:new int[]{0,6,2,1,3,7,5,8,4,0}){
+   e.gotoPage(page);e.inspector(false);
+   e.root.measure(View.MeasureSpec.makeMeasureSpec(740,1073741824),View.MeasureSpec.makeMeasureSpec(360,1073741824));
+   e.root.layout(0,0,740,360);
+   Assert.assertTrue(e.monitor.getHeight()>130);
+   if(page==0){Assert.assertTrue(e.timeline.getWidth()>300);Assert.assertTrue(e.compact.isShown()||e.compact.getVisibility()==0);}
+   if(page==1)Assert.assertSame(e.side,e.dock.getParent());
+  }
+ }
+ @Test public void agentSheet()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  e.agent();Assert.assertTrue(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().isShowing());
+  android.widget.EditText key=new android.widget.EditText(e);key.setText("AQ.test-example-1234");
+  Assert.assertEquals("AQ.test-example-1234",e.director.credential(key));
+  key.setText("invalid\nexample-123");Assert.assertNull(e.director.credential(key));
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void phoneWorkspace()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Sunrise";c.uri="content://test";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.refresh();
+  for(int page:new int[]{0,6,2,1,3,7,5,8,4}){
+   e.gotoPage(page);
+   for(int i=0;i<2;i++){
+    e.root.measure(View.MeasureSpec.makeMeasureSpec(360,1073741824),View.MeasureSpec.makeMeasureSpec(740,1073741824));
+    e.root.layout(0,0,360,740);e.fit();
+   }
+   Assert.assertTrue(e.monitor.getHeight()>100);
+   Assert.assertTrue(e.project.getWidth()>40);
+   if(page==0){
+    Assert.assertEquals(5,e.tools.getChildCount());
+    Assert.assertTrue(e.tools.getChildAt(0).getWidth()>=52);
+   }
+   if(Boolean.getBoolean("prism.screenshots")){
+    Bitmap image=Bitmap.createBitmap(360,740,Bitmap.Config.ARGB_8888);e.root.draw(new Canvas(image));
+    try(java.io.FileOutputStream out=new java.io.FileOutputStream("build/phone"+page+".png")){image.compress(Bitmap.CompressFormat.PNG,100,out);}
+   }
+  }
+  e.home();Assert.assertEquals(0,e.page);Assert.assertFalse(e.showInspector);
+  c.out=1000;e.placeOverlay(c,false);
+  e.root.measure(View.MeasureSpec.makeMeasureSpec(360,1073741824),View.MeasureSpec.makeMeasureSpec(740,1073741824));e.root.layout(0,0,360,740);
+  Timeline tl=e.timeline;
+  for(int action:new int[]{0,2,1}){
+    MotionEvent m=MotionEvent.obtain(100,110,action,tl.x(action==0?250:2250),52,0);tl.onTouchEvent(m);m.recycle();
+  }
+  Assert.assertEquals(2000,e.editing.at,2);e.history(e.undo,e.redo);Assert.assertEquals(0,e.p.layers.get(0).at);
+ }
  @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
  public void googleFontsOffline()throws Exception{
   String path=System.getProperty("prism.catalog");
