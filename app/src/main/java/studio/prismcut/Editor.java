@@ -303,7 +303,8 @@ public final class Editor extends Activity {
     }
     void library(String group){new CreativeHub(this,group).show();}
     void moreTools(){
-        type.pick("More",new String[]{"Settings","Media pool","Color grading","Photo editor","Studio tools"},i->{
+        type.pick("More",new String[]{"Settings","Media pool","Color grading","Photo editor","Studio tools","Drive & desktop"},i->{
+            if(i==5){new Portable(this).menu();return;}
             if(i==0){new PreferencesPanel(this).show();return;}
             if(i==4){
                 type.pick("Studio tools",new String[]{"Advanced editing","Studio toolbar"},k->{
@@ -572,7 +573,7 @@ public final class Editor extends Activity {
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if(kind==35||kind==38)intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"});
+        if(kind==35||kind==38||kind==150)intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"});
         else if(kind==26||kind==25||kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
         else if(kind==MUSIC||kind==16)intent.setType("audio/*");
         else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -705,6 +706,8 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(request>=151&&request<=153){new Portable(this).result(request,data.getData());return;}
+        if(request>=100&&request<=111||request==150||request>=200&&request<=216){new Creator(this).picked(request,data);return;}
         if(request==41){audioRecorder.save(data.getData());return;}
         if(request==39||request==40){
             String name=data.getStringExtra("take");
@@ -866,7 +869,8 @@ public final class Editor extends Activity {
         if(p.current()==null){pick(IMPORT);return;}
         pause();
         new AlertDialog.Builder(this).setTitle("Add at "+Timeline.time(p.cursor))
-          .setItems(new String[]{"Video or photo from device","Overlay from media pool","Text","Audio track","Stock media","Record with camera"},(d,i)->{
+          .setItems(new String[]{"Video or photo from device","Overlay from media pool","Text","Audio track","Stock media","Record with camera","B-roll library"},(d,i)->{
+            if(i==6){library("B-roll");return;}
             if(i==0)pick(38);
             else if(i==1)new AlertDialog.Builder(this).setTitle("Choose overlay").setItems(
                 p.bin.stream().map(c->c.name).toArray(String[]::new),(a,k)->placeOverlay(p.bin.get(k),false)).show();

@@ -2,11 +2,23 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.22.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.23.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.22.0
+## Installing PrismCut 0.23.0
 
-Install over the signed 0.21.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.22.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.23.0
+
+The Library has 252 entries, including 52 new cards.
+
+- **B-roll**. Place the playhead on a main shot and choose Library → B-roll. Pick multiple files or pool sources in sequence. Twelve timing and layout choices add silent overlays on a free unlocked lane. Caption cues and Marker cuts use existing points from the playhead onward. Review placement before exporting. Use Replace shot to retain duration and framing, or Slip source to change the source start within a trimmed overlay.
+- **Formats**. Choose a three-shot format even from an empty project. Select up to three sources, assign each slot and edit the three lines. The result is a separate 1080p project with timed titles, transitions and a marker per scene. Script to storyboard accepts up to 30 lines and cycles selected media. It uses existing footage without a generative service.
+- **Captions and Social**. Apply twelve caption styles. Word highlighting needs timed words. Review recognition, fillers and highlight selection before publishing. Four aspect ratios offer fit or crop. Check framing and title positions manually. Find highlights uses motion and light, with no semantic scoring.
+- **More → Drive & desktop**. Choose Save portable ZIP and select Drive in Android’s document picker if available. Confirm that the upload completes. Keep your device transfer code private and separate from the archive. Restore opens a new project. Nested shots carry their rendered media without live child links.
+- The ZIP is unencrypted and includes full originals, the media pool, audio, project text, fonts and LUTs. Only transfer authorized media. Use your own trusted archives. Save the code before reinstalling or changing devices. The Android importer checks the manifest and media. It does not authenticate the browser HTML.
+- Extract the project ZIP on desktop and open Edit.html locally in a modern browser. Keep the media folder beside it. Preview source footage, trim normal-speed shots, reorder or remove shots, then download the cuts JSON. In the matching original or restored Android project choose Apply browser cuts to a copy. Check absolute overlay, audio and title timing again. Browser codecs vary. Browser edits do not render effects, mix tracks or export the movie. This workflow is manual, without background sync or simultaneous editing.
+- Local editing has no PrismCut export fee. Optional network services use their own accounts, quotas and terms. Check asset licensing, consent, claims, privacy and device export capability. No AI presenter, voice cloning or generative video service is included.
 
 ## New in 0.22.0
 

@@ -398,7 +398,7 @@ public class SmokeTest {
   measure(body,360,700);screen(body,"library22");
   java.util.HashSet<String> ids=new java.util.HashSet<>();
   for(CreativeHub.Card item:h.all)Assert.assertTrue(item.id,ids.add(item.id));
-  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(200,ids.size());
+  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(252,ids.size());
   h.query.setText("remove background");Assert.assertEquals(1,h.shown.size());
   h.favorite(h.shown.get(0));h.query.setText("");h.select(1);Assert.assertEquals("Background remover",h.shown.get(0).name);
   h.select(4);measure(body,360,700);screen(body,"templates22");

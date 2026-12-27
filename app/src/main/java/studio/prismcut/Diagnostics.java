@@ -31,7 +31,7 @@ final class Diagnostics {
         }catch(Exception ignored){}
     }
     static String report(Context ctx){
-        StringBuilder text=new StringBuilder("PrismCut 0.22.0 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n");
+        StringBuilder text=new StringBuilder("PrismCut 0.23.0 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n");
         if(Build.VERSION.SDK_INT>=30)try{
             for(ApplicationExitInfo info:ctx.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(ctx.getPackageName(),0,3)){
                 int r=info.getReason();
