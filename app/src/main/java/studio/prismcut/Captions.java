@@ -64,6 +64,15 @@ final class Captions extends CanvasOverlay {
         p.setLetterSpacing(t.spacing*.01f);p.setTextSize(em);
         Layout.Alignment alignment=t.align==0?Layout.Alignment.ALIGN_NORMAL:t.align==2?Layout.Alignment.ALIGN_OPPOSITE:Layout.Alignment.ALIGN_CENTER;
         int width=Math.max(1,Math.round(w*t.width*.01f));
+        // A portrait headline should wrap at spaces before splitting a short word.
+        if(w<h&&line==null&&s.length()<=200){
+            float longest=0;
+            for(String word:s.split("\\s+"))longest=Math.max(longest,p.measureText(word));
+            if(longest>width*.96f){
+                em*=Math.max(.5f,width*.96f/longest);
+                p.setTextSize(em);
+            }
+        }
         CharSequence display=s;
         if(t.highlight!=0&&line!=null){
             int offset=0;

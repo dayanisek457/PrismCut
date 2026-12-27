@@ -42,7 +42,7 @@ final class CreativeHub {
         String group,name,terms,glyph="",id;
         Mark mark;
         Runnable action;
-        int roll=-1,format=-1,subtitle=-1,style=-1,badge=-1,pair=-1,camera=-1,transition=-2,motion=-1;
+        int callout=-1,roll=-1,format=-1,subtitle=-1,style=-1,badge=-1,pair=-1,camera=-1,transition=-2,motion=-1;
         Card(String category,String title,String tags,Mark icon,Runnable task){
             group=category;name=title;id=category+"/"+name;mark=icon;action=task;
             terms=(category+" "+title+" "+tags).toLowerCase(Locale.ROOT);
@@ -60,6 +60,7 @@ final class CreativeHub {
     }
     void populate(){
         new Creator(e).catalog(this);
+        new StudioPacks(e).catalog(this);
         tool("Background remover","cutout remove background key green screen person",Mark.LAYERS,()->LocalTools.background(e));
         tool("Image enhancer","enhance photo video detail contrast denoise",Mark.FX,()->LocalTools.enhance(e));
         for(int i=0;i<LocalTools.voiceNames.length;i++){
@@ -267,6 +268,8 @@ final class CreativeHub {
             sample=second=null;
             if(item.motion>=0){
                 sample=new Title("Aa",0,2000);sample.enter=sample.exit=item.motion;sample.ms=700;sample.size=48;
+            }else if(item.callout>=0){
+                sample=StudioPacks.badge(item.callout,0,2000);sample.size=21;sample.y=50;
             }else if(item.subtitle>=0){
                 sample=Creator.style(item.subtitle);sample.text="Speak";sample.end=2000;sample.size=34;sample.y=50;
             }else if(item.format>=0){

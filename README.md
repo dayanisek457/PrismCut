@@ -2,11 +2,18 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.23.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.24.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.23.0
+## Installing PrismCut 0.24.0
 
-Install over the signed 0.22.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.23.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.24.0
+
+- Tap the logo to return home. Continue editing, start a new project or reopen recent projects. Version history retains the latest 150 saved states per project on this device. Choose a timestamp and restore as a separate project. Each committed edit queues a compressed snapshot. Playhead movement alone does not count. Keep the original media and fonts. Clearing app data removes local history.
+- Swipe vertically below the timeline ruler to reach stacked overlays, titles and audio. Swipe horizontally to navigate time. Phone text editing puts font, size and fill first. Tap the font name for Google Fonts and imports. More controls live under Formatting and Track options.
+- 305 Library entries. Try Animations for caption and marker punch-ins, or Tools to save a text style and reuse it across projects. The 53 new entries include 24 editable animated stickers, 16 color grades and eight camera moves. Punch-ins write editable framing keys and skip closely spaced cues.
+- Piper now uses Sherpa's matching native runtime alongside the existing Java ONNX runtime. Check packaged dependencies with `python3 verification/native24.py path.apk` on a machine with readelf. Test actual speech output on device.
 
 ## New in 0.23.0
 

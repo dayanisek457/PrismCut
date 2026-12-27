@@ -109,10 +109,19 @@ final class TypePanel {
     }
     void panel(){
         LinearLayout l=e.side,r=e.row(l);
+        Title t=current();
+        boolean compact=e.phone()&&t!=null&&!captions;
+        if(compact){
+            e.button(r,"＋",()->pick("Add",new String[]{"New text","Sticker","Captions"},i->{
+                if(i==0)edit(null);
+                else if(i==1)e.library("Stickers");
+                else{captions=true;e.inspector(true);e.timeline.invalidate();}
+            }),ACCENT,0).setContentDescription("Add text, sticker or captions");
+        }else{
         e.button(r,"＋ Text",()->edit(null),ACCENT,1);
         e.button(r,"Sticker",()->e.library("Stickers"),BUTTON,1);
         e.button(r,"Captions",()->{captions=!captions;e.inspector(true);e.timeline.invalidate();},captions?ACTIVE:BUTTON,1).setPadding(0,0,0,0);
-        Title t=current();
+        }
         if(captions){
             e.subtitlePanel(e.p.current());
             e.header(l,"STYLE FOR ALL CAPTIONS");
@@ -121,7 +130,7 @@ final class TypePanel {
             e.full(l,"Import SRT subtitles",()->e.pick(20),BUTTON);
             return;
         }else{
-            r=e.row(l);
+            if(!compact)r=e.row(l);
             e.button(r,"T"+(index+1)+"  ▾",()->pick("Text layers",e.p.titles.stream().map(a->Timeline.time(a.start)+"   "+a.text.replace('\n',' ')).toArray(String[]::new),this::select),BUTTON,0);
             e.button(r,t.text,()->edit(t),ACTIVE,1).setTooltipText("Edit text");
             new Icon(e,r,Mark.EYE,t.hidden?"Show text":"Hide text",()->amend(()->t.hidden=!t.hidden),t.hidden?BUTTON:ACTIVE,false);
@@ -190,17 +199,31 @@ final class TypePanel {
         e.button(r,"Delete",()->e.change(()->e.p.titles.remove(t)),ACTIVE,1);
     }
     void style(Title t){
+        LinearLayout l=e.side,r;
+        if(e.phone()){
+            r=e.row(l);
+            e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":new File(t.file).getName()+"  ▾",()->pick("Font",new String[]{"Search Google Fonts","Device fonts","Import TTF or OTF"},i->{
+                if(i==0)new FontShelf(e,t).show();
+                else if(i==1)pick("Font family",Title.fonts,n->amend(()->{t.font=n;t.file="";}));
+                else e.pick(19);
+            }),ACTIVE,1);
+            e.button(r,"Templates",()->e.library("Templates"),BUTTON,1);
+        }else{
         e.full(e.side,t.file.contains("/GoogleFonts/")?"Google Fonts  ·  "+new File(t.file).getName().replace(".ttf",""):"Search Google Fonts",()->new FontShelf(e,t).show(),ACTIVE);
-        LinearLayout l=e.side,r=e.row(l);
+        r=e.row(l);
         e.button(r,"Templates",()->e.library("Templates"),BUTTON,1);
         e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":"Custom  ▾",()->pick("Font family",Title.fonts,i->amend(()->{t.font=i;t.file="";})),BUTTON,1);
         e.icon(r,Mark.PLUS,"Import TTF or OTF",()->e.pick(19));
+        }
+        slide("Size (% of frame height)",2,32,t.size,v->t.size=v);
+        color("Fill",t.ink,v->t.ink=v);
+        if(!e.phone()||e.section("Formatting")){
         r=e.row(l);
         e.button(r,"B",()->amend(()->t.bold=!t.bold),t.bold?ACTIVE:BUTTON,1).setTypeface(Typeface.DEFAULT_BOLD);
         e.button(r,"I",()->amend(()->t.italic=!t.italic),t.italic?ACTIVE:BUTTON,1).setTypeface(Typeface.DEFAULT,Typeface.ITALIC);
         TextView u=e.button(r,"U",()->amend(()->t.under=!t.under),t.under?ACTIVE:BUTTON,1);u.setPaintFlags(u.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
         e.button(r,"AA",()->amend(()->t.upper=!t.upper),t.upper?ACTIVE:BUTTON,1);
-        slide("Size (% of frame height)",2,32,t.size,v->t.size=v);
+        }
         if(captions){
             e.full(l,t.highlight==0?"Highlight spoken word":"Spoken word  ·  On",()->amend(()->{
                 t.highlight=t.highlight==0?0xffffed63:0;
@@ -209,7 +232,7 @@ final class TypePanel {
             }),t.highlight==0?BUTTON:ACTIVE);
             if(t.highlight!=0)color("Highlight",t.highlight,v->t.highlight=v);
         }
-        color("Fill",t.ink,v->t.ink=v);slide("Opacity (%)",0,100,t.alpha,v->t.alpha=v);
+        slide("Opacity (%)",0,100,t.alpha,v->t.alpha=v);
         if(!e.section("Outline, shadow & background"))return;
         color("Outline",t.edge,v->t.edge=v);slide("Stroke",0,18,t.outline,v->t.outline=v);
         slide("Shadow",0,100,t.shadow,v->t.shadow=v);

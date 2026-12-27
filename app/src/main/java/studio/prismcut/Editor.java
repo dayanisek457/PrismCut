@@ -102,7 +102,7 @@ public final class Editor extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(why.toString()).setPositiveButton("Close",null).show();
     }
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);
+        super.onCreate(b);welcome=b==null;
         Diagnostics.install(this);
         if(b!=null&&b.containsKey("png")){
             String f=b.getString("png","");
@@ -162,6 +162,7 @@ public final class Editor extends Activity {
         super.onConfigurationChanged(config);
         if(root!=null)root.post(()->{layoutPanels();navigation();toolbar();inspector(false);timeline.post(()->{timeline.follow();fit();});});
     }
+    boolean phone(){return getResources().getConfiguration().smallestScreenWidthDp<540;}
     boolean narrowHeight(){
         android.content.res.Configuration cfg=getResources().getConfiguration();
         return cfg.screenHeightDp<500&&cfg.screenWidthDp>cfg.screenHeightDp;
@@ -209,7 +210,7 @@ public final class Editor extends Activity {
         if(screen.getWidth()!=sw||screen.getHeight()!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
     }
     void gotoPage(int k){
-        pause();boolean restart=uiPending||(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
+        pause();boolean restart=uiPending||(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();timeline.focusTrack();
     }
     final Suite suite=new Suite(this);
     final AudioRecorder audioRecorder=new AudioRecorder(this);
@@ -412,7 +413,7 @@ public final class Editor extends Activity {
                 toast(ex.getMessage()==null?"Track edit unavailable":ex.getMessage());return;
             }
         }
-        prefs.edit().putString("current",key).putString(key,p.save()).apply();
+        dashboard.save(key,p.save());
     }
     void snapshot(){cursorBeforeEdit=p.cursor;undo.push(p.save());if(undo.size()>50)undo.removeLast();redo.clear();}
     void history(ArrayDeque<String> from,ArrayDeque<String> to){
@@ -429,7 +430,7 @@ public final class Editor extends Activity {
     void refresh(){
         layoutPanels();navigation();toolbar();pool();inspector(true);fit();
         empty.setVisibility(p.current()==null?View.VISIBLE:View.GONE);screen.setVisibility(p.current()!=null?View.VISIBLE:View.GONE);
-        updateTime();timeline.follow();
+        updateTime();timeline.follow();timeline.focusTrack();
     }
     void updateTime(){if(page==7)type.glass.invalidate();clock.setText(Timeline.time(p.cursor));play.mark=player!=null&&player.getPlayWhenReady()?Mark.PAUSE:Mark.PLAY;play.invalidate();}
     int shuttleRate;
@@ -519,6 +520,7 @@ public final class Editor extends Activity {
     }
     @Override protected void onStop(){audioRecorder.stop(false);mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
     @Override protected void onDestroy(){
+        if(dashboard.dialog!=null)dashboard.dialog.dismiss();
         if(director!=null)director.stop();
         media.close();
         if(enlarging!=null)enlarging.set(true);
@@ -554,20 +556,15 @@ public final class Editor extends Activity {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("PrismCut",report));
             }).setNegativeButton("Clear local logs",(d,i)->{deleteFile("crash.txt");deleteFile("failure.txt");}).show();
     }
-    void projects(){
-        pause();persist();ArrayList<String> ids=new ArrayList<>(),names=new ArrayList<>();
-        for(String id:prefs.getAll().keySet())if(id.startsWith("film")){
-            try{Project other=Project.load(prefs.getString(id,""));ids.add(id);names.add((id.equals(key)?"●  ":"")+other.name+"   ·   "+Timeline.time(other.total()));}catch(Exception ignored){}
-        }
-        new AlertDialog.Builder(this).setTitle("Local projects").setItems(names.toArray(new String[0]),(d,n)->{
-            try{open(ids.get(n),Project.load(prefs.getString(ids.get(n),"")));}catch(Exception ex){error("Cannot open",ex);}
-        }).setPositiveButton("New", (d,n)->input("Name your project","Untitled film",name->{
-            Project fresh=new Project();if(!name.isEmpty())fresh.name=name;open("film"+System.currentTimeMillis(),fresh);
-        })).setNeutralButton("Rename",(d,n)->input("Project name",p.name,s->{if(!s.isEmpty()){p.name=s;persist();navigation();}}))
-          .setNegativeButton("Close",null).show();
+    final ProjectHome dashboard=new ProjectHome(this);
+    boolean welcome;
+    @Override protected void onPostResume(){
+        super.onPostResume();
+        if(welcome){welcome=false;dashboard.show();}
     }
+    void projects(){dashboard.show();}
     void open(String id,Project go){
-        release();lane=type.index=type.tab=0;audioLane=Math.max(0,go.audio.size()-1);type.captions=false;type.faces.clear();key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
+        release();lane=type.index=type.tab=0;audioLane=Math.max(0,go.audio.size()-1);type.captions=false;type.faces.clear();key=id;p=go;page=0;timeline.vertical=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
     }
     void pick(int kind){
         pause();
@@ -839,7 +836,7 @@ public final class Editor extends Activity {
             hint(side,"Use Color for individual shots and Audio to mix a soundtrack. Your project saves automatically.");
         }else{
 
-            header(side,(p.selected+1)+" / "+p.cuts.size()+"    "+c.name);
+            if(!phone())header(side,(p.selected+1)+" / "+p.cuts.size()+"    "+c.name);
             if(page==8)pro.panel(c);else if(page==7)type.panel();else if(page==5)layersPanel();else if(page==6)fxPanel(c);else if(page==0)cutPanel(c);else if(colorPage())colorPanel(c);else audioPanel(c);
         }
         sideScroll.post(()->sideScroll.scrollTo(0,y));
@@ -1018,6 +1015,7 @@ public final class Editor extends Activity {
         lane=Math.min(lane,p.highest()+1);
         if(group==0||p.layers.isEmpty()){
         full(side,"＋   Add overlay",this::quickLayer,ACTIVE);
+        if(!phone()||section("Track options")){
         full(side,"Track   V"+(lane+2)+"    ▾",()->{
             String[] tracks=new String[p.highest()+2];
             for(int i=0;i<tracks.length;i++)tracks[i]="V"+(i+2)+(i==tracks.length-1?"    ＋ New":"");
@@ -1026,6 +1024,7 @@ public final class Editor extends Activity {
             }).show();
         },BUTTON);
         full(side,"Place from pool on this track",this::addLayer,ACTIVE);
+        }
         if(p.layers.isEmpty()){hint(side,"Add overlay places a video or photo on a free track at the playhead.");return;}
         full(side,p.hideLayers?"Enable overlays":"Disable overlays",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
         }

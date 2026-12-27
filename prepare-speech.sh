@@ -11,14 +11,23 @@ fetch(){
   echo "$3  app/libs/$2" | sha256sum -c -
 }
 fetch https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.20/sherpa-onnx-1.12.20.aar sherpa-original.bin e3905b1258b577d8d374db798618602ceaaff5805cbf9b356ab25267cd98144d
-# Use the app's newer ONNX runtime for both engines. Only the JNI binding is needed.
-python3 - <<'PY'
-import zipfile
-with zipfile.ZipFile("app/libs/sherpa-original.bin") as src,zipfile.ZipFile("app/libs/sherpa.aar","w") as dst:
+# Sherpa imports OrtGetApiBase@VERS_1.17.1. Isolate its bundled runtime
+# from the Java ONNX binding (1.22). Equal-length replacement keeps ELF offsets
+# intact, including DT_SONAME, DT_NEEDED and version dependency strings.
+python3 - <<'PYTHON'
+import zipfile,os
+old,new="libonnxruntime.so","libpiperort117.so"
+assert len(old)==len(new)
+with zipfile.ZipFile("app/libs/sherpa-original.bin") as src,zipfile.ZipFile("app/libs/sherpa117.tmp","w") as dst:
     for name in src.namelist():
-        if not name.endswith(".so") or name.endswith("libsherpa-onnx-jni.so"):
+        if not name.endswith(".so"):
             dst.writestr(name,src.read(name))
-PY
+        elif name.endswith((old,"libsherpa-onnx-jni.so")):
+            data=src.read(name)
+            assert old.encode() in data
+            dst.writestr(name.replace(old,new),data.replace(old.encode(),new.encode()))
+os.replace("app/libs/sherpa117.tmp","app/libs/sherpa117.aar")
+PYTHON
 # Prepare small pronunciation assets once at build time. Android never expands bzip2.
 fetch https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium.tar.bz2 pronunciation.bin 375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b
 fetch https://huggingface.co/csukuangfj/vits-piper-en_US-lessac-high/resolve/main/tokens.txt en_US-lessac-high.bin 87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9

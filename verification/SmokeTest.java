@@ -8,6 +8,52 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void swipeStackAndVisitHome()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  for(int n=0;n<6;n++){Layer layer=new Layer(e.p.current(),0);layer.track=n;e.p.layers.add(layer);}
+  for(int n=0;n<4;n++)e.p.titles.add(new Title("Highlights",0,2000));
+  e.refresh();measure(e.root,360,740);Timeline t=e.timeline;t.updateLanes();
+  String saved=e.p.save();
+  for(int a:new int[]{0,2,1}){
+   MotionEvent event=MotionEvent.obtain(100,110,a,150,a==0?130:50,0);
+   t.dispatchTouchEvent(event);event.recycle();
+  }
+  Assert.assertEquals(80,t.vertical,0.1);Assert.assertEquals(saved,e.p.save());
+  e.gotoPage(7);measure(e.root,360,740);screen(e.root,"stack24");
+  e.projects();View home=e.dashboard.dialog.findViewById(android.R.id.content);
+  measure(home,360,700);screen(home,"home24");e.dashboard.dialog.dismiss();
+  ProjectHome.queue.submit(()->{}).get();
+  java.io.File[] files=ProjectHome.versions(e.dashboard.folder(e.key));
+  Assert.assertEquals(4,Project.load(ProjectHome.read(files[0])).titles.size());
+ }
+ @Test public void revisionRotationAndRecovery()throws Exception{
+  java.io.File dir=java.nio.file.Files.createTempDirectory("history").toFile();
+  for(int i=0;i<152;i++)ProjectHome.append(dir,"project"+i,2000);
+  ProjectHome.append(dir,"project151",3000);
+  java.io.File[] versions=ProjectHome.versions(dir);
+  Assert.assertEquals(150,versions.length);
+  Assert.assertEquals("project2",ProjectHome.read(versions[149]));
+  Assert.assertEquals("project151",ProjectHome.read(versions[0]));
+  java.nio.file.Files.write(versions[0].toPath(),new byte[]{0});
+  ProjectHome.append(dir,"new",3000);
+  Assert.assertEquals("new",ProjectHome.read(ProjectHome.versions(dir)[0]));
+  for(java.io.File file:dir.listFiles())file.delete();
+  dir.delete();
+ }
+ @Test public void studioPacksPreserveTimingAndTrim()throws Exception{
+  Project.Clip c=new Project.Clip();c.in=500;c.out=5000;
+  c.keys.points.putAll(StudioPacks.punches(c,new java.util.TreeSet<>(java.util.Arrays.asList(0L,500L,510L,4400L,4870L))));
+  Assert.assertEquals(8,c.keys.points.size());Assert.assertEquals(119,c.keys.points.get(650L)[0]);
+  Assert.assertEquals(100,c.keys.points.get(4999L)[0]);
+  Title dst=new Title("Keep",10,5020);dst.x=11;dst.hidden=true;
+  for(int n=0;n<24;n++){
+   Title badge=StudioPacks.badge(n,500,700);StudioPacks.copyStyle(badge,dst);
+   Assert.assertEquals(badge.box,dst.box);Assert.assertTrue(dst.hidden);Assert.assertEquals(11,dst.x);
+   Assert.assertEquals("Keep",dst.text);Assert.assertEquals(5020,dst.end);
+  }
+ }
  @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
  public void highlightMovesAcrossRepeatedWords()throws Exception{
   Project p=new Project();Project.Clip c=new Project.Clip();c.length=c.out=2000;c.uri="content://example/foo";c.mime="video/mp4";
@@ -376,14 +422,14 @@ public class SmokeTest {
   e.insertAudio(song.copy(),0);e.insertAudio(song.copy(),116000);e.insertAudio(song,e.p.total()-1);
   Timeline tl=e.timeline;measure(e.root,360,740);tl.reveal(e.p.audio.get(2));
   Assert.assertTrue(e.p.audio.get(2).at==117000&&e.p.cursor==117000);
-  Assert.assertEquals(2,e.panels[2]);Assert.assertEquals(2,e.audioLane);Assert.assertEquals(2,tl.rows());
-  Assert.assertEquals(1,tl.firstLane());Assert.assertEquals(View.VISIBLE,tl.getVisibility());
+  Assert.assertEquals(2,e.panels[2]);Assert.assertEquals(2,e.audioLane);Assert.assertEquals(3,tl.rows());
+  Assert.assertEquals(0,tl.firstLane());Assert.assertEquals(View.VISIBLE,tl.getVisibility());
   Assert.assertTrue(tl.x(117000)>=52&&tl.x(120000)-tl.x(117000)>65);
   screen(e.root,"voice22");
   Bitmap b=Bitmap.createBitmap(360,tl.getHeight(),Bitmap.Config.ARGB_8888);tl.draw(new Canvas(b));
-  Assert.assertEquals(0xff16786d,b.getPixel((int)tl.x(118000),(int)tl.audioTop()+33));
+  Assert.assertEquals(0xff16786d,b.getPixel((int)tl.x(118000),(int)tl.audioTop()+63));
   for(int a:new int[]{0,2,1}){
-   MotionEvent event=MotionEvent.obtain(100,110,a,tl.x(a==0?118000:116000),tl.audioTop()+44,0);
+   MotionEvent event=MotionEvent.obtain(100,110,a,tl.x(a==0?118000:116000),tl.audioTop()+74,0);
    tl.dispatchTouchEvent(event);event.recycle();
   }
   Assert.assertEquals(115000,e.p.audio.get(2).at,2);
@@ -398,7 +444,7 @@ public class SmokeTest {
   measure(body,360,700);screen(body,"library22");
   java.util.HashSet<String> ids=new java.util.HashSet<>();
   for(CreativeHub.Card item:h.all)Assert.assertTrue(item.id,ids.add(item.id));
-  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(252,ids.size());
+  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(305,ids.size());
   h.query.setText("remove background");Assert.assertEquals(1,h.shown.size());
   h.favorite(h.shown.get(0));h.query.setText("");h.select(1);Assert.assertEquals("Background remover",h.shown.get(0).name);
   h.select(4);measure(body,360,700);screen(body,"templates22");
