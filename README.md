@@ -2,11 +2,21 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.20.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.21.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.20.0
+## Installing PrismCut 0.21.0
 
-Install over the signed 0.19.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.20.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.21.0
+
+- **Piper setup** now downloads a checksum-pinned ONNX model directly from Hugging Face. The build prepares pronunciation dictionaries and token tables in a separate ZIP asset so the device skips the old full model bzip2 extraction at 85%. Installation shows download, verification, pronunciation setup and completion. Installed voices are retained. For interrupted downloads, choose the voice again in Settings → Audio & captions → Offline speech. Downloads restart from the beginning. Keep 160 MB available for a voice or 410 MB for Whisper.
+- **Settings** has an explicit Back button and a scrollable panel. Proxy manager opens a dedicated view for SDR video. The mixer, caption style and HDR shortcuts open their target tabs and prompt for media on empty timelines. More groups advanced controls under Studio tools. Effects, audio routing and project utilities have collapsible sections.
+- **Text → Captions → Auto captions → Voiceover or audio track** transcribes an audio bed or music track with Quick or Whisper, aligning to edits, offsets and playback speed. New captions replace overlapping caption lines. Undo restores those lines. Review words at cuts and estimated timings.
+- **Find words** searches all captions and jumps to a result. **Edit speech → Review filler words** lets you review common English and French hesitations detected in timed words before making a new project from the selected shot. The original stays intact. Recognition can omit fillers.
+- **Captions → Style → Highlight spoken word** colors the current timed word during preview and movie export. Imported lines without word timing remain plain. SRT is text only.
+- **Effects → Quick styles** applies eight editable looks including Clean detail, Analog print, Night glow and Dream haze. These replace shot effect settings and keep the color grade.
+- Voice weights use csukuangfj/vits-piper-* repositories. The pronunciation asset is prepared from the upstream sherpa-onnx voice pack and eSpeak NG data. Run bash prepare-speech.sh when updating the speech components. All four models were checked with the Java installer and desktop voice synthesis. Physical tablet testing is still needed.
 
 ## New in 0.20.0
 

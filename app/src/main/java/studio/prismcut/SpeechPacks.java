@@ -5,23 +5,22 @@ import java.security.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
-import org.apache.commons.compress.archivers.tar.*;
-import org.apache.commons.compress.compressors.bzip2.*;
+import java.util.zip.*;
 
 final class SpeechPacks {
     static final String[] voices={"Lessac · English US","Ryan · English US","Siwis · French","Tom · French","Whisper Small · English & French"};
     static final String[] ids={"en_US-lessac-high","en_US-ryan-high","fr_FR-siwis-medium","fr_FR-tom-medium","whisper-small-int8"};
     static final int WHISPER=4;
     static final String[] sha={
-        "8619d204c7005866fe4f420181dfa79622af6a6222389f0b0818d2af31e0db0e",
-        "6a71edf4d308b9cb2eaeadc8d1f3c6bf96120ecb7fe52c29a2b6e139c59760ed",
-        "375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b",
-        "3d8258ef8466b5d5f2cc46c06e1415d3d01c9cbaeed8b6d5b3d152073672472c",
+        "1315b0b3746e9ff52f8ccc88d3d9eaa6c289001fc58951ed88c0fb3a0befe635",
+        "4343c10fd88301574d2012b3d006fa5fc8fdf18d04ca9564ef399eed180d8788",
+        "830f55d861ce7c8a442fd5593890ff5ee50c9d5efd4c4f42d24d537fe46d2d52",
+        "68a48123f8b532974b75cd2bebaaaed190916ee00d00e809ea74b45ea3efabc7",
         "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9",
         "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee",
         "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"};
     static final String[] parts={"small-encoder.int8.onnx","small-decoder.int8.onnx","small-tokens.txt"};
-    static final int[] mb={116,116,68,68,376};
+    static final int[] mb={114,121,64,64,376};
     static File dir(Editor e,int id){return new File(e.getFilesDir(),"speech-v1-"+ids[id]);}
     static boolean ready(Editor e,int id){return new File(dir(e,id),"ready").isFile()&&valid(dir(e,id),id);}
     static boolean valid(File d,int id){
@@ -56,31 +55,47 @@ final class SpeechPacks {
         StringBuilder found=new StringBuilder();for(byte b:digest.digest())found.append(String.format(Locale.ROOT,"%02x",b&255));
         if(!hash.equals(found.toString()))throw new IOException("Model checksum failed. Retry download.");
     }
-    static void unpack(File file,File d,int id,AtomicBoolean stop)throws Exception{
-        String root="vits-piper-"+ids[id]+"/";
-        try(TarArchiveInputStream in=new TarArchiveInputStream(new BZip2CompressorInputStream(new BufferedInputStream(new FileInputStream(file),131072)))){
-            byte[] buf=new byte[65536];
-            for(TarArchiveEntry t;(t=in.getNextEntry())!=null;){
-                check(stop);if(!t.isFile()||t.isSymbolicLink()||t.isLink()||!t.getName().startsWith(root))continue;
-                File dest=new File(d,t.getName().substring(root.length()));
+    static void unpack(InputStream source,File d,int id,AtomicBoolean stop,IntConsumer progress)throws Exception{
+        try(ZipInputStream in=new ZipInputStream(new BufferedInputStream(source,65536))){
+            byte[] buf=new byte[32768];long bytes=0;int last=-1;
+            for(ZipEntry entry;(entry=in.getNextEntry())!=null;){
+                check(stop);String name=entry.getName();
+                if(name.equals(ids[id]+".tokens"))name="tokens.txt";
+                else if(!name.startsWith("espeak-ng-data/")||entry.isDirectory())continue;
+                File dest=new File(d,name);
                 if(!dest.getCanonicalPath().startsWith(d.getCanonicalPath()+"/"))throw new IOException("Invalid entry");
                 dest.getParentFile().mkdirs();
                 try(OutputStream out=new FileOutputStream(dest)){
-                    for(int n;(n=in.read(buf))!=-1;){check(stop);out.write(buf,0,n);}
+                    for(int n;(n=in.read(buf))!=-1;){
+                        check(stop);out.write(buf,0,n);bytes+=n;
+                        int stage=91+(int)Math.min(7,bytes/2300000);
+                        if(stage!=last)progress.accept(last=stage);
+                    }
                 }
             }
         }
-        if(!valid(d,id))throw new IOException("Missing voice data");
+        check(stop);if(!valid(d,id))throw new IOException("Voice data incomplete. Retry installation.");
+        progress.accept(99);
+    }
+    static String modelUrl(int id){
+        return "https://huggingface.co/csukuangfj/vits-piper-"+ids[id]+"/resolve/main/"+ids[id]+".onnx";
+    }
+    static void voice(Editor e,File tmp,int id,AtomicBoolean stop,IntConsumer progress)throws Exception{
+        File model=new File(tmp,ids[id]+".onnx");
+        get(modelUrl(id),model,sha[id],mb[id]*1000000L,stop,n->progress.accept(Math.min(89,n*89/100)));
+        check(stop);progress.accept(90);
+        unpack(e.getAssets().open("phonemes.zip"),tmp,id,stop,progress);
     }
     static void ensure(Editor e,int id,Runnable done){
         if(ready(e,id)){done.run();return;}
         new android.app.AlertDialog.Builder(e).setTitle(voices[id])
             .setMessage("Download about "+mb[id]+" MB once for offline use? "+(id==WHISPER?"Whisper needs additional memory and takes longer than Quick captions.":"This voice uses Piper ONNX and its own pronunciation data."))
-            .setNegativeButton("Cancel",null).setPositiveButton("Download",(dialog,i)->e.pro.run("Installing "+voices[id],(stop,progress)->{
+            .setNegativeButton("Cancel",null).setPositiveButton("Download",(dialog,i)->e.pro.run(voices[id],n->(id==WHISPER||n<90?"Downloading":n==90?"Verified model":n<99?"Setting up pronunciation":n==99?"Finishing":"Ready")+" · "+n+"%",(stop,progress)->{
                 File dest=dir(e,id),tmp=new File(dest+".partial");
                 clean(tmp);if(!tmp.mkdirs())throw new IOException("Cannot create voice folder");
                 try{
-                    if(tmp.getUsableSpace()<500000000L)throw new IOException("Free at least 500 MB");
+                    int needed=id==WHISPER?410:mb[id]+40;
+                    if(tmp.getUsableSpace()<needed*1000000L)throw new IOException("Free at least "+needed+" MB");
                     if(id==WHISPER){
                         int[] weights={0,30,99,100};
                         for(int k=0;k<parts.length;k++){
@@ -89,14 +104,11 @@ final class SpeechPacks {
                                 new File(tmp,parts[k]),sha[id+k],280000000L,stop,n->progress.accept(from+n*span/100));
                         }
                     }else{
-                        File archive=new File(tmp,"voice.tar.bz2");
-                        get("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-"+ids[id]+".tar.bz2",
-                            archive,sha[id],130000000L,stop,n->progress.accept(n*85/100));
-                        unpack(archive,tmp,id,stop);archive.delete();
+                        voice(e,tmp,id,stop,progress);
                     }
                     check(stop);clean(dest);
                     if(!tmp.renameTo(dest)||!new File(dest,"ready").createNewFile())throw new IOException("Cannot install model");
-                    return done;
+                    progress.accept(100);return done;
                 }finally{clean(tmp);}
             })).show();
     }

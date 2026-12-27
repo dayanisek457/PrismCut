@@ -300,14 +300,16 @@ public final class Editor extends Activity {
         new Icon(this,bottom,Mark.MORE,"More",this::moreTools,page==8||page==4||page==3?ACTIVE:0,true);
     }
     void moreTools(){
-        new AlertDialog.Builder(this).setTitle("More").setItems(new String[]{
-            "Settings","Media pool","Color grading","Photo editor","Advanced tools","Studio toolbar"
-        },(d,i)->{
+        type.pick("More",new String[]{"Settings","Media pool","Color grading","Photo editor","Studio tools"},i->{
             if(i==0){new PreferencesPanel(this).show();return;}
-            poolOpen=i==1;showInspector=false;studioTools=i==5;
-            if(i==4)pro.open(2);else gotoPage(i==2?1:i==3?4:0);
-            strip.scrollTo(0,0);
-        }).show();
+            if(i==4){
+                type.pick("Studio tools",new String[]{"Advanced editing","Studio toolbar"},k->{
+                    poolOpen=showInspector=false;studioTools=k==1;
+                    if(k==0)pro.open(2);else gotoPage(0);
+                });return;
+            }
+            poolOpen=i==1;showInspector=studioTools=false;gotoPage(i==2?1:i==3?4:0);
+        });
     }
     void filmstrip(){
         film.removeAllViews();if(!colorPage())return;
@@ -1089,8 +1091,10 @@ public final class Editor extends Activity {
     }
     void fxPanel(Clip c){
         full(side,"Auto enhance & shot match",()->AutoLook.offer(this),ACTIVE);
+        full(side,"Quick styles",()->type.pick("Apply to this shot",QuickStyles.names,i->change(()->QuickStyles.apply(c,i))),BUTTON);
         full(side,"Look  ·  "+Clip.styles[c.style]+"  ▾",()->type.pick("Creative effects",Clip.styles,i->change(()->{c.style=i;c.intensity=100;})),ACTIVE);
         if(c.style!=0)slider("Look strength",0,100,c.intensity,v->c.intensity=v);
+        if(!section("Retouch & cleanup")){texture(c);return;}
         full(side,"Reset effects",()->change(()->{c.style=0;c.intensity=100;c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
         slider("Skin-tone smoothing",0,100,c.skin,v->c.skin=v);
         slider("Noise reduction",0,100,c.noise,v->c.noise=v);
@@ -1099,6 +1103,9 @@ public final class Editor extends Activity {
             full(side,"Motion  ·  "+modes[c.motionMode],()->new AlertDialog.Builder(this).setTitle("Translation correction").setItems(modes,(d,i)->change(()->c.motionMode=i)).show(),BUTTON);
             if(c.motionMode!=0)hint(side,"Crops the frame. Play from the shot start to initialize tracking. Seeking resets motion.");
         }
+        texture(c);
+    }
+    void texture(Clip c){
         if(!section("Blur, detail & texture"))return;
         slider("Gaussian blur",0,40,c.blur,v->c.blur=v);
         slider("Sharpen",0,100,c.sharpen,v->c.sharpen=v);
@@ -1213,11 +1220,24 @@ public final class Editor extends Activity {
         });
     }
     void subtitlePanel(Clip c){
-        full(side,"Auto captions  ·  Offline",()->type.pick("Transcribe main video audio",
-            c.still()?new String[]{"Full timeline"}:new String[]{"This shot","Full timeline"},scope->
-            type.pick("Replace captions where speech is found?",new String[]{"English (US)","Français"},
-                lang->transcribe(c,lang==1,c.still()||scope==1))),ACTIVE);
-        if(!WordEdit.visible(c).isEmpty())full(side,"Edit words and pauses",()->WordEdit.show(this,c),BUTTON);
+        full(side,"Auto captions  ·  Offline",()->{
+            if(p.tracks.locks.contains(Tracks.TEXT)){toast("Unlock Titles before captioning");return;}
+            ArrayList<String> labels=new ArrayList<>();
+            if(!c.still())labels.add("This shot");
+            labels.add("Full video timeline");
+            if(p.music!=null||!p.audio.isEmpty())labels.add("Voiceover or audio track");
+            type.pick("Transcribe",labels.toArray(new String[0]),scope->{
+                String choice=labels.get(scope);
+                if(choice.startsWith("Voiceover")){Transcript.chooseAudio(this);return;}
+                type.pick("Replace captions where speech is found?",new String[]{"English (US)","Français"},
+                    lang->transcribe(c,lang==1,choice.startsWith("Full")));
+            });
+        },ACTIVE);
+        if(p.cuts.stream().anyMatch(shot->!shot.cues.isEmpty())){
+            LinearLayout words=row(side);
+            button(words,"Find words",()->Transcript.search(this),BUTTON,1);
+            if(!WordEdit.visible(c).isEmpty())button(words,"Edit speech",()->WordEdit.show(this,c),BUTTON,1);
+        }
         if(!section("Transcript & subtitles"))return;
         full(side,p.burn?"Burn captions  ·  On":"Burn captions  ·  Off",()->change(()->p.burn=!p.burn),BUTTON);
         LinearLayout files=row(side);
@@ -1228,7 +1248,7 @@ public final class Editor extends Activity {
         if(!WordEdit.visible(c).isEmpty()){
             full(side,p.wordMode?"Display · one word":"Group timed words",()->type.pick("All timed captions",
                 new String[]{"One word","Short · 3 words","Medium · 6 words","Full lines"},i->change(()->{
-                    p.wordMode=i==0;
+                    p.wordMode=i==0;if(p.wordMode)p.caption.highlight=0;
                     if(i!=0)for(Clip shot:p.cuts){
                         List<Cue> lines=Cue.regroup(shot.cues,new int[]{1,3,6,40}[i]);
                         shot.cues.clear();shot.cues.addAll(lines);
@@ -1522,7 +1542,7 @@ public final class Editor extends Activity {
     }
     void audioPanel(Clip c){
         int group=tabs("Clip","Music","Tracks","Mix");
-        if(group==3){suite.mix();Buses.panel(this,suite.group);return;}
+        if(group==3){suite.mix();if(section("Bus routing"))Buses.panel(this,suite.group);return;}
         if(group==0){
         if(!c.still())full(side,"Balance volume or cut silence",()->Dialogue.offer(this,c),ACTIVE);
         if(c.still())hint(side,"Photos have no clip audio. Open Music or Tracks to add sound.");
@@ -1539,8 +1559,10 @@ public final class Editor extends Activity {
         if(group==2){
         full(side,"＋   Add audio track at playhead",()->pick(16),ACTIVE);
         full(side,"Audio recorder  ·  Voiceover",audioRecorder::open,ACTIVE);
-        full(side,"Detect beats  ·  A2 or current clip",pro::beats,ACTIVE);
-        LinearLayout quick=row(side);button(quick,"Narrate",()->NeuralVoice.compose(this),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
+        LinearLayout quick=row(side);
+        button(quick,"Narrate",()->NeuralVoice.compose(this),BUTTON,1);
+        button(quick,"Sounds",media::sounds,BUTTON,1);
+        button(quick,"Beats",pro::beats,BUTTON,1);
 
         if(!p.audio.isEmpty()){
             audioLane=Math.max(0,Math.min(p.audio.size()-1,audioLane));

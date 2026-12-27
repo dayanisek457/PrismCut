@@ -58,7 +58,13 @@ final class Cue {
             Ramp r=new Ramp(c);
             for(Cue line:c.cues)for(Cue q:single&&!line.words.isEmpty()?line.words:Collections.singletonList(line)){
                 long a=Math.max(q.from,c.in),b=Math.min(q.to,c.out);
-                if(a<b&&!q.text.trim().isEmpty())all.add(new Cue(at+r.duration(c.in,a),at+r.duration(c.in,b),q.text));
+                if(a>=b||q.text.trim().isEmpty())continue;
+                Cue shown=new Cue(at+r.duration(c.in,a),at+r.duration(c.in,b),q.text);
+                if(!single&&p.caption.highlight!=0)for(Cue w:q.words){
+                    shown.words.add(new Cue(at+r.duration(c.in,Math.min(c.out,Math.max(c.in,w.from))),
+                        at+r.duration(c.in,Math.min(c.out,Math.max(c.in,w.to))),w.text));
+                }
+                all.add(shown);
             }
             at+=c.duration();
         }

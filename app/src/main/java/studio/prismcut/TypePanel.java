@@ -37,7 +37,7 @@ final class TypePanel {
                     if(q.from>time)break;
                     if(q.to>time){
                         Title t=e.p.caption.copy();t.start=q.from;t.end=q.to;t.text=q.text;
-                        Captions.draw(c,t,time,faces,w,h);break;
+                        Captions.draw(c,t,time,faces,w,h,q);break;
                     }
                 }
                 c.restore();
@@ -194,6 +194,14 @@ final class TypePanel {
         TextView u=e.button(r,"U",()->amend(()->t.under=!t.under),t.under?ACTIVE:BUTTON,1);u.setPaintFlags(u.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
         e.button(r,"AA",()->amend(()->t.upper=!t.upper),t.upper?ACTIVE:BUTTON,1);
         slide("Size (% of frame height)",2,32,t.size,v->t.size=v);
+        if(captions){
+            e.full(l,t.highlight==0?"Highlight spoken word":"Spoken word  ·  On",()->amend(()->{
+                t.highlight=t.highlight==0?0xffffed63:0;
+                if(t.highlight!=0)e.p.wordMode=false;
+                update();
+            }),t.highlight==0?BUTTON:ACTIVE);
+            if(t.highlight!=0)color("Highlight",t.highlight,v->t.highlight=v);
+        }
         color("Fill",t.ink,v->t.ink=v);slide("Opacity (%)",0,100,t.alpha,v->t.alpha=v);
         if(!e.section("Outline, shadow & background"))return;
         color("Outline",t.edge,v->t.edge=v);slide("Stroke",0,18,t.outline,v->t.outline=v);

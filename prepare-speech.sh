@@ -19,6 +19,23 @@ with zipfile.ZipFile("app/libs/sherpa-original.bin") as src,zipfile.ZipFile("app
         if not name.endswith(".so") or name.endswith("libsherpa-onnx-jni.so"):
             dst.writestr(name,src.read(name))
 PY
-fetch https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.26.2/commons-compress-1.26.2.jar compress.jar 9168a03141d8fc7eda21a2360d83cc0412bcbb1d6204d992bd48c2573cb3c6b8
-fetch https://repo.maven.apache.org/maven2/commons-io/commons-io/2.16.1/commons-io-2.16.1.jar io.jar f41f7baacd716896447ace9758621f62c1c6b0a91d89acee488da26fc477c84f
-fetch https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar lang.jar 7b96bf3ee68949abb5bc465559ac270e0551596fa34523fddf890ec418dde13c
+# Prepare small pronunciation assets once at build time. Android never expands bzip2.
+fetch https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium.tar.bz2 pronunciation.bin 375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b
+fetch https://huggingface.co/csukuangfj/vits-piper-en_US-lessac-high/resolve/main/tokens.txt en_US-lessac-high.bin 87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9
+fetch https://huggingface.co/csukuangfj/vits-piper-fr_FR-siwis-medium/resolve/main/tokens.txt fr_FR-siwis-medium.bin 87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9
+fetch https://huggingface.co/csukuangfj/vits-piper-en_US-ryan-high/resolve/main/tokens.txt en_US-ryan-high.bin 42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd
+fetch https://huggingface.co/csukuangfj/vits-piper-fr_FR-tom-medium/resolve/main/tokens.txt fr_FR-tom-medium.bin ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d
+python3 - <<'PY'
+import os,tarfile,zipfile
+path="app/src/main/assets/phonemes.zip"
+with zipfile.ZipFile(path+".tmp","w",zipfile.ZIP_DEFLATED) as out:
+    with tarfile.open('app/libs/pronunciation.bin','r|bz2') as src:
+        for m in src:
+            name=m.name.partition('/')[2]
+            if m.isfile() and name.startswith('espeak-ng-data/') and '..' not in name.split('/'):
+                out.writestr(name,src.extractfile(m).read())
+    for name in ['en_US-lessac-high','en_US-ryan-high','fr_FR-siwis-medium','fr_FR-tom-medium']:
+        out.write('app/libs/'+name+'.bin',name+'.tokens')
+    assert 'espeak-ng-data/phontab' in out.namelist()
+os.replace(path+".tmp",path)
+PY

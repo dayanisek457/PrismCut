@@ -22,10 +22,13 @@ final class Captions extends CanvasOverlay {
             if(q.from>now)break;
             if(q.to<=now)continue;
             caption.start=q.from;caption.end=q.to;caption.text=q.text;
-            draw(canvas,caption,now,faces,canvas.getWidth(),canvas.getHeight());break;
+            draw(canvas,caption,now,faces,canvas.getWidth(),canvas.getHeight(),q);break;
         }
     }
     static void draw(Canvas c,Title t,long now,Map<String,Typeface> faces,int w,int h){
+        draw(c,t,now,faces,w,h,null);
+    }
+    static void draw(Canvas c,Title t,long now,Map<String,Typeface> faces,int w,int h,Cue line){
         if(t.text.isEmpty()||t.hidden||t.alpha==0)return;
         float k=t.animate?t.fraction(now):0,px=w*(t.x+(t.endX-t.x)*k)*.01f,py=h*(t.y+(t.endY-t.y)*k)*.01f;
         float em=h*(t.size+(t.endSize-t.size)*k)*.01f,alpha=t.alpha*.01f,scale=1,angle=t.rotation;
@@ -61,7 +64,27 @@ final class Captions extends CanvasOverlay {
         p.setLetterSpacing(t.spacing*.01f);p.setTextSize(em);
         Layout.Alignment alignment=t.align==0?Layout.Alignment.ALIGN_NORMAL:t.align==2?Layout.Alignment.ALIGN_OPPOSITE:Layout.Alignment.ALIGN_CENTER;
         int width=Math.max(1,Math.round(w*t.width*.01f));
-        StaticLayout layout=StaticLayout.Builder.obtain(s,0,s.length(),p,width).setIncludePad(false)
+        CharSequence display=s;
+        if(t.highlight!=0&&line!=null){
+            int offset=0;
+            for(Cue word:line.words){
+                String part=t.upper?word.text.toUpperCase(Locale.ROOT):word.text;
+                int start=s.indexOf(part,offset);if(start<0)break;
+                offset=start+part.length();
+                if(now>=word.from&&now<word.to&&offset>start){
+                    SpannableString marked=new SpannableString(s);
+                    marked.setSpan(new android.text.style.CharacterStyle(){
+                        public void updateDrawState(TextPaint paint){
+                            if(paint.getStyle()==Paint.Style.FILL){
+                                int opacity=paint.getAlpha();paint.setColor(t.highlight);paint.setAlpha(opacity);
+                            }
+                        }
+                    },start,offset,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    display=marked;break;
+                }
+            }
+        }
+        StaticLayout layout=StaticLayout.Builder.obtain(display,0,display.length(),p,width).setIncludePad(false)
             .setLineSpacing(0,1+t.leading*.01f).setAlignment(alignment).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build();
         float left=width,right=0;
         for(int n=0;n<layout.getLineCount();n++){left=Math.min(left,layout.getLineLeft(n));right=Math.max(right,layout.getLineRight(n));}

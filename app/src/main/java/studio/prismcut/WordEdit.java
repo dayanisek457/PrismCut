@@ -72,7 +72,8 @@ final class WordEdit {
             Cue w=words.get(i);names[i]=Timeline.time(w.from)+"   "+w.text;
         }
         new AlertDialog.Builder(e).setTitle("Timed words · selected shot")
-            .setItems(new String[]{"Correct a word","Keep selected words in a new project","Remove pauses longer than 500 ms in a new project","Correct a word across all shots"},(dialog,op)->{
+            .setItems(new String[]{"Correct a word","Keep selected words in a new project","Remove pauses longer than 500 ms in a new project","Correct a word across all shots","Review filler words · new project"},(dialog,op)->{
+                if(op==4){Transcript.review(e,c);return;}
                 if(op==3){
                     e.input("Find a recognized word","",find->{
                         int count=replace(e.p,find,null);

@@ -15,3 +15,4 @@ app/src/main/assets/genai.js
 app/src/main/assets/genai-notices.txt
 app/libs/*.jar
 app/libs/*.bin
+app/src/main/assets/phonemes.zip

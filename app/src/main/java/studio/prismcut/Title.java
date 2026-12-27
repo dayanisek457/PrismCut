@@ -10,6 +10,7 @@ final class Title {
     static final String[] moves={"None","Fade","Rise","Slide","Pop","Typewriter","Bounce","Spin in","Whip","Drop","Elastic zoom","Drift"};
     int x=50,y=50,size=8,rotation=0,alpha=100,spacing=0,leading=10,width=90;
     int font=0,align=1,ink=-1,outline=0,edge=0xff000000,box=0xff11151b,shade=0,round=18,shadow=35;
+    int highlight;
     int enter=0,exit=0,ms=350,outMs=0,endX=50,endY=50,endSize=8;
     boolean bold=true,italic,under,upper,animate,hidden;
     long start,end;
@@ -21,7 +22,7 @@ final class Title {
         apply(o);
     }
     void apply(JSONObject o){
-        outMs=o.optInt("outMs");file=o.optString("file");JSONArray a=o.optJSONArray("style");if(a==null||a.length()<29)return;
+        highlight=o.optInt("highlight");outMs=o.optInt("outMs");file=o.optString("file");JSONArray a=o.optJSONArray("style");if(a==null||a.length()<29)return;
         int i=0;
         x=a.optInt(i++);y=a.optInt(i++);size=a.optInt(i++);rotation=a.optInt(i++);alpha=a.optInt(i++);
         spacing=a.optInt(i++);leading=a.optInt(i++);width=a.optInt(i++);font=a.optInt(i++);align=a.optInt(i++);
@@ -35,7 +36,7 @@ final class Title {
         try{
             JSONArray a=new JSONArray();
             for(int n:new int[]{x,y,size,rotation,alpha,spacing,leading,width,font,align,ink,outline,edge,box,shade,round,shadow,enter,exit,ms,endX,endY,endSize})a.put(n);
-            return new JSONObject().put("text",text).put("start",start).put("end",end).put("file",file).put("outMs",outMs)
+            return new JSONObject().put("text",text).put("start",start).put("end",end).put("file",file).put("outMs",outMs).put("highlight",highlight)
                 .put("style",a.put(bold).put(italic).put(under).put(upper).put(animate).put(hidden));
         }catch(JSONException ex){throw new IllegalStateException(ex);}
     }

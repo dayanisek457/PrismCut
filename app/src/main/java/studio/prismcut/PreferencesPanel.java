@@ -12,7 +12,7 @@ final class PreferencesPanel {
     final Editor e;
     final LinearLayout list;
     final ScrollView scroll;
-    final TextView title;
+    final TextView title,back;
     final AlertDialog dialog;
     int page;
     final String[] names={"Settings","Timeline","Preview & color","Gemini","Canvas & export","Audio & captions","Tracks & layers","Help","Editing defaults","Stock media"};
@@ -20,11 +20,12 @@ final class PreferencesPanel {
         this.e=e;
         LinearLayout shell=e.box(false,BG);
         LinearLayout bar=e.row(shell);
-        title=e.button(bar,"Settings",()->{if(page!=0)display(0);},BG,1);
+        back=e.button(bar,"‹ Back",()->display(0),ACTIVE,0);
+        title=e.label("Settings",17,TEXT);e.add(bar,title,0,48,1);
         title.setGravity(Gravity.CENTER_VERTICAL);title.setTextSize(18);
         e.button(bar,"Done",()->close(),ACTIVE,0);
         list=e.box(false,BG);list.setPadding(e.dp(12),0,e.dp(12),e.dp(12));
-        scroll=new ScrollView(e);scroll.addView(list);e.add(shell,scroll,MATCH_PARENT,WRAP_CONTENT,0);
+        scroll=new ScrollView(e);scroll.addView(list);e.add(shell,scroll,MATCH_PARENT,0,1);
         dialog=new AlertDialog.Builder(e).setView(shell).create();
         dialog.setOnKeyListener((d,key,event)->{
             if(key!=KeyEvent.KEYCODE_BACK||page==0)return false;
@@ -34,12 +35,14 @@ final class PreferencesPanel {
     void close(){dialog.dismiss();}
     void show(){
         e.pause();display(0);dialog.show();
-        dialog.getWindow().setLayout(Math.min(e.dp(490),(int)(e.getResources().getDisplayMetrics().widthPixels*.95)),WRAP_CONTENT);
+        dialog.getWindow().setLayout(Math.min(e.dp(490),(int)(e.getResources().getDisplayMetrics().widthPixels*.95)),Math.min(e.dp(660),(int)(e.getResources().getDisplayMetrics().heightPixels*.83)));
     }
     void line(String label,String value,Runnable run){
         LinearLayout row=e.row(list);row.setBackgroundColor(PANEL);
         e.add(row,e.label(label,15,TEXT),0,52,1);
-        e.add(row,e.label(value+"  ›",13,ACCENT),WRAP_CONTENT,52,0);
+        TextView detail=e.label(value+"  ›",13,ACCENT);
+        detail.setMaxWidth(Math.min(e.dp(210),(int)(e.getResources().getDisplayMetrics().widthPixels*.42)));
+        e.add(row,detail,WRAP_CONTENT,52,0);
         row.setOnClickListener(v->run.run());row.setFocusable(true);
         e.add(list,new View(e),MATCH_PARENT,1,0);
     }
@@ -54,12 +57,23 @@ final class PreferencesPanel {
         toggle(label,on,()->{e.prefs.edit().putBoolean(key,!on).apply();action.run();});
     }
     void choice(String label,String[] values,int index,IntConsumer apply){
-        line(label,values[Math.max(0,index)],()->new AlertDialog.Builder(e).setTitle(label)
-            .setSingleChoiceItems(values,index,(d,k)->{d.dismiss();apply.accept(k);display(page);}).show());
+        int selected=Math.min(values.length-1,Math.max(0,index));
+        line(label,values[selected],()->new AlertDialog.Builder(e).setTitle(label)
+            .setSingleChoiceItems(values,selected,(d,k)->{d.dismiss();apply.accept(k);display(page);}).show());
+    }
+    void destination(int target,int tab){
+        if(e.p.current()==null){new AlertDialog.Builder(e).setTitle("Add a clip first").setMessage("This tool works on media in your timeline.").setNegativeButton("Back",null).setPositiveButton("Add media",(d,i)->{close();e.sources();}).show();return;}
+        if(target==8&&(e.p.current().still()||e.p.hdr)){e.toast("Select an SDR video for proxy preview");return;}
+        close();e.showInspector=e.poolOpen=e.studioTools=e.expanded=false;
+        e.panels[target]=tab;
+        if(target==7){e.type.captions=true;e.type.tab=0;}
+        if(target==8)e.pro.open(3);else e.gotoPage(target);
     }
     void project(Runnable r){e.snapshot();r.run();e.applyEdit();}
     void display(int id){
-        page=id;title.setText((id==0?"":"‹   ")+names[id]);list.removeAllViews();scroll.scrollTo(0,0);
+        int previous=page==id?scroll.getScrollY():0;
+        page=id;title.setText(names[id]);back.setVisibility(id==0?View.GONE:View.VISIBLE);
+        list.removeAllViews();scroll.post(()->scroll.scrollTo(0,previous));
         Project p=e.p;
         if(id==0){
             e.header(list,"ON THIS DEVICE");
@@ -86,7 +100,7 @@ final class PreferencesPanel {
             pref("Use available proxies","useProxy",true,()->{e.preview();e.inspector(false);});
             pref("Manual grade preview","manualGrade",false,()->{if(e.uiPending)e.redraw.run();e.inspector(false);});
             choice("Color scope",new String[]{"Histogram","Waveform","RGB parade","Vectorscope"},e.scopeMode,k->{e.prefs.edit().putInt("scope",k).apply();e.scopeMode=k;e.inspector(false);});
-            line("Proxy manager","",()->{close();e.pro.open(2);});
+            line("Proxy manager",p.current()==null?"Add video":p.current().still()||p.hdr?"SDR video only":"",()->destination(8,0));
         }else if(id==3){
             var prefs=e.getSharedPreferences("agent",0);
             e.hint(list,"Model · "+prefs.getString("model","Choose a model"));
@@ -99,24 +113,24 @@ final class PreferencesPanel {
             choice("Resolution",new String[]{"720p","1080p","4K"},p.resolution==720?0:p.resolution==1080?1:2,k->project(()->p.resolution=new int[]{720,1080,2160}[k]));
             choice("Frame rate limit",new String[]{"Auto","24","25","30","50","60"},Arrays.asList(0,24,25,30,50,60).indexOf(p.fps),k->project(()->p.fps=new int[]{0,24,25,30,50,60}[k]));
             choice("Video codec",new String[]{"H.264","H.265"},p.codec,k->project(()->{p.codec=k;if(k==0)p.hdr=p.monitor=p.patches=false;}));
-            line("HDR and bitrate","",()->{close();e.panels[3]=1;e.gotoPage(3);});
+            line("HDR and bitrate","",()->destination(3,1));
         }else if(id==5){
             toggle("Burn subtitles into video",p.burn,()->project(()->p.burn=!p.burn));
-            toggle("One word at a time",p.wordMode,()->project(()->p.wordMode=!p.wordMode));
-            line("Mixer and routing","",()->{close();e.panels[2]=3;e.gotoPage(2);});
+            toggle("One word at a time",p.wordMode,()->project(()->{p.wordMode=!p.wordMode;if(p.wordMode)p.caption.highlight=0;}));
+            line("Mixer and routing","",()->destination(2,3));
             line("Offline speech","Models",()->{
                 String[] packs=SpeechPacks.voices.clone();
                 for(int i=0;i<packs.length;i++)packs[i]+=SpeechPacks.ready(e,i)?"  ✓":"  ↓ "+SpeechPacks.mb[i]+" MB";
                 e.type.pick("Download for offline use",packs,i->SpeechPacks.ensure(e,i,()->e.toast(SpeechPacks.voices[i]+" ready")));
             });
-            line("Caption style","",()->{close();e.type.captions=true;e.type.tab=0;e.gotoPage(7);});
+            line("Caption style","",()->destination(7,0));
         }else if(id==6){
             toggle("Ripple unlocked tracks",p.tracks.ripple,()->project(()->p.tracks.ripple=!p.tracks.ripple));
             toggle("Show overlays",!p.hideLayers,()->project(()->p.hideLayers=!p.hideLayers));
             line("Track locks",p.tracks.locks.size()+" locked",()->{close();p.tracks.panel(e);});
         }else{
             e.hint(list,"Pinch or double tap to zoom. Flick to pan. Hold a main clip to trim or duplicate. In Layers, drag an overlay on its track. Tap the active workspace again to return to Edit.");
-            line("Local diagnostics","0.18.0",()->{close();e.diagnostics();});
+            line("Local diagnostics","0.21.0",()->{close();e.diagnostics();});
         }
     }
 }

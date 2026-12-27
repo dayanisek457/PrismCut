@@ -23,6 +23,13 @@ final class Workbench {
     }
     void panel(Clip c){
         LinearLayout l=e.side;
+        if(mode==3){
+            e.header(l,"PROXY MANAGER");
+            if(c.still()||e.p.hdr)e.hint(l,"Select an SDR video to make a preview proxy.");
+            else e.deliver.panel(c);
+            e.full(l,"Back to settings",()->{PreferencesPanel menu=new PreferencesPanel(e);menu.show();menu.display(2);},BUTTON);
+            return;
+        }
         String[] pages={"Trim","Keys","Tools"};
         LinearLayout row=e.row(l);
         for(int i=0;i<3;i++){int j=i;e.button(row,pages[i],()->open(j),mode==j?ACTIVE:BUTTON,1);}
@@ -87,7 +94,7 @@ final class Workbench {
         if(!c.still()){
             e.full(l,"Auto reframe · subject",()->Reframe.choose(e,c),ACTIVE);
             e.hint(l,"Set output ratio first. Samples 4 frames/s and replaces framing keys. Review same-class subjects and occlusion.");
-            e.deliver.panel(c);
+            e.full(l,"Proxy manager",()->open(3),BUTTON);
             e.full(l,"Reverse video",()->new AlertDialog.Builder(e).setTitle("Reverse this shot?")
                 .setMessage("Creates a silent 30 fps SDR copy at up to 1280 × 720 or equivalent. Keys and subtitles stay with the original. Split to 30 seconds or less first.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Reverse",(d,i)->reverse(c)).show(),ACTIVE);
@@ -96,6 +103,7 @@ final class Workbench {
         }
         e.full(l,"Transcript selects",this::transcript,ACTIVE);
         e.full(l,"Find beats",this::beats,BUTTON);
+        if(!e.section("Project utilities"))return;
         e.full(l,"Duplicate project",()->{
             try{Project q=Project.load(e.p.save());q.name+=" · Copy";save(q);}catch(Exception ex){e.error("Copy failed",ex);}
         },BUTTON);
@@ -116,12 +124,13 @@ final class Workbench {
             .setNegativeButton("Cancel",null).show();
     }
     interface Job{Runnable run(AtomicBoolean stop,IntConsumer progress)throws Exception;}
-    void run(String name,Job job){
+    void run(String name,Job job){run(name,n->n+"%",job);}
+    void run(String name,java.util.function.IntFunction<String> stage,Job job){
         AtomicBoolean stop=new AtomicBoolean();e.pause();e.release();e.showBusy(name);
         e.progress.setCancelable(true);e.progress.setCanceledOnTouchOutside(false);e.progress.setOnCancelListener(d->stop.set(true));
         e.io.execute(()->{
             try{
-                Runnable done=job.run(stop,n->e.ui.post(()->{if(!stop.get()&&e.progress!=null)e.progress.setMessage(name+"   "+n+"%");}));
+                Runnable done=job.run(stop,n->e.ui.post(()->{if(!stop.get()&&e.progress!=null)e.progress.setMessage(name+"   "+stage.apply(n));}));
                 e.ui.post(()->{if(e.isDestroyed())return;e.hideBusy();e.preview();if(!stop.get()&&done!=null)done.run();});
             }catch(Exception|LinkageError|OutOfMemoryError ex){e.ui.post(()->{if(!e.isDestroyed()){e.hideBusy();e.preview();if(!stop.get())e.error(name,ex);}});}
         });

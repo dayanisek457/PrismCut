@@ -8,6 +8,53 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void highlightMovesAcrossRepeatedWords()throws Exception{
+  Project p=new Project();Project.Clip c=new Project.Clip();c.length=c.out=2000;c.uri="content://example/foo";c.mime="video/mp4";
+  Cue line=new Cue(0,2000,"YES YES");
+  line.words.add(new Cue(0,1000,"YES"));line.words.add(new Cue(1000,2000,"YES"));c.cues.add(line);p.append(c);
+  p.caption=new Title();p.caption.highlight=Color.RED;p.caption.size=15;
+  p=Project.load(p.save());Captions graph=new Captions(p,Cue.display(p));
+  Bitmap bmp=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+  for(int n=0;n<2;n++){
+   graph.onDraw(new Canvas(bmp),500000+n*1000000);int left=0,right=0;
+   for(int y=0;y<360;y++)for(int x=0;x<640;x++){
+    int color=bmp.getPixel(x,y);
+    if(Color.red(color)>200&&Color.green(color)<50&&Color.alpha(color)>150){if(x<320)left++;else right++;}
+   }
+   Assert.assertTrue(n==0?left>right:right>left);
+  }
+ }
+ static void tapRow(PreferencesPanel menu,String text){
+  for(int i=0;i<menu.list.getChildCount();i++){
+   View item=menu.list.getChildAt(i);
+   if(item instanceof android.widget.LinearLayout row && row.getChildAt(0) instanceof android.widget.TextView title && title.getText().toString().equals(text)){
+    Assert.assertTrue(row.performClick());return;
+   }
+  }
+  Assert.fail(text);
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ public void settingsDestinations(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.refresh();
+  String[] links={"Proxy manager","Mixer and routing","Caption style","HDR and bitrate"};
+  int[] groups={2,5,5,4},pages={8,2,7,3};
+  for(int i=0;i<links.length;i++){
+   e.poolOpen=true;e.expanded=true;
+   PreferencesPanel menu=new PreferencesPanel(e);menu.show();
+   tapRow(menu,menu.names[groups[i]]);Assert.assertEquals(groups[i],menu.page);
+   menu.back.performClick();Assert.assertEquals(0,menu.page);
+   tapRow(menu,menu.names[groups[i]]);tapRow(menu,links[i]);
+   Assert.assertFalse(menu.dialog.isShowing());Assert.assertEquals(pages[i],e.page);
+   Assert.assertEquals(View.VISIBLE,e.sideScroll.getVisibility());
+   if(i==0)Assert.assertEquals(3,e.pro.mode);
+   if(i==1)Assert.assertEquals(3,e.panels[2]);
+   if(i==2)Assert.assertTrue(e.type.captions);
+   if(i==3)Assert.assertEquals(1,e.panels[3]);
+  }
+ }
  @Test public void voiceAndAgentChoices(){
   Editor e=Robolectric.buildActivity(Editor.class).create().get();
   Director agent=new Director(e);Assert.assertEquals(32,agent.budget());
