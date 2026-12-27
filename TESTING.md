@@ -135,3 +135,10 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 4. Send two overlapping voices to the same group. Compare threshold response with separate groups, then test solo, mute and master limiting. Compare preview, MP4 and M4A and listen for clipping. Add a delayed track and confirm the bypass warning.
 5. On a calibrated reference setup, independently measure the five PQ patches. Check reported errors with a calculator. This cannot replace a display characterization.
 6. Import real single-track, integer-rate, cuts-only PRPROJ and DRP test projects whose files have unique names. Compare all source and edit boundaries with the desktop sequence, including nonzero first-frame timecode. Treat any differences as a failed conform.
+
+## 0.27 release checks
+
+- Install over the previous signed APK. Reopen an existing project. Toggle 16:9 → 9:16 → 16:9 rapidly while paused and while dragging grade controls. Compare exported geometry with the preview. Add and remove an overlay, rotate the device and repeat.
+- Use Record with camera only, microphone only and both. Deny an input permission and retry. Confirm silent video has no audio track. Turn off mic while prompting and verify the script disappears. Review saved takes and camera rotation.
+- Test Pexels with a known good key, reopen setup and retest the stored key. Search both photos and videos. Check invalid characters are caught locally. Keep credentials out of screenshots.
+- Insert a linked GIF on an empty timeline and overlay another inside a clip. Reopen the project and export online. Disconnect, confirm recovery messaging, reconnect and retry. Verify project JSON contains service IDs instead of signed media URLs.

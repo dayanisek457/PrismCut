@@ -130,7 +130,7 @@ final class PreferencesPanel {
             line("Track locks",p.tracks.locks.size()+" locked",()->{close();p.tracks.panel(e);});
         }else{
             e.hint(list,"Pinch or double tap to zoom. Flick to pan. Hold a main clip to trim or duplicate. In Layers, drag an overlay on its track. Tap the active workspace again to return to Edit.");
-            line("Local diagnostics","0.26.0",()->{close();e.diagnostics();});
+            line("Local diagnostics","0.27.0",()->{close();e.diagnostics();});
         }
     }
 }

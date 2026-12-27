@@ -43,7 +43,7 @@ final class AddMedia {
             Project.Clip clip=e.p.bin.get(i);
             if(layer)e.placeOverlay(clip,false);else e.change(()->{if(target==0)e.p.append(clip);else e.p.insert(clip,false);});
         }),BUTTON);
-        item("Camera",()->e.recordTo(target),BUTTON);
+        item("Record",()->e.recordTo(target),BUTTON);
 
     }
 }

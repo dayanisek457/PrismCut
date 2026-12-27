@@ -42,7 +42,7 @@ final class Navigator {
         route("PROJECT","Drive","desktop cloud backup",Mark.EXPORT,()->new Portable(e).menu());
         route("STUDIO","Advanced","advanced editing studio tools",Mark.PRECISION,()->{e.poolOpen=e.showInspector=e.studioTools=false;e.pro.open(2);});
         route("STUDIO","Toolbar","studio toolbar",Mark.CUT,()->{e.poolOpen=e.showInspector=false;e.studioTools=true;e.gotoPage(0);});
-        route("STUDIO","Record","audio microphone voice",Mark.AUDIO,e.audioRecorder::open);
+        route("STUDIO","Record","camera teleprompter audio microphone voice",Mark.AUDIO,e.audioRecorder::open);
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void afterTextChanged(Editable s){}

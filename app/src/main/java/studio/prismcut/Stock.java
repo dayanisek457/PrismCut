@@ -43,6 +43,7 @@ final class Stock {
     }
     static String error(Exception ex,String service){
         String msg=String.valueOf(ex.getMessage());
+        if(ex instanceof IllegalArgumentException)return "Stored key contains invalid characters. Paste the key again.";
         if(msg.equals("HTTP 401"))return service+" returned 401. Check the key and service access.";
         if(msg.equals("HTTP 403"))return service+" denied access (403). Check account access and network.";
         if(msg.equals("HTTP 429"))return service+" rate limit reached. Try later.";
@@ -85,7 +86,7 @@ final class Stock {
         landing();
     }
     void landing(){
-        if(provider==2)e.hint(list,"Powered by GIPHY · Search and preview GIFs online. Open a result to see its source.");
+        if(provider==2)e.hint(list,"Powered by GIPHY · Linked GIFs require internet for playback and export. Use only material you have permission to publish.");
         else e.hint(list,"Choose a service and media type. Preview videos before adding them.");
         LinearLayout topics=e.row(list);
         for(String topic:new String[]{"Nature","Travel","City"})e.button(topics,topic,()->{query.setText(topic);search(1);},PANEL,1);
@@ -174,7 +175,7 @@ final class Stock {
         return "";
     }
     static class Hit{
-        String src="",preview="",thumb="",author,link;int width,height,seconds;
+        String id="",src="",preview="",thumb="",author,link;int width,height,seconds;
         Hit(){}
         Hit(JSONObject o,boolean px,boolean video)throws Exception{
             seconds=o.optInt("duration");width=o.optInt("width",o.optInt("imageWidth"));height=o.optInt("height",o.optInt("imageHeight"));
@@ -224,12 +225,12 @@ final class Stock {
             try{return new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()),"UTF-8"));}
             catch(Exception corrupt){file.delete();}
         }
-        String secret=normalize(AgentKey.read(prefs(e,name),"PrismCut."+name));
+        String secret=AgentKey.read(prefs(e,name),"PrismCut."+name);
         boolean px=name.equals(names[0]);ByteArrayOutputStream data=new ByteArrayOutputStream();
         try{if(px)Pexels.request(url,secret,data);else fetch(url+"&key="+Uri.encode(secret),null,data,8000000,new AtomicBoolean(),n->{});}
         catch(IOException ex){
             if(!px||!url.contains("/v1/videos/")||!"HTTP 404".equals(ex.getMessage()))throw ex;
-            data.reset();fetch(url.replace("/v1/videos/","/videos/"),secret,data,8000000,new AtomicBoolean(),n->{});
+            data.reset();Pexels.request(url.replace("/v1/videos/","/videos/"),secret,data);
         }
         JSONObject result=new JSONObject(data.toString("UTF-8"));
         if(!result.has(px?(url.contains("/videos/")?"videos":"photos"):"hits"))throw new JSONException("No results array");
@@ -303,7 +304,14 @@ final class Stock {
         boolean gif=name.equals("GIPHY");
         e.add(tile,e.label((gif?"GIF · ":v?h.seconds+"s · ":"")+h.width+" × "+h.height,12,MUTED),-1,22,0);
         Runnable insert=()->{
-            if(gif){link(e,h.link);return;}
+            if(gif){
+                boolean layers=e.p.current()!=null&&e.p.total()-e.p.cursor>=80;
+                if(destination>=0){onInsert.run();dialog.dismiss();GifSearch.insert(e,h,destination);return;}
+                e.type.pick("Linked GIF · Internet required",layers?new String[]{"Insert at playhead","Overlay","View source"}:new String[]{"Insert at playhead","View source"},i->{
+                    if(i==(layers?2:1)){link(e,h.link);return;}
+                    onInsert.run();dialog.dismiss();GifSearch.insert(e,h,i==0?1:2);
+                });return;
+            }
             if(destination>=0){
                 onInsert.run();dialog.dismiss();download(h,name,v,destination==2);return;
             }
@@ -318,8 +326,8 @@ final class Stock {
         tile.setOnClickListener(x->tap.run());
         LinearLayout actions=e.row(tile);
         if(v)e.button(actions,"▶ Preview",tap,ACTIVE,1).setPadding(0,0,0,0);
-        e.button(actions,gif?"↗":v?"＋":"Add image",insert,BUTTON,v?0:1).setContentDescription((gif?"Open GIPHY ":"Add ")+h.author);
-        if(!gif&&destination>=0&&trusted(h.link)){
+        e.button(actions,v?"＋":"Add image",insert,BUTTON,v?0:1).setContentDescription("Add "+h.author);
+        if((gif||destination>=0)&&trusted(h.link)){
             infoSource(tile,h);
         }
         if(h.thumb.isEmpty())return;

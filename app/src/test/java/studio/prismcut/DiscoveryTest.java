@@ -5,6 +5,18 @@ import org.json.*;
 import java.net.URLDecoder;
 
 public class DiscoveryTest {
+    @Test public void gifLinksRoundTrip()throws Exception{
+        Project p=new Project();Project.Clip c=new Project.Clip();c.uri="giphy:abc";c.length=c.out=1200;
+        p.cuts.add(c);p.layers.add(new Layer(c,0));Project copy=Project.load(p.save());
+        assertTrue(GifSearch.linked(copy));assertEquals(c.uri,copy.cuts.get(0).uri);
+        assertEquals(c.uri,copy.layers.get(0).clip.uri);
+    }
+    @Test public void exactAuthorization()throws Exception{
+        okhttp3.Request req=Pexels.build(Pexels.TEST,"curl -H \"Authorization: MiXeD\" \""+Pexels.TEST+"\"");
+        assertEquals("MiXeD",req.header("Authorization"));assertEquals(Pexels.TEST,req.url().toString());
+        assertEquals("GET",req.method());assertFalse(Pexels.Transport.client.followRedirects());
+        assertThrows(IllegalArgumentException.class,()->Pexels.build(Pexels.TEST,"bad key"));
+    }
     @Test public void photoProbeMatchesCurl(){
         assertEquals("https://api.pexels.com/v1/search?query=nature&per_page=1",Pexels.TEST);
         assertEquals("AbCXyZ012",Pexels.raw("\"Authorization: AbCXyZ012\""));

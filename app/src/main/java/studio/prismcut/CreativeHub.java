@@ -71,7 +71,7 @@ final class CreativeHub {
         tool("Extract audio","from video detach separate sound",Mark.CUT,()->e.media.capture(false));
         tool("Adjust effects","strength texture blur mosaic sharpen retouch",Mark.PANEL,()->e.gotoPage(6));
         tool("Narrate","text to speech piper voiceover",Mark.AUDIO,()->NeuralVoice.compose(e));
-        tool("Record audio","mic voiceover",Mark.AUDIO,e.audioRecorder::open);
+        tool("Record","camera teleprompter audio mic voiceover",Mark.AUDIO,e.audioRecorder::open);
         tool("Auto captions","subtitles transcribe",Mark.TEXT,()->{e.type.captions=true;e.type.tab=0;e.gotoPage(7);});
         tool("Balance & cut silence","volume remove pauses",Mark.PRECISION,()->video(()->Dialogue.offer(e,e.p.current())));
         tool("Match color","auto grade scene",Mark.COLOR,()->AutoLook.offer(e));

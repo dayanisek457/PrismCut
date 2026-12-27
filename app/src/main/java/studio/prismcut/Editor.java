@@ -207,7 +207,7 @@ public final class Editor extends Activity {
         int w=monitor.getWidth(),h=monitor.getHeight();if(w*h==0)return;
         float scale=Math.min(w/(float)p.width(),h/(float)p.height());
         int sw=Math.round(p.width()*scale),sh=Math.round(p.height()*scale);
-        if(screen.getWidth()!=sw||screen.getHeight()!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
+        if(screen.getLayoutParams().width!=sw||screen.getLayoutParams().height!=sh)screen.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
     }
     void gotoPage(int k){
         pause();boolean restart=uiPending||(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();timeline.focusTrack();
@@ -447,10 +447,34 @@ public final class Editor extends Activity {
         if(shuttleRate!=0||player.getPlayWhenReady())pause();
         else{if(p.cursor>=p.total()-1||player.getPlaybackState()==Player.STATE_ENDED)seek(0);player.play();updateTime();}
     }
-    void release(){shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
+    volatile long generation;
+    int graphWidth,graphHeight;boolean graphHdr;
+    void release(){generation++;shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
     void preview(){
         ui.removeCallbacks(redraw);uiPending=false;
         if(!active||busy||encoder!=null||suite.live!=null)return;
+        generation++;
+        fit();
+        if(player!=null&&(p.width()!=graphWidth||p.height()!=graphHeight||p.monitor!=graphHdr||multi!=p.layered()))release();
+        if(GifSearch.linked(p)){
+            pause();
+            long ticket=generation;String json=p.save();
+            status.setText("Connecting to GIPHY…");status.setVisibility(View.VISIBLE);status.setOnClickListener(null);
+            io.execute(()->{
+                if(ticket!=generation)return;
+                try{
+                    Project graph=GifSearch.resolve(this,json);
+                    ui.post(()->{if(ticket==generation&&active&&!busy&&!isDestroyed())playGraph(graph);});
+                }catch(Exception ex){ui.post(()->{
+                    if(ticket!=generation||isDestroyed())return;
+                    release();status.setText("GIF unavailable · Check connection and GIPHY key · Tap to retry");
+                    status.setOnClickListener(v->preview());
+                });}
+            });return;
+        }
+        playGraph(p);
+    }
+    void playGraph(Project graph){
         Diagnostics.operation=colorPage()?"Grade preview":"Preview";
         status.setOnClickListener(null);status.setClickable(false);status.setVisibility(View.GONE);
         if(p.current()==null){release();return;}
@@ -459,7 +483,7 @@ public final class Editor extends Activity {
             getWindow().setColorMode(p.monitor?android.content.pm.ActivityInfo.COLOR_MODE_HDR:android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT);
             if(player!=null&&multi!=p.layered())release();
             if(player==null){
-                multi=p.layered();
+                graphWidth=p.width();graphHeight=p.height();graphHdr=p.monitor;multi=p.layered();
                 CompositionPlayer.Builder builder=new CompositionPlayer.Builder(this);
                 if(multi)builder.setVideoGraphFactory(new androidx.media3.effect.MultipleInputVideoGraph.Factory());
                 player=builder.build();
@@ -476,7 +500,7 @@ public final class Editor extends Activity {
                 });
                 player.setVideoSurfaceView(screen);
             }
-            player.pause();player.setComposition(Render.graph(this,p,bypass,true),Math.min(p.cursor,Math.max(0,p.total()-1)));
+            player.pause();player.setComposition(Render.graph(this,graph,bypass,true),Math.min(p.cursor,Math.max(0,p.total()-1)));
             if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();updateTime();
         }catch(Exception|OutOfMemoryError e){release();error("Unable to prepare preview",e);}
     }
@@ -598,6 +622,7 @@ public final class Editor extends Activity {
         }catch(Exception ignored){}finally{try{m.release();}catch(Exception ignored){}}
     }
     void thumbnail(Clip media){
+        if(GifSearch.linked(media))return;
         if(!requested.add(media.uri))return;
         String id=key;
         io.execute(()->{
@@ -837,7 +862,7 @@ public final class Editor extends Activity {
     void sources(){new AddMedia(this,false);}
     void recordVideo(boolean overlay){recordTo(overlay?2:1);}
     void recordTo(int target){
-        pause();release();startActivityForResult(new Intent(this,Recorder.class),target==0?43:target==2?40:39);
+        new RecordPanel(this,target,true);
     }
     void acceptMedia(Clip c,boolean overlay){acceptMedia(c,overlay,false);}
     void acceptMedia(Clip c,boolean overlay,boolean append){
@@ -1839,6 +1864,15 @@ public final class Editor extends Activity {
     void render(Uri to,Project source,Runnable done){render(to,source,done,-1);}
     void render(Uri to,Project source,Runnable done,int bus){render(to,source,done,bus,null);}
     void render(Uri to,Project source,Runnable done,int bus,String batchName){
+        if(GifSearch.linked(source)){
+            release();showBusy("Connecting to GIPHY…");String json=source.save();
+            io.execute(()->{
+                try{
+                    Project graph=GifSearch.resolve(this,json);
+                    ui.post(()->{if(!isDestroyed()){hideBusy();render(to,graph,done,bus,batchName);}});
+                }catch(Exception ex){ui.post(()->{if(!isDestroyed()){hideBusy();toast("Export stopped · Check GIPHY access");preview();}});}
+            });return;
+        }
         if(source.studio.liveMix&&(bus<0||bus==4)&&!Submix.supported(source)){
             toast("Live group effects bypassed. Turn off live submix before exporting.");return;
         }

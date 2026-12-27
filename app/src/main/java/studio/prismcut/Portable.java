@@ -75,7 +75,8 @@ final class Portable {
             for(Map.Entry<int[],String> a:l.plates.entrySet())if(!a.getValue().isEmpty())a.setValue(fn.map(a.getValue(),false));
         }
         for(Clip c:sources){
-            c.uri=fn.map(c.uri,false);c.child="";
+            if(!GifSearch.linked(c))c.uri=fn.map(c.uri,false);
+            c.child="";
             if(!c.lut.isEmpty())c.lut=fn.map(c.lut,true);
         }
         List<Title> titles=new ArrayList<>(p.titles);titles.add(p.caption);

@@ -16,3 +16,22 @@ app/src/main/assets/genai-notices.txt
 app/libs/*.jar
 app/libs/*.bin
 app/src/main/assets/phonemes.zip
+
+# Local credentials and release artifacts
+.env
+.env.*
+*.pem
+*.p12
+*.pass
+*.key
+key.properties
+keystore.properties
+google-services.json
+*.idsig
+*.aab
+*.apks
+*.part
+*.tmp
+*.log
+__pycache__/
+captures/

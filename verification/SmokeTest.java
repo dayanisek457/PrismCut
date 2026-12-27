@@ -8,6 +8,22 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test public void recordModes(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  RecordPanel panel=new RecordPanel(e,1,true);
+  panel.prompt.setChecked(true);Assert.assertEquals(View.VISIBLE,panel.script.getVisibility());
+  panel.mic.setChecked(false);Assert.assertFalse(panel.prompt.isEnabled());Assert.assertFalse(panel.prompt.isChecked());
+  Assert.assertTrue(panel.next.isEnabled());panel.camera.setChecked(false);Assert.assertFalse(panel.next.isEnabled());
+  panel.mic.setChecked(true);Assert.assertTrue(panel.next.isEnabled());Assert.assertTrue(panel.prompt.isEnabled());
+  panel.dialog.dismiss();
+ }
+ @Test public void ratioBeforeNextLayout(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  e.monitor.layout(0,0,320,240);e.p.shape=0;e.fit();int w=e.screen.getLayoutParams().width;
+  e.screen.layout(0,0,w,e.screen.getLayoutParams().height);
+  e.p.shape=1;e.fit();Assert.assertTrue(e.screen.getLayoutParams().width<w);
+  e.p.shape=0;e.fit();Assert.assertEquals(w,e.screen.getLayoutParams().width);
+ }
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
  public void addDestinations()throws Exception{

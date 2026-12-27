@@ -19,19 +19,16 @@ final class AudioRecorder {
     ProgressBar level;
     AudioRecorder(Editor e){this.e=e;}
     File folder(){File d=new File(e.getFilesDir(),"takes");d.mkdirs();return d;}
-    void open(){
-        e.pause();
-        ArrayList<String> actions=new ArrayList<>();actions.add("Record audio");
-        if(e.p.current()!=null)actions.add("Voiceover with timeline playback");
-        int offset=actions.size();
+    String script="";
+    ScrollView paper;
+    void open(){new RecordPanel(e,1,false);}
+    void saved(){
         File[] files=folder().listFiles((dir,n)->n.endsWith(".m4a"));
-        if(files!=null){
-            Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());
-            for(File f:files)actions.add("♫   "+android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss",f.lastModified()));
-        }
-        new AlertDialog.Builder(e).setTitle("Audio recorder").setItems(actions.toArray(new String[0]),(d,i)->{
-            if(i==0)prepare();else if(i<offset)e.mic.begin();else review(files[i-offset]);
-        }).show();
+        if(files==null||files.length==0){e.toast("No saved audio yet");return;}
+        Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());
+        String[] names=new String[files.length];
+        for(int i=0;i<files.length;i++)names[i]=android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss",files[i].lastModified()).toString();
+        e.type.pick("Saved audio",names,i->review(files[i]));
     }
     void prepare(){
         if(e.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0){
@@ -52,6 +49,12 @@ final class AudioRecorder {
             LinearLayout panel=e.box(false,Editor.BG);timer=e.label("",22,Editor.TEXT);timer.setGravity(android.view.Gravity.CENTER);
             e.add(panel,timer,-1,60,0);level=new ProgressBar(e,null,android.R.attr.progressBarStyleHorizontal);
             level.setMax(32767);e.add(panel,level,-1,12,0);
+            paper=null;
+            if(!script.isEmpty()){
+                paper=new ScrollView(e);TextView words=e.label(script,22,Editor.TEXT);words.setSingleLine(false);
+                words.setPadding(e.dp(12),0,e.dp(12),e.dp(120));paper.addView(words);
+                e.add(panel,paper,-1,Math.min(210,e.getResources().getConfiguration().screenHeightDp/4),0);
+            }
             dialog=new AlertDialog.Builder(e).setTitle("Microphone").setView(panel).setCancelable(false)
                 .setPositiveButton("Stop",(d,i)->stop(true)).setNeutralButton("Pause",null).show();
             Button toggle=dialog.getButton(-3);toggle.setOnClickListener(v->{
@@ -65,6 +68,7 @@ final class AudioRecorder {
     }
     final Runnable tick=new Runnable(){public void run(){
         if(mic==null)return;
+        if(paper!=null&&paused==0)paper.scrollTo(0,(int)((SystemClock.elapsedRealtime()-start)*e.dp(26)/1000));
         timer.setText((paused==0?"●  ":"Paused  ")+Timeline.time((paused==0?SystemClock.elapsedRealtime():paused)-start));
         try{level.setProgress(paused==0?mic.getMaxAmplitude():0);}catch(RuntimeException ignored){}
         e.ui.postDelayed(this,85);

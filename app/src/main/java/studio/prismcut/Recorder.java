@@ -19,7 +19,7 @@ public final class Recorder extends Activity implements SurfaceHolder.Callback {
     Button record,lens,prompt;
     ScrollView paper;
     TextView words,time;
-    boolean active,ready,hold;
+    boolean active,ready,hold,withMic;
     long start,last;
     float offset;
     int dp(int d){return Math.round(getResources().getDisplayMetrics().density*d);}
@@ -28,7 +28,7 @@ public final class Recorder extends Activity implements SurfaceHolder.Callback {
         b.setOnClickListener(v->run.run());bar.addView(b,new LinearLayout.LayoutParams(0,dp(54),1));return b;
     }
     public void onCreate(Bundle state){
-        super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        super.onCreate(state);withMic=getIntent().getBooleanExtra("mic",true);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(0xff000000);
         screen=new SurfaceView(this);root.addView(screen);screen.getHolder().addCallback(this);
         paper=new ScrollView(this);words=new TextView(this);words.setTextColor(-1);words.setTextSize(24);
@@ -45,12 +45,16 @@ public final class Recorder extends Activity implements SurfaceHolder.Callback {
         root.addView(bottom,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT,Gravity.BOTTOM));
         root.setFitsSystemWindows(true);setContentView(root);
         lens.setEnabled(Camera.getNumberOfCameras()>1);
-        if(!allowed())requestPermissions(new String[]{"android.permission.CAMERA","android.permission.RECORD_AUDIO"},1);
+        String script=getIntent().getStringExtra("script");
+        if(withMic&&script!=null&&!script.isEmpty()){
+            words.setText(script);paper.setVisibility(View.VISIBLE);prompt.setText("Edit script");
+        }else prompt.setVisibility(View.GONE);
+        if(!allowed())requestPermissions(withMic?new String[]{"android.permission.CAMERA","android.permission.RECORD_AUDIO"}:new String[]{"android.permission.CAMERA"},1);
     }
-    boolean allowed(){return checkSelfPermission("android.permission.CAMERA")==0&&checkSelfPermission("android.permission.RECORD_AUDIO")==0;}
+    boolean allowed(){return checkSelfPermission("android.permission.CAMERA")==0&&(!withMic||checkSelfPermission("android.permission.RECORD_AUDIO")==0);}
     public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
-        if(!allowed()){message("Camera and microphone permissions are needed");finish();}else open();
+        if(!allowed()){message(withMic?"Allow camera and microphone access":"Allow camera access");finish();}else open();
     }
     void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     void script(){
@@ -95,8 +99,14 @@ public final class Recorder extends Activity implements SurfaceHolder.Callback {
     void begin(){
         try{
             file=File.createTempFile("take",".mp4",getFilesDir());camera.unlock();writer=new MediaRecorder();
-            writer.setCamera(camera);writer.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);writer.setVideoSource(MediaRecorder.VideoSource.CAMERA);
-            writer.setProfile(profile());writer.setOrientationHint(rotation);writer.setOutputFile(file.getPath());writer.setPreviewDisplay(screen.getHolder().getSurface());
+            writer.setCamera(camera);if(withMic)writer.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);writer.setVideoSource(MediaRecorder.VideoSource.CAMERA);
+            if(withMic)writer.setProfile(profile());
+            else{
+                CamcorderProfile p=profile();writer.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                writer.setVideoSize(p.videoFrameWidth,p.videoFrameHeight);writer.setVideoFrameRate(p.videoFrameRate);
+                writer.setVideoEncodingBitRate(p.videoBitRate);writer.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+            }
+            writer.setOrientationHint(rotation);writer.setOutputFile(file.getPath());writer.setPreviewDisplay(screen.getHolder().getSurface());
             writer.setOnErrorListener((r,w,x)->{if(writer==r){stop(false);message("Recording interrupted");open();}});
             writer.prepare();writer.start();start=last=SystemClock.elapsedRealtime();offset=paper.getScrollY();hold=false;
             record.setText("■  Stop");lens.setEnabled(false);prompt.setEnabled(false);tick.run();

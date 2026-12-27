@@ -68,7 +68,7 @@ final class StreamPreview {
             else if(player.getPlayWhenReady())player.pause();else player.play();
         },BUTTON,1);
 
-        e.button(row,gif?"Open GIPHY":video?"Add video":"Add MP3",()->{stop();dialog.dismiss();add.run();},ACCENT,1);
+        e.button(row,gif?"Add GIF":video?"Add video":"Add MP3",()->{stop();dialog.dismiss();add.run();},ACCENT,1);
         dialog.setContentView(l);dialog.setOnDismissListener(d->stop());dialog.show();
         dialog.getWindow().setLayout(Math.min(e.dp(660),e.getResources().getDisplayMetrics().widthPixels),-2);
         try{
