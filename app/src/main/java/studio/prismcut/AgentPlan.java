@@ -18,13 +18,13 @@ final class AgentPlan {
         for(int i=0;i<params.length;i++)limits.put(params[i],low(i)+".."+high[i]);
         return new JSONObject().put("limits",limits).put("ranges",limits+" exposure 50 per stop. Look IDs from zero "+Arrays.toString(Clip.styles)
             +". Transition IDs from zero "+Arrays.toString(Clip.transitions)+". Set fadeMs to enable clip edges.")
-            .put("titles","Styles from zero "+Arrays.toString(Title.styles));
+            .put("titles","Styles from zero "+Arrays.toString(Title.styles)).put("moves",Arrays.toString(Title.moves));
     }
     JSONObject inspect(int first)throws Exception{
         JSONArray clips=new JSONArray();long at=draft.start(first-1);
         for(int i=first-1;i<Math.min(draft.cuts.size(),first+19);i++){
             Clip c=draft.cuts.get(i);
-            JSONObject info=new JSONObject().put("clip",i+1).put("start",at).put("duration",c.duration()).put("photo",c.still()).put("keyCount",c.keys.points.size()).put("motion",c.motion);
+            JSONObject info=new JSONObject().put("clip",i+1).put("start",at).put("duration",c.duration()).put("photo",c.still()).put("keyCount",c.keys.points.size()).put("motion",c.motion).put("fill",c.fill).put("turn",c.turn).put("flipX",c.flipX).put("flipY",c.flipY).put("captions",c.cues.size());
             int[] values={c.grade[0],c.grade[1],c.grade[2],c.grade[3],c.grade[4],c.zoom,c.gain,c.style,c.intensity,c.transition,c.fade,c.sharpen,c.glow,c.grain,c.noise,c.soundFade};
             for(int j=0;j<params.length;j++)info.put(params[j],values[j]);
             clips.put(info);at+=c.duration();
@@ -140,19 +140,51 @@ final class AgentPlan {
                 draft.titles.add(new Title(text,start,end).preset(style));
                 summary=Title.styles[style]+" “"+text+"” "+start+"–"+end+" ms";break;
             }
+            case "framing":{
+                check(Tracks.MAIN);
+                int first=number(a,"first",1,draft.cuts.size()),last=number(a,"last",first,draft.cuts.size());
+                int rotation=number(a,"quarterTurns",0,3);
+                boolean fill=number(a,"fill",0,1)==1,x=number(a,"mirrorX",0,1)==1,y=number(a,"mirrorY",0,1)==1;
+                for(int n=first;n<=last;n++){
+                    Clip c=draft.cuts.get(n-1);c.turn=rotation*90;c.flipX=x;c.flipY=y;c.fill=fill;
+                }
+                summary="Clips "+first+"–"+last+" · "+(fill?"fill":"fit")+" · "+rotation*90+"°"+(x?" mirror X":"")+(y?" mirror Y":"");break;
+            }
+            case "text_motion":{
+                check(Tracks.TEXT);
+                int id=number(a,"id",0,draft.titles.size()),in=number(a,"in",0,Title.moves.length-1),out=number(a,"out",0,Title.moves.length-1);
+                int ms=number(a,"inMs",50,2500),exit=number(a,"outMs",50,2500);
+                Title t=id==0?draft.caption:draft.titles.get(id-1);
+                t.enter=in;t.exit=out;t.ms=ms;t.outMs=exit;
+                summary=(id==0?"Captions":"Title "+id)+" · "+Title.moves[in]+" "+ms+" ms / "+Title.moves[out]+" "+exit+" ms";break;
+            }
+            case "caption_style":{
+                check(Tracks.TEXT);
+                int style=number(a,"style",0,Title.styles.length-1),words=number(a,"words",0,10);
+                boolean burn=number(a,"burn",0,1)==1;
+                draft.caption.preset(style);draft.burn=burn;draft.wordMode=words==1;
+                if(words>1)for(Clip c:draft.cuts){
+                    List<Cue> lines=Cue.regroup(c.cues,words);c.cues.clear();c.cues.addAll(lines);
+                }
+                summary="Captions · "+Title.styles[style]+" · "+(burn?"visible":"hidden")+" · "+(words==0?"lines":words+" words");break;
+            }
+            case "adjust_range":
             case "adjust":{
-                check(Tracks.MAIN);int n=number(a,"clip",1,draft.cuts.size());Clip c=draft.cuts.get(n-1);
+                check(Tracks.MAIN);int n=number(a,"clip",1,draft.cuts.size());
+                int last=tool.equals("adjust_range")?number(a,"last",n,draft.cuts.size()):n;
                 int i=Arrays.asList(params).indexOf(a.getString("parameter"));
                 if(i<0)throw new IllegalArgumentException("Unknown parameter");
                 int v=number(a,"value",low(i),high[i]);
+                for(Clip c:draft.cuts.subList(n-1,last)){
                 if(c.still()&&(i==6||i==15))throw new IllegalArgumentException("No photo audio");
                 if(i==5&&!c.keys.points.isEmpty())throw new IllegalArgumentException("Zoom is keyframed");
-                switch(i){
+                }
+                for(Clip c:draft.cuts.subList(n-1,last))switch(i){
                     case 5->c.zoom=v;case 6->c.gain=v;case 7->c.style=v;case 8->c.intensity=v;
                     case 9->c.transition=v;case 10->c.fade=v;case 11->c.sharpen=v;case 12->c.glow=v;
                     case 13->c.grain=v;case 14->c.noise=v;case 15->c.soundFade=v;default->c.grade[i]=v;
                 }
-                summary="Clip "+n+" · "+params[i]+" → "+(i==7?Clip.styles[v]:i==9?Clip.transitions[v]:v);break;
+                summary="Clip "+n+(last==n?"":"–"+last)+" · "+params[i]+" → "+(i==7?Clip.styles[v]:i==9?Clip.transitions[v]:v);break;
             }
             default:throw new IllegalArgumentException("Unknown tool");
         }

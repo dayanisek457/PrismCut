@@ -8,6 +8,18 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test public void voiceAndAgentChoices(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Director agent=new Director(e);Assert.assertEquals(32,agent.budget());
+  agent.prefs.edit().putInt("budget",6).apply();Assert.assertEquals(128,agent.budget());
+  e.audioRecorder.open();
+  android.app.AlertDialog d=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+  Assert.assertTrue(d.isShowing());d.dismiss();
+  Project.Clip c=new Project.Clip();c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
+  e.media.speak("Check the selected voice",0);
+  d=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+  Assert.assertEquals(5,d.getListView().getCount());Assert.assertNull(e.media.engine);d.dismiss();
+ }
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  public void stockAndTimeline() throws Exception {
   Editor e=Robolectric.buildActivity(Editor.class).create().get();

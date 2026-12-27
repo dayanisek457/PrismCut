@@ -25,7 +25,8 @@ final class Director {
         EditText v=new EditText(e);v.setHint(hint);v.setTextColor(TEXT);v.setHintTextColor(MUTED);
         v.setSingleLine();v.setTextSize(15);e.add(l,v,MATCH_PARENT,WRAP_CONTENT,0);return v;
     }
-    final int budget(){return 2<<prefs.getInt("budget",2);}
+    static final String[] budgets={"2","4","8","16","32","64","128"};
+    final int budget(){return 2<<Math.min(6,Math.max(0,prefs.getInt("budget",4)));}
     void open(){open(false);}
     void open(boolean setup){
         e.pause();
@@ -130,12 +131,17 @@ final class Director {
                     try{
                         switch(kind){
                             case "request":{
-                                if(++turns>budget()||body.length()>300000)throw new IOException();
+                                if(++turns>budget()||body.length()>1500000){
+                                    reply.cancel();e.ui.post(()->review("Context or request limit reached. Review the partial draft."));return true;
+                                }
+                                e.ui.removeCallbacks(timeout);e.ui.postDelayed(timeout,240000);
                                 e.progress.setMessage("Gemini · turn "+turns+" of "+budget()+"\n"+plan.edits.size()+" draft changes");
                                 e.io.execute(()->send(body,reply));break;
                             }
                             case "tool":{
-                                if(++calls>32)throw new IOException();
+                                if(++calls>budget()*8){
+                                    reply.cancel();e.ui.post(()->review("Tool limit reached. Review the partial draft."));return true;
+                                }
                                 JSONObject call=new JSONObject(body);JSONObject result;
                                 try{result=plan.run(call.getString("name"),call.getJSONObject("args"));}
                                 catch(IllegalArgumentException ex){result=new JSONObject().put("error",ex.getMessage());}
@@ -186,10 +192,13 @@ final class Director {
         }catch(Exception ex){
             String reason=switch(code){case 429->"Gemini quota exhausted. Try later.";case 401,403->"Check API key and permissions.";
                 case 400,404->"Check model ID, API key and function calling support.";default->"Gemini unavailable. Check your connection.";};
-            e.ui.post(()->{if(!stopped){reply.cancel();fail(reason);}});
+            e.ui.post(()->{if(!stopped){if(plan.edits.isEmpty())fail(reason);else review(reason+" Review the partial draft.");reply.cancel();}});
         }finally{if(connection!=null)connection.disconnect();connection=null;}
     }
-    final Runnable timeout=()->fail("Agent timed out. No changes applied.");
+    final Runnable timeout=()->{
+        if(plan!=null&&!plan.edits.isEmpty())review("Agent timed out. Review the partial draft.");
+        else fail("Agent timed out. No changes applied.");
+    };
     void stop(){
         if(stopped)return;stopped=true;secret=null;e.ui.removeCallbacks(timeout);
         if(connection!=null){HttpURLConnection c=connection;new Thread(()->{if(c!=null)c.disconnect();}).start();}

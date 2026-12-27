@@ -13,3 +13,5 @@ app/src/main/assets/vosk*.zip
 app/src/main/assets/*.onnx
 app/src/main/assets/genai.js
 app/src/main/assets/genai-notices.txt
+app/libs/*.jar
+app/libs/*.bin

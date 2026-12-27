@@ -91,7 +91,7 @@ final class PreferencesPanel {
             var prefs=e.getSharedPreferences("agent",0);
             e.hint(list,"Model · "+prefs.getString("model","Choose a model"));
             line("Model and API key",prefs.contains("secret")?"Saved":"Set up",()->{close();new Director(e).open(true);});
-            choice("Max requests per run",new String[]{"2","4","8"},prefs.getInt("budget",2),k->prefs.edit().putInt("budget",k).apply());
+            choice("Max requests per run",Director.budgets,prefs.getInt("budget",4),k->prefs.edit().putInt("budget",k).apply());
             e.hint(list,"Google receives your instructions and tool data. Footage stays local. API usage may cost money.");
             if(prefs.contains("secret"))line("Forget saved key","",()->{AgentKey.forget(prefs);display(3);});
         }else if(id==4){
@@ -104,6 +104,11 @@ final class PreferencesPanel {
             toggle("Burn subtitles into video",p.burn,()->project(()->p.burn=!p.burn));
             toggle("One word at a time",p.wordMode,()->project(()->p.wordMode=!p.wordMode));
             line("Mixer and routing","",()->{close();e.panels[2]=3;e.gotoPage(2);});
+            line("Offline speech","Models",()->{
+                String[] packs=SpeechPacks.voices.clone();
+                for(int i=0;i<packs.length;i++)packs[i]+=SpeechPacks.ready(e,i)?"  ✓":"  ↓ "+SpeechPacks.mb[i]+" MB";
+                e.type.pick("Download for offline use",packs,i->SpeechPacks.ensure(e,i,()->e.toast(SpeechPacks.voices[i]+" ready")));
+            });
             line("Caption style","",()->{close();e.type.captions=true;e.type.tab=0;e.gotoPage(7);});
         }else if(id==6){
             toggle("Ripple unlocked tracks",p.tracks.ripple,()->project(()->p.tracks.ripple=!p.tracks.ripple));

@@ -2,11 +2,20 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.19.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.20.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.19.0
+## Installing PrismCut 0.20.0
 
-Install over the signed 0.18.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.19.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.20.0
+
+- **Add → Audio recorder** records standalone mono AAC takes at 48 kHz, with pause, level monitoring, playback, M4A export and insertion. Stop saves a take in the app. Export a copy before uninstalling. With a timeline, choose Voiceover to record against playback. Camera recording stays available separately.
+- **Audio → Tracks → Narrate** opens a script editor for up to 1,200 characters. Choose Lessac or Ryan for US English, Siwis or Tom for French, then select speed. Piper renders a WAV locally using the selected ONNX voice and its pronunciation data. Android system voices are a separate explicit choice. Third-party Android voice installations and loose ONNX files are not imported.
+- **Text → Captions → Auto captions** offers Quick (bundled Vosk) and enhanced multilingual Whisper Small int8. Enhanced mode runs two passes on main-video audio. It aligns Whisper words with Vosk timing where possible, estimating unmatched boundaries. Review names, quiet sections and timings. Longer clips may take time and need extra memory.
+- **Settings → Audio & captions → Offline speech** downloads optional packs. Each Piper archive is approximately 68–116 MB from the sherpa-onnx GitHub releases. Whisper uses 376 MB from Hugging Face. Downloads are checksum verified before use. Audio and scripts stay on the device. Review each voice's MODEL_CARD and license before distribution.
+- **Settings → Gemini** allows up to 128 requests. The default is 32 unless a limit was previously saved. The agent can adjust clip ranges, frame multiple shots, set caption styles and animate titles or captions. The four-minute timeout now resets on each request. Review partial work on network failure or timeout. Longer sessions may cost more and provider limits still apply.
+- Gradle runs prepare-speech.sh for the sherpa-onnx Android library and Apache Commons archive dependencies. It retains the existing shared ONNX runtime for vision and speech. All four voice packs were extracted using the app installer and exercised with Whisper on desktop. Device-specific recording, native inference and live Gemini requests still need testing.
 
 ## New in 0.19.0
 
@@ -37,7 +46,7 @@ Open the sparkle icon beside Export. Enter your own Google AI Studio key in the 
 
 Try “Switch to 9:16, split the first clip at 3000 ms, put a title saying Sunrise over the first two seconds and add a marker at the split.” Gemini receives your instructions and requested project metadata. It can inspect the draft, split normal-speed shots, add text or markers, set canvas ratio and change exposure, contrast, tint, saturation, warmth, zoom, gain, effects and fades. No footage, existing title text, transcript, filename or URI is supplied by the editor. It cannot see the footage. Review the exact tool results before applying. Close discards the draft. Undo rolls back the applied batch.
 
-The online agent uses Google's GenAI JavaScript SDK in an isolated WebView. Android sends the SDK request bodies directly to Google's Gemini API over HTTPS and adds the key outside JavaScript. Up to eight generation requests and 32 tool calls per run. Google API usage may be billed. Model listing makes a separate request. SDK files and dependency licenses are assembled by prepare-agent.py using hash-pinned packages from npm. Rebuilding from a clean checkout requires Python 3 and internet access. Run node verification/agent.cjs after assembly to test an SDK tool exchange with simulated responses.
+The online agent uses Google's GenAI JavaScript SDK in an isolated WebView. Android sends the SDK request bodies directly to Google's Gemini API over HTTPS and adds the key outside JavaScript. The request cap is selectable from 2 to 128, with a total tool budget eight times the request cap. Google API usage may be billed. Model listing makes a separate request. SDK files and dependency licenses are assembled by prepare-agent.py using hash-pinned packages from npm. Rebuilding from a clean checkout requires Python 3 and internet access. Run node verification/agent.cjs after assembly to test an SDK tool exchange with simulated responses.
 
 ## New in 0.16.0
 
@@ -276,7 +285,7 @@ Project metadata is saved in private app storage. Media stays at its original lo
 
 ## Build and test
 
-Run `bash prepare-model.sh` from the repository root before building. It retrieves the vision and speech models, Vosk, JNA and LiteRT 1.4.0 Android libraries with pinned SHA-256 checksums. Gradle also runs it if files are missing. Bash, curl, sha256sum and Python 3.11 or 3.12 with venv and pip are required for initial setup. The script downloads ONNX Runtime for Android and MI-GAN, then converts the pinned TorchAudio checkpoint in a build-only Python environment. The APK includes the converted weights. These files are packaged into the APK. No model download is needed on the tablet.
+Run `bash prepare-model.sh` from the repository root before building. It retrieves the vision and speech models, Vosk, JNA and LiteRT 1.4.0 Android libraries with pinned SHA-256 checksums. Gradle also runs it if files are missing. Bash, curl, sha256sum and Python 3.11 or 3.12 with venv and pip are required for initial setup. The script downloads ONNX Runtime for Android and MI-GAN, then converts the pinned TorchAudio checkpoint in a build-only Python environment. The APK includes the converted weights. These files are packaged into the APK. Optional Piper and Whisper packs are downloaded separately on the tablet.
 
 Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Open the root with Android Studio or set ANDROID_HOME and run the wrapper.
 

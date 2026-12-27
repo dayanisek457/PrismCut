@@ -211,6 +211,7 @@ public final class Editor extends Activity {
         pause();boolean restart=uiPending||(page==7)!=(k==7)||p.monitor&&k!=3;if(p.monitor&&k!=3)p.monitor=p.patches=false;page=k;if(restart)preview();expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();
     }
     final Suite suite=new Suite(this);
+    final AudioRecorder audioRecorder=new AudioRecorder(this);
     final Voiceover mic=new Voiceover(this);
     final Workbench pro=new Workbench(this);
     final TypePanel type=new TypePanel(this);
@@ -504,12 +505,13 @@ public final class Editor extends Activity {
     @Override protected void onStart(){super.onStart();active=true;if(!busy)preview();ui.post(tick);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(code,permissions,grants);
+        if(code==55){if(grants.length>0&&grants[0]==0)audioRecorder.prepare();else toast("Allow microphone access to record");return;}
         if(code==54){
             if(grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)mic.begin();
             else toast("Voiceover requires microphone permission");
         }
     }
-    @Override protected void onStop(){mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
+    @Override protected void onStop(){audioRecorder.stop(false);mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
     @Override protected void onDestroy(){
         if(director!=null)director.stop();
         media.close();
@@ -576,7 +578,7 @@ public final class Editor extends Activity {
         ContentResolver cr=getContentResolver();
         Clip c=new Clip(); c.uri=uri.toString();c.name=song?"Soundtrack":"Shot";
         if("file".equals(uri.getScheme())){
-            c.name=uri.getLastPathSegment();c.mime=c.name.endsWith(".jpg")?"image/jpeg":"video/mp4";
+            c.name=uri.getLastPathSegment();c.mime=song?"audio/mp4":c.name.endsWith(".jpg")?"image/jpeg":"video/mp4";
         }else{
         try{cr.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
         c.mime=cr.getType(uri); if(c.mime==null)c.mime=song?"audio/*":"video/*";
@@ -698,6 +700,7 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(request==41){audioRecorder.save(data.getData());return;}
         if(request==39||request==40){
             String name=data.getStringExtra("take");
             if(name==null||!name.matches("take[0-9]+[.]mp4"))return;
@@ -840,10 +843,11 @@ public final class Editor extends Activity {
     void sources(){
         pause();
         new AlertDialog.Builder(this).setTitle("Add media").setItems(
-            new String[]{"Photos and videos","Stock media","Record with camera"},(d,i)->{
+            new String[]{"Photos and videos","Stock media","Record with camera","Audio recorder"},(d,i)->{
                 if(i==0)pick(IMPORT);
                 if(i==1)new Stock(this,false).show();
                 if(i==2)recordVideo(false);
+                if(i==3)audioRecorder.open();
             }).show();
     }
     void recordVideo(boolean overlay){
@@ -1169,15 +1173,27 @@ public final class Editor extends Activity {
             .setNegativeButton("Cancel",null).show();
     }
     void transcribe(Clip clip,boolean french,boolean all){
+        type.pick("Offline recognition",new String[]{
+                SpeechPacks.ready(this,4)?"Whisper Small · enhanced":"Whisper Small · download 376 MB",
+                "Quick · bundled Vosk"},mode->{
+            if(mode==0)SpeechPacks.ensure(this,4,()->transcribe(clip,french,all,true));
+            else transcribe(clip,french,all,false);
+        });
+    }
+    void transcribe(Clip clip,boolean french,boolean all,boolean hq){
         List<Clip> targets=new ArrayList<>(),sources=new ArrayList<>();
         for(Clip c:p.cuts)if(!c.still()&&(all||c==clip)){targets.add(c);sources.add(c.copy());}
         if(targets.isEmpty()){toast("Add a video with speech");return;}
-        pro.run("Offline captions  ·  "+(french?"French":"English"),(stop,status)->{
+        pro.run((hq?"Whisper · ":"Quick captions · ")+(french?"French":"English"),(stop,status)->{
             List<List<Cue>> decoded=new ArrayList<>();
-            try(org.vosk.Model model=new org.vosk.Model(Speech.install(this,french).getAbsolutePath())){
+            try(org.vosk.Model model=new org.vosk.Model(Speech.install(this,french).getAbsolutePath());
+                AccurateSpeech whisper=hq?new AccurateSpeech(this,french):null){
                 for(Clip source:sources){
                     if(stop.get())return null;
-                    try{decoded.add(Speech.recognize(this,source,model,stop));}
+                    try{
+                        List<Cue> quick=Speech.recognize(this,source,model,stop);
+                        decoded.add(hq?whisper.run(this,source,quick,stop):quick);
+                    }
                     catch(Speech.NoAudio silent){decoded.add(Collections.emptyList());}
                     status.accept(100*decoded.size()/sources.size());
                 }
@@ -1522,9 +1538,9 @@ public final class Editor extends Activity {
         }
         if(group==2){
         full(side,"＋   Add audio track at playhead",()->pick(16),ACTIVE);
-        full(side,"Record voiceover",mic::begin,ACTIVE);
+        full(side,"Audio recorder  ·  Voiceover",audioRecorder::open,ACTIVE);
         full(side,"Detect beats  ·  A2 or current clip",pro::beats,ACTIVE);
-        LinearLayout quick=row(side);button(quick,"Narrate",()->input("Text to speech","",s->media.speak(s,Math.min(p.cursor,p.total()-1))),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
+        LinearLayout quick=row(side);button(quick,"Narrate",()->NeuralVoice.compose(this),ACTIVE,1);button(quick,"Sounds",media::sounds,BUTTON,1);
 
         if(!p.audio.isEmpty()){
             audioLane=Math.max(0,Math.min(p.audio.size()-1,audioLane));

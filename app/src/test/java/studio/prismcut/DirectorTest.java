@@ -5,6 +5,39 @@ import static org.junit.Assert.*;
 import java.util.*;
 
 public class DirectorTest {
+    @Test public void batchAndStyle()throws Exception{
+        Project p=sample();p.append(p.current());
+        AgentPlan a=new AgentPlan(p);
+        a.run("adjust_range",new JSONObject("{clip:1,last:2,parameter:contrast,value:27}"));
+        a.run("framing",new JSONObject("{first:1,last:2,quarterTurns:1,fill:1,mirrorX:1,mirrorY:0}"));
+        a.run("caption_style",new JSONObject("{style:7,words:1,burn:1}"));
+        a.run("text_motion",new JSONObject("{id:0,in:3,out:4,inMs:200,outMs:650}"));
+        Project q=Project.load(a.draft.save());
+        for(Project.Clip c:q.cuts){assertEquals(27,c.grade[1]);assertEquals(90,c.turn);assertTrue(c.flipX);}
+        assertTrue(q.burn&&q.wordMode);assertEquals(650,q.caption.outMs);assertEquals(0,p.current().turn);
+    }
+    @Test public void batchAtomic()throws Exception{
+        Project p=sample();p.append(p.current());p.current().mime="image/jpeg";
+        AgentPlan a=new AgentPlan(p);String before=a.draft.save();
+        try{a.run("adjust_range",new JSONObject("{clip:1,last:2,parameter:volume,value:0}"));fail();}
+        catch(IllegalArgumentException expected){}
+        assertEquals(before,a.draft.save());
+        a.draft.tracks.locks.add(Tracks.TEXT);
+        try{a.run("caption_style",new JSONObject("{style:1,words:3,burn:1}"));fail();}
+        catch(IllegalArgumentException expected){}
+    }
+    @Test public void whisperAlignment(){
+        List<Cue> lines=AccurateSpeech.align("Bonjour Paris, demain matin.",Arrays.asList(
+            new Cue(140,340,"bonjour"),new Cue(430,720,"paris"),new Cue(1220,1450,"matin")),100,1600);
+        List<Cue> words=new ArrayList<>();for(Cue c:lines)words.addAll(c.words);
+        assertEquals(4,words.size());assertEquals(430,words.get(1).from);assertEquals("Paris,",words.get(1).text);
+        assertEquals(1220,words.get(3).from);assertEquals(1450,words.get(3).to);
+        assertTrue(AccurateSpeech.align("",words,0,2000).isEmpty());
+    }
+    @Test public void whisperNoAnchors(){
+        List<Cue> lines=AccurateSpeech.align("One two three",Collections.emptyList(),500,2000);
+        assertEquals(1000,lines.get(0).words.get(1).from);assertEquals(2000,lines.get(0).to);
+    }
     @Test public void advancedDraft()throws Exception{
         Project p=sample();p.layers.add(new Layer(p.current(),0));p.music=p.current().copy();
         p.current().grade[0]=23;p.append(p.current());p.current().grade[0]=0;

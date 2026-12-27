@@ -123,7 +123,7 @@ final class Workbench {
             try{
                 Runnable done=job.run(stop,n->e.ui.post(()->{if(!stop.get()&&e.progress!=null)e.progress.setMessage(name+"   "+n+"%");}));
                 e.ui.post(()->{if(e.isDestroyed())return;e.hideBusy();e.preview();if(!stop.get()&&done!=null)done.run();});
-            }catch(Exception|OutOfMemoryError ex){e.ui.post(()->{if(!e.isDestroyed()){e.hideBusy();e.preview();if(!stop.get())e.error(name,ex);}});}
+            }catch(Exception|LinkageError|OutOfMemoryError ex){e.ui.post(()->{if(!e.isDestroyed()){e.hideBusy();e.preview();if(!stop.get())e.error(name,ex);}});}
         });
     }
     void reverse(Clip c){

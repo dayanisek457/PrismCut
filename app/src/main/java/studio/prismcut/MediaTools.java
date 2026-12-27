@@ -100,6 +100,10 @@ final class MediaTools {
     }
     void speak(String text,long at){
         if(text.trim().isEmpty()||at>=e.p.total()){e.toast("Enter text inside the timeline");return;}
+        if(text.length()>1200){e.toast("Split narration into sections of up to 1,200 characters");return;}
+        e.pause();close();NeuralVoice.choose(e,text,at);
+    }
+    void androidVoice(String text,long at){
         e.pause();close();e.showBusy("Looking for installed offline voices…");
         timeout=()->{close();e.hideBusy();e.toast("Speech engine timed out");};
         e.ui.postDelayed(timeout,20000);
