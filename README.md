@@ -2,9 +2,17 @@
 
 A touch-first video editor for phones and tablets running Android 9 or later. Trim a main track, stack overlays, record narration, style captions, grade footage and render MP4 files. AndroidX Media3 handles playback and export. Advanced effects depend on the GPU and available codecs.
 
-**0.27.0 · Experimental** · [Get the signed APK](../../releases/tag/v0.27.0) · [Changes through 0.26](HISTORY.md) · [Testing](TESTING.md)
+**0.28.0 · Experimental** · [Get the signed APK](../../releases/tag/v0.28.0) · [Changes through 0.26](HISTORY.md) · [Testing](TESTING.md)
 
 Back up your projects and keep original media available. Install the APK over the previous signed build. The ZIP is an alternative download containing the same APK. Start with a short 720p export and review it before committing a large project.
+
+## Timeline repairs in 0.28
+
+- Tap V1 or A1 to open the clip inspector. Drag a sound to change its start without moving the playhead. If the editor is preparing audio, tap Play once to queue playback.
+- Choose **+ Add → Replace** to swap the whole selected clip. The incoming clip supplies its duration and settings. Undo restores the previous clip. Keep the originals.
+- The image enhancer now protects deep shadows and bright areas and avoids automatic denoising or sharpening. Color presets enable the edited node. Use Undo to compare.
+- For offset or short audio PrismCut prepares a temporary, timeline-length PCM track in the app cache. Unsupported media, low storage, audio longer than 30 minutes or timelines over two hours use the original mixer path. Allow extra free storage.
+- On a muxing timeout, eligible SDR movie exports retry with separate audio and picture passes at the selected resolution. Leave the app open through both recovery stages. Recovery requires extra temporary storage. HDR and audio-only exports do not use this fallback.
 
 ## Make a first edit
 

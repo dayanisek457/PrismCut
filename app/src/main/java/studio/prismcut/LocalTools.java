@@ -12,12 +12,14 @@ final class LocalTools {
         Clip c=e.p.current();
         if(!editable(e,Tracks.MAIN))return;
         if(e.p.hdr||c.nodes.size()>=6){e.toast("Use SDR and leave one color node free");return;}
-        e.pro.run("Balancing light, color and detail",(stop,progress)->{
+        e.pro.run("Checking shadows and highlights",(stop,progress)->{
             int[] grade=AutoLook.analyze(e,c,stop).grade(null);
             return ()->{
                 if(c!=e.p.current())return;
-                e.change(()->{c.addNode();c.replaceGrade(grade);c.sharpen=Math.max(26,c.sharpen);c.noise=Math.max(12,c.noise);});
-                e.toast("Enhanced · Adjust detail in Library or grade in Color");
+                if(Arrays.equals(grade,new int[Project.COUNT])){e.toast("Already balanced · No changes");return;}
+                e.release();
+                e.change(()->{c.addNode();c.replaceGrade(grade);});
+                e.toast("Balanced · Adjust node strength in Color or undo");
             };
         });
     }

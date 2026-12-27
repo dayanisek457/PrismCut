@@ -129,7 +129,16 @@ final class CreativeHub {
         }
     }
     void video(Runnable r){if(e.p.current().still())e.toast("Select a video first");else r.run();}
-    void shot(Runnable r){if(LocalTools.editable(e,Tracks.MAIN))e.change(r);}
+    void shot(Runnable r){
+        if(!LocalTools.editable(e,Tracks.MAIN))return;
+        e.pause();e.release();
+        e.change(()->{
+            Project.Clip c=e.p.current();
+            if(e.p.cursor>=e.p.total()-1)e.p.seek(e.p.start(e.p.selected)+c.duration()/2);
+            r.run();
+        });
+        e.toast("Applied to clip "+(e.p.selected+1)+" · "+e.p.current().name);
+    }
     void template(int k){
         if(!LocalTools.editable(e,Tracks.TEXT))return;
         if(applyStyle){

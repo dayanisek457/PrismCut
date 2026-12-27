@@ -39,7 +39,7 @@ final class RecordPanel {
             if(camera.isChecked()){
                 e.release();
                 Intent intent=new Intent(e,Recorder.class).putExtra("mic",mic.isChecked()).putExtra("script",text);
-                e.startActivityForResult(intent,destination==0?43:destination==2?40:39);
+                e.startActivityForResult(intent,destination==3?45:destination==0?43:destination==2?40:39);
             }else{
                 e.audioRecorder.script=text;e.audioRecorder.prepare();
             }

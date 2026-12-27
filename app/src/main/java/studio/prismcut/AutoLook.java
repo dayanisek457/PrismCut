@@ -10,12 +10,14 @@ import static studio.prismcut.Project.*;
 final class AutoLook {
     final int[] hist=new int[256];
     double warmth,green,chroma;
-    int count,neutral;
+    int count,neutral,deep,bright,visible;
     void sample(int[] pixels){
         for(int p:pixels){
             int r=p>>16&255,g=p>>8&255,b=p&255;
             int y=(54*r+183*g+19*b)>>8;
-            if(y<6||y>250||(p>>>24)<128)continue;
+            if((p>>>24)<128)continue;
+            visible++;if(y<20)deep++;if(Math.max(r,Math.max(g,b))>244)bright++;
+            if(y<6||y>250)continue;
             count++;hist[y]++;
             int spread=Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b));
             chroma+=spread;
@@ -26,21 +28,46 @@ final class AutoLook {
         int sum=0;for(int i=0;i<256;i++){sum+=hist[i];if(sum>=q*count)return i;}return 255;
     }
     static int limit(double n,int max){return (int)Math.round(Math.max(-max,Math.min(max,n)));}
+    // Avoid forcing night shots, white pages and deliberate palettes toward middle grey.
+    int[] enhance(){
+        int[] g=new int[COUNT];
+        int mid=quantile(.5),lo=quantile(.05),hi=quantile(.95);
+        boolean protectLights=bright*50>visible||hi>235;
+        boolean protectBlacks=deep*10>visible||lo<25;
+        if(mid<98){
+            if(!protectLights&&!protectBlacks){
+                double lift=Math.min(96.0/mid,235.0/quantile(.99));
+                g[EXP]=limit(Math.max(0,55*Math.log(lift)/Math.log(2)),16);
+            }else if(!protectBlacks)g[MID]=limit((98-mid)*.24,10);
+        }else if(mid>170&&!protectBlacks&&bright*5<visible){
+            g[EXP]=limit((170-mid)*.23,10);
+        }
+        if(!protectLights&&!protectBlacks&&hi-lo>35&&hi-lo<165)
+            g[CONTRAST]=limit((165-hi+lo)*.08,7);
+        double color=chroma/count;
+        if(color>10&&color<38)g[SAT]=limit((38-color)*.22,5);
+        if(neutral>count/4&&color>6&&color<50){
+            g[TEMP]=limit(-warmth/neutral*.25,4);
+            g[TINT]=limit(green/neutral*.35,4);
+        }
+        return g;
+    }
     int[] grade(AutoLook ref){
         if(count<50||ref!=null&&ref.count<50)throw new IllegalArgumentException("Too little visible detail");
         int[] g=new int[COUNT];
-        double target=ref==null?116:ref.quantile(.5);
+        if(ref==null)return enhance();
+        double target=ref.quantile(.5);
         double change=target/quantile(.5);
         if(change>1)change=Math.min(change,Math.max(1,248./quantile(.96)));
         g[EXP]=limit(110*Math.log(change)/Math.log(2),42);
         double width=quantile(.95)-quantile(.05);
-        double range=ref==null?178:ref.quantile(.95)-ref.quantile(.05);
+        double range=ref.quantile(.95)-ref.quantile(.05);
         g[CONTRAST]=limit((range-width)*.22,18);
-        double sat=ref==null?52:ref.chroma/ref.count;
+        double sat=ref.chroma/ref.count;
         g[SAT]=limit((sat-chroma/count)*.38,20);
-        if(neutral>count/16&&(ref==null||ref.neutral>ref.count/16)){
-            g[TEMP]=limit(((ref==null?0:ref.warmth/ref.neutral)-warmth/neutral)*1.45,25);
-            g[TINT]=limit((green/neutral-(ref==null?0:ref.green/ref.neutral))*2,25);
+        if(neutral>count/16&&ref.neutral>ref.count/16){
+            g[TEMP]=limit(((ref.warmth/ref.neutral)-warmth/neutral)*1.45,25);
+            g[TINT]=limit((green/neutral-(ref.green/ref.neutral))*2,25);
         }
         return g;
     }
@@ -48,7 +75,9 @@ final class AutoLook {
         AutoLook stats=new AutoLook();
         if(c.still()){
             ImageDecoder.Source src=ImageDecoder.createSource(e.getContentResolver(),Uri.parse(c.uri));
-            Bitmap image=ImageDecoder.decodeBitmap(src,(d,info,s)->{d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);d.setTargetSize(120,90);});
+            Bitmap image=ImageDecoder.decodeBitmap(src,(d,info,s)->{d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                double scale=Math.min(1,320.0/Math.max(w,h));
+                d.setTargetSize(Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)));});
             stats.accept(image);
         }else{
             MediaMetadataRetriever m=new MediaMetadataRetriever();
@@ -84,8 +113,13 @@ final class AutoLook {
                     if(stop.get())return null;
                     changes.add(analyze(e,c,stop).grade(reference));progress.accept(100*changes.size()/targets.size());
                 }
+                if(changes.stream().allMatch(g->Arrays.equals(g,new int[COUNT])))
+                    return ()->e.toast("Already balanced · No changes");
                 return ()->e.change(()->{
-                    for(int i=0;i<targets.size();i++){Clip c=targets.get(i);c.addNode();c.replaceGrade(changes.get(i));}
+                    for(int i=0;i<targets.size();i++){
+                        if(Arrays.equals(changes.get(i),new int[COUNT]))continue;
+                        Clip c=targets.get(i);c.addNode();c.replaceGrade(changes.get(i));
+                    }
                 });
             });
         });

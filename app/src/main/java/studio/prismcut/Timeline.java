@@ -183,7 +183,7 @@ final class Timeline extends View {
             audioMoved=true;
             long next=originalAt+Math.round((px-initialX)/scale());
             if(host.pro.snap&&Math.abs(next-host.p.cursor)*scale()<8*d)next=host.p.cursor;
-            proposed=Math.max(0,Math.min(host.p.total()-1,next));invalidate();
+            proposed=Math.max(0,Math.min(host.p.total()-Math.min(40,dragging.clip.out-dragging.clip.in),next));invalidate();
         }
         if(action==MotionEvent.ACTION_CANCEL){dragging=null;invalidate();}
         if(action==MotionEvent.ACTION_UP){
@@ -192,7 +192,7 @@ final class Timeline extends View {
             if(initialX<52*d)host.chooseAudio();
             else if(audioMoved){
                 host.audioLane=pressedLane;
-                host.change(()->{item.at=proposed;host.p.seek(proposed);});
+                if(item.at!=proposed)host.change(()->item.at=proposed);
             }else host.selectAudio(pressedLane);
         }
         return true;
@@ -428,6 +428,12 @@ final class Timeline extends View {
             default:return true;
         }
         long t=(long)(overview?(px-52*d)*host.p.total()/viewWidth():(px-52*d+scroll)/scale());
+        if(clipGesture&&action==MotionEvent.ACTION_UP){
+            // A tap selects the actual clip under the finger, even beside a cut.
+            host.seek(Math.max(0,Math.min(t,host.p.total()-1)));
+            host.openClipTools();
+            return true;
+        }
         if(host.pro.snap&&!overview){
             long nearest=t,dist=(long)(9*d/scale());
             long at=0;

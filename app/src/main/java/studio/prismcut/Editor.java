@@ -61,6 +61,8 @@ public final class Editor extends Activity {
     Transformer encoder;
     AlertDialog progress;
     File temp;
+    SplitExport retry;
+    void clearRetry(){if(retry!=null){retry.clear();retry=null;}}
     Scope scope;
     long lastScope;
     String[] tabs={"Cut","Color","Audio","Deliver"};
@@ -416,7 +418,7 @@ public final class Editor extends Activity {
         empty.setVisibility(p.current()==null?View.VISIBLE:View.GONE);screen.setVisibility(p.current()!=null?View.VISIBLE:View.GONE);
         updateTime();timeline.follow();timeline.focusTrack();
     }
-    void updateTime(){if(page==7)type.glass.invalidate();clock.setText(Timeline.time(p.cursor));play.mark=player!=null&&player.getPlayWhenReady()?Mark.PAUSE:Mark.PLAY;play.invalidate();}
+    void updateTime(){if(page==7)type.glass.invalidate();clock.setText(Timeline.time(p.cursor));play.mark=queuedPlay||player!=null&&player.getPlayWhenReady()?Mark.PAUSE:Mark.PLAY;play.invalidate();}
     int shuttleRate;
     final Runnable shuttle=new Runnable(){
         public void run(){
@@ -435,39 +437,52 @@ public final class Editor extends Activity {
         shuttleRate=previous*direction>0?direction*Math.min(8,Math.abs(previous)*2):direction;
         shuttle.run();
     }
-    void pause(){shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null)player.pause();updateTime();}
+    void pause(){queuedPlay=false;shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null)player.pause();updateTime();}
     void seek(long ms){
         pause();int prev=p.selected;p.seek(ms);
         if(player!=null)player.seekTo(Math.min(p.cursor,Math.max(0,p.total()-1)));
         updateTime();timeline.follow();if(prev!=p.selected)inspector(page!=7);
     }
     void toggle(){
-        if(player==null||p.current()==null)return;
-        if(uiPending){ui.removeCallbacks(redraw);redraw.run();if(player==null)return;}
+        if(p.current()==null)return;
+        if(uiPending){ui.removeCallbacks(redraw);redraw.run();}
+        if(resolving){queuedPlay=!queuedPlay;updateTime();return;}
+        if(player==null)return;
         if(shuttleRate!=0||player.getPlayWhenReady())pause();
         else{if(p.cursor>=p.total()-1||player.getPlaybackState()==Player.STATE_ENDED)seek(0);player.play();updateTime();}
     }
+    final AudioLane audioCache=new AudioLane();
+    boolean resolving,queuedPlay;
     volatile long generation;
     int graphWidth,graphHeight;boolean graphHdr;
-    void release(){generation++;shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
+    void release(){resolving=queuedPlay=false;generation++;shuttleRate=0;ui.removeCallbacks(shuttle);if(player!=null){CompositionPlayer old=player;player=null;old.release();}}
     void preview(){
         ui.removeCallbacks(redraw);uiPending=false;
         if(!active||busy||encoder!=null||suite.live!=null)return;
         generation++;
         fit();
         if(player!=null&&(p.width()!=graphWidth||p.height()!=graphHeight||p.monitor!=graphHdr||multi!=p.layered()))release();
-        if(GifSearch.linked(p)){
-            pause();
+        boolean linked=GifSearch.linked(p);
+        if(linked||AudioLane.needed(p)){
+            release();resolving=true;
             long ticket=generation;String json=p.save();
-            status.setText("Connecting to GIPHY…");status.setVisibility(View.VISIBLE);status.setOnClickListener(null);
+            status.setText(linked?"Connecting to GIPHY…":"Preparing audio…");status.setVisibility(View.VISIBLE);status.setOnClickListener(null);
             io.execute(()->{
                 if(ticket!=generation)return;
                 try{
-                    Project graph=GifSearch.resolve(this,json);
-                    ui.post(()->{if(ticket==generation&&active&&!busy&&!isDestroyed())playGraph(graph);});
+                    Project graph=linked?GifSearch.resolve(this,json):Project.load(json);
+                    audioCache.prepare(this,graph,ticket);
+                    ui.post(()->{
+                        if(ticket!=generation)return;
+                        boolean start=queuedPlay;resolving=queuedPlay=false;
+                        if(active&&!busy&&!isDestroyed()){
+                            playGraph(graph);
+                            if(start&&player!=null)toggle();
+                        }
+                    });
                 }catch(Exception ex){ui.post(()->{
                     if(ticket!=generation||isDestroyed())return;
-                    release();status.setText("GIF unavailable · Check connection and GIPHY key · Tap to retry");
+                    release();status.setText(!linked?"Audio unavailable · Tap to retry":"GIF unavailable · Check connection and GIPHY key · Tap to retry");
                     status.setOnClickListener(v->preview());
                 });}
             });return;
@@ -527,14 +542,14 @@ public final class Editor extends Activity {
         }
     }
     StreamPreview stream;
-    @Override protected void onStop(){if(stream!=null){StreamPreview activePreview=stream;activePreview.dialog.dismiss();activePreview.stop();}audioRecorder.stop(false);mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
+    @Override protected void onStop(){if(preparingExport){preparingExport=false;hideBusy();}if(stream!=null){StreamPreview activePreview=stream;activePreview.dialog.dismiss();activePreview.stop();}audioRecorder.stop(false);mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
     @Override protected void onDestroy(){
         if(dashboard.dialog!=null)dashboard.dialog.dismiss();
         if(director!=null)director.stop();
         media.close();
         if(enlarging!=null)enlarging.set(true);
-        if(encoder!=null){encoder.cancel();if(temp!=null)temp.delete();}
-        io.shutdown();ui.removeCallbacksAndMessages(null);super.onDestroy();
+        if(encoder!=null){encoder.cancel();if(temp!=null)temp.delete();clearRetry();}
+        io.execute(audioCache::clear);io.shutdown();ui.removeCallbacksAndMessages(null);super.onDestroy();
     }
     @Override public boolean onKeyDown(int k,KeyEvent e){
         if(busy)return super.onKeyDown(k,e);
@@ -579,7 +594,7 @@ public final class Editor extends Activity {
         pause();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if(kind==35||kind==38||kind==150)intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"});
+        if(kind==44||kind==35||kind==38||kind==150)intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"});
         else if(kind==26||kind==25||kind==24||kind==17||kind==19||kind==20)intent.setType("*/*");
         else if(kind==MUSIC||kind==16)intent.setType("audio/*");
         else if(kind==14)intent.setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -716,20 +731,20 @@ public final class Editor extends Activity {
         if(request>=151&&request<=153){new Portable(this).result(request,data.getData());return;}
         if(request>=100&&request<=111||request==150||request>=200&&request<=216){new Creator(this).picked(request,data);return;}
         if(request==41){audioRecorder.save(data.getData());return;}
-        if(request==39||request==40||request==43){
+        if(request==39||request==40||request==43||request==45){
             String name=data.getStringExtra("take");
             if(name==null||!name.matches("take[0-9]+[.]mp4"))return;
             pro.run("Opening recording",(cancel,progress)->{
                 Clip take=read(Uri.fromFile(new File(getFilesDir(),name)),false);
-                return ()->acceptMedia(take,request==40,request==43);
+                return ()->acceptTarget(take,request==45?3:request==40?2:request==43?0:1);
             });return;
         }
         if(request==37){suite.document(request,data.getData());return;}
         if(request==36){deliver.next(data.getData());return;}
-        if(request==38){
+        if(request==38||request==44){
             Uri uri=data.getData();if(uri==null)return;
-            pro.run("Import overlay",(cancel,progress)->{
-                Clip source=read(uri,false);return ()->placeOverlay(source,true);
+            pro.run(request==44?"Replace clip":"Import overlay",(cancel,progress)->{
+                Clip source=read(uri,false);return ()->acceptTarget(source,request==44?3:2);
             });return;
         }
         if(request==35){
@@ -859,6 +874,21 @@ public final class Editor extends Activity {
     long selectedKey=-1;
     boolean multi;
     int lane;
+    void openClipTools(){
+        poolOpen=studioTools=false;showInspector=true;panels[0]=0;
+        editing=null;selectedKey=-1;gotoPage(0);
+    }
+    void replaceClip(Clip next,boolean imported){
+        if(p.current()==null||p.tracks.locks.contains(Tracks.MAIN)){toast("Select an unlocked clip");return;}
+        change(()->{
+            if(imported)p.bin.add(next);
+            p.insert(next,true);editing=null;selectedKey=-1;
+            poolOpen=studioTools=expanded=false;showInspector=true;panels[0]=page=0;
+        });
+    }
+    void acceptTarget(Clip c,int dest){
+        if(dest==3)replaceClip(c,true);else acceptMedia(c,dest==2,dest==0);
+    }
     void sources(){new AddMedia(this,false);}
     void recordVideo(boolean overlay){recordTo(overlay?2:1);}
     void recordTo(int target){
@@ -1834,7 +1864,7 @@ public final class Editor extends Activity {
         busy=true;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("PrismCut").setMessage(message).setCancelable(false);
         if(encoder!=null)builder.setNegativeButton("Cancel render",(d,i)->{
-            if(encoder!=null){encoder.cancel();encoder=null;temp.delete();hideBusy();preview();toast("Render cancelled");}
+            if(encoder!=null){encoder.cancel();encoder=null;temp.delete();clearRetry();hideBusy();preview();toast("Render cancelled");}
         });
         progress=builder.create();progress.show();
     }
@@ -1860,38 +1890,62 @@ public final class Editor extends Activity {
             finally{if(png!=null)png.delete();if(bitmap!=null)bitmap.recycle();}
         });
     }
+    boolean preparingExport;
     void render(Uri to){render(to,p,null);}
     void render(Uri to,Project source,Runnable done){render(to,source,done,-1);}
     void render(Uri to,Project source,Runnable done,int bus){render(to,source,done,bus,null);}
     void render(Uri to,Project source,Runnable done,int bus,String batchName){
-        if(GifSearch.linked(source)){
-            release();showBusy("Connecting to GIPHY…");String json=source.save();
+        boolean linked=GifSearch.linked(source);
+        if(linked||AudioLane.needed(source)){
+            release();preparingExport=true;showBusy(linked?"Connecting to GIPHY…":"Preparing audio…");
+            String json=source.save();long ticket=generation;
+            progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);
+            progress.setOnCancelListener(d->{preparingExport=false;release();hideBusy();preview();});
             io.execute(()->{
                 try{
-                    Project graph=GifSearch.resolve(this,json);
-                    ui.post(()->{if(!isDestroyed()){hideBusy();render(to,graph,done,bus,batchName);}});
-                }catch(Exception ex){ui.post(()->{if(!isDestroyed()){hideBusy();toast("Export stopped · Check GIPHY access");preview();}});}
+                    Project graph=linked?GifSearch.resolve(this,json):Project.load(json);
+                    audioCache.prepare(this,graph,ticket);
+                    ui.post(()->{if(!isDestroyed()&&ticket==generation){preparingExport=false;hideBusy();renderReady(to,graph,done,bus,batchName);}});
+                }catch(Exception ex){ui.post(()->{if(!isDestroyed()&&ticket==generation){preparingExport=false;hideBusy();toast(linked?"Export stopped · Check GIPHY access":"Unable to prepare audio");preview();}});}
             });return;
         }
+        renderReady(to,source,done,bus,batchName);
+    }
+    void renderReady(Uri to,Project source,Runnable done,int bus,String batchName){
         if(source.studio.liveMix&&(bus<0||bus==4)&&!Submix.supported(source)){
             toast("Live group effects bypassed. Turn off live submix before exporting.");return;
         }
+        renderPass(to,source,done,bus,batchName,bus);
+    }
+    void renderPass(Uri to,Project source,Runnable done,int bus,String batchName,int pass){
         Diagnostics.operation="Video export";release();temp=null;
         try{
             final int expected=source.hdr?Hdr.validate(this,source):0;
             final byte[] tags=source.hdr&&source.metadata?Mastering.boxes(source.p3,source.nits,source.black,source.cll,source.fall):null;
             temp=File.createTempFile("render-",".mp4",getCacheDir());
-            Transformer.Builder builder=new Transformer.Builder(this);
+            Transformer.Builder builder=new Transformer.Builder(this).setMaxDelayBetweenMuxerSamplesMs(45000L);
             if(source.mbps>0)builder.setEncoderFactory(new DefaultEncoderFactory.Builder(this)
                 .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder().setBitrate(source.mbps*1000000).build()).build());
-            encoder=builder.setVideoMimeType(source.codec==1?MimeTypes.VIDEO_H265:MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+            Transformer[] handle=new Transformer[1];
+            encoder=handle[0]=builder.setVideoMimeType(source.codec==1?MimeTypes.VIDEO_H265:MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .addListener(new Transformer.Listener(){
                     public void onCompleted(Composition graph,ExportResult result){
-                        if(encoder==null||isDestroyed())return;
+                        if(encoder!=handle[0]||isDestroyed())return;
+                        if(retry!=null&&pass==4){
+                            retry.audio=temp;encoder=null;hideBusy();
+                            renderPass(to,source,done,bus,batchName,Render.PICTURE_ONLY);return;
+                        }
+                        SplitExport split=retry;retry=null;
+                        if(split!=null)split.video=temp;
                         encoder=null;progress.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
-                        progress.setMessage("Writing MP4…");File movie=temp;
+                        progress.setMessage(split==null?"Writing MP4…":"Combining audio and video…");File encoded=temp;
                         io.execute(()->{
+                            File movie=encoded;
                             try{
+                                if(split!=null){
+                                    movie=File.createTempFile("joined-",".mp4",getCacheDir());
+                                    split.join(movie);
+                                }
                                 if(expected!=0)Hdr.verify(movie,expected);
                                 if(tags!=null){Mastering.apply(movie,tags);Hdr.verify(movie,expected);}
                                 Uri dest=batchName==null?to:deliver.create(to,batchName);
@@ -1900,19 +1954,27 @@ public final class Editor extends Activity {
                                     byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
                                 }
                                 movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();if(done!=null)done.run();else if(bus>=0)toast("Audio saved");else media.saved(to);}});
-                            }catch(Exception e){movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Copy failed",e);}});}
+                            }catch(Exception e){movie.delete();ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Could not finish MP4",e);}});}finally{if(split!=null)split.clear();}
                         });
                     }
-                    public void onError(Composition graph,ExportResult result,ExportException ex){failed(ex);}
+                    public void onError(Composition graph,ExportResult result,ExportException ex){
+                        if(encoder!=handle[0]||isDestroyed())return;
+                        if(ex.errorCode==ExportException.ERROR_CODE_MUXING_TIMEOUT&&bus==-1&&retry==null&&!source.hdr
+                            &&(source.music!=null||!source.audio.isEmpty()||source.cuts.stream().anyMatch(c->!c.still()))){
+                            encoder=null;temp.delete();hideBusy();
+                            retry=new SplitExport();renderPass(to,source,done,bus,batchName,4);
+                        }else failed(ex);
+                    }
                 }).build();
-            showBusy(batchName==null?"Preparing video…":batchName);
+            String stage=retry==null?(batchName==null?"Rendering":batchName):pass==4?"Recovery 1/2 · Audio":"Recovery 2/2 · Video";
+            showBusy(stage+"…");
             Transformer current=encoder;
-            encoder.start(Render.graph(this,source,false,false,bus),temp.getAbsolutePath());
+            encoder.start(Render.graph(this,source,false,false,pass),temp.getAbsolutePath());
             ui.postDelayed(new Runnable(){
                 public void run(){
                     if(encoder!=current||isDestroyed())return;
                     ProgressHolder state=new ProgressHolder();
-                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage((batchName==null?"Rendering":batchName)+"   "+state.progress+"%");
+                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage(stage+"   "+state.progress+"%");
                     ui.postDelayed(this,450);
                 }
             },450);
@@ -1920,6 +1982,6 @@ public final class Editor extends Activity {
     }
     void failed(Exception e){
         if(isDestroyed())return;
-        if(encoder!=null)encoder.cancel();encoder=null;if(temp!=null)temp.delete();hideBusy();preview();error("Export failed. Try 720p or another source.",e);
+        if(encoder!=null)encoder.cancel();encoder=null;if(temp!=null)temp.delete();clearRetry();hideBusy();preview();error("Export stopped. Check audio sources and available storage.",e);
     }
 }

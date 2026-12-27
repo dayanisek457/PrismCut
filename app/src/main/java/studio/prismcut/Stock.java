@@ -357,7 +357,7 @@ final class Stock {
                     BitmapFactory.decodeFile(f.getPath(),opt);if(opt.outWidth<=0)throw new IOException();}
                 Project.Clip c=e.read(Uri.fromFile(f),false);c.name=name+" · "+h.author;
                 if(stop.get()){f.delete();return null;}
-                return ()->e.acceptMedia(c,layer,destination==0);
+                return ()->e.acceptTarget(c,destination>=0?destination:layer?2:1);
             }catch(Exception x){f.delete();throw new IOException("Check connection, free storage and 512 MB clip limit.");}
         });
     }

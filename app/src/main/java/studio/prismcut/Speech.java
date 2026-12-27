@@ -47,7 +47,11 @@ final class Speech {
         }
     }
     interface Samples{void add(short[] mono,int count,long time)throws Exception;}
+    interface PcmSink {void add(ByteBuffer pcm,int rate,int channels,boolean floating,long timeUs)throws Exception;}
     static long decode(Context ctx,Project.Clip c,AtomicBoolean stop,Samples sink)throws Exception{
+        return decode(ctx,c,stop,sink,null);
+    }
+    static long decode(Context ctx,Project.Clip c,AtomicBoolean stop,Samples sink,PcmSink raw)throws Exception{
         MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;
         try{
             extractor.setDataSource(ctx,Uri.parse(c.uri),null);
@@ -58,13 +62,32 @@ final class Speech {
             }
             if(fmt==null)throw new NoAudio();
             extractor.seekTo(c.in*1000,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            if(raw!=null&&"audio/raw".equals(fmt.getString(MediaFormat.KEY_MIME))){
+                int encoding=fmt.containsKey(MediaFormat.KEY_PCM_ENCODING)?fmt.getInteger(MediaFormat.KEY_PCM_ENCODING):AudioFormat.ENCODING_PCM_16BIT;
+                if(encoding!=AudioFormat.ENCODING_PCM_16BIT&&encoding!=AudioFormat.ENCODING_PCM_FLOAT)
+                    throw new IOException("Unsupported PCM");
+                ByteBuffer buf=ByteBuffer.allocateDirect(1024*1024).order(ByteOrder.LITTLE_ENDIAN);
+                while(!stop.get()){
+                    long pts=extractor.getSampleTime();
+                    if(pts<0||pts>=c.out*1000)break;
+                    buf.clear();int size=extractor.readSampleData(buf,0);
+                    if(size<0)break;
+                    buf.position(0);buf.limit(size);
+                    raw.add(buf,fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE),fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
+                        encoding==AudioFormat.ENCODING_PCM_FLOAT,pts);
+                    if(!extractor.advance())break;
+                }
+                return c.in;
+            }
             codec=MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
             codec.configure(fmt,null,null,0);codec.start();
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             int rate=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE),channels=fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             boolean eos=false,floating=false;long origin=-1;
             short[] mono=new short[4000];int count=0,phase=0,frames=0;float sum=0;
+            long lastProgress=android.os.SystemClock.elapsedRealtime();
             while(!stop.get()){
+                if(android.os.SystemClock.elapsedRealtime()-lastProgress>15000)throw new IOException("Audio decoder stalled");
                 if(!eos){
                     int id=codec.dequeueInputBuffer(10000);
                     if(id>=0){
@@ -84,8 +107,13 @@ final class Speech {
                     if(!floating&&encoding!=AudioFormat.ENCODING_PCM_16BIT)throw new IOException("Unsupported PCM format");
                 }
                 if(id<0)continue;
+                lastProgress=android.os.SystemClock.elapsedRealtime();
                 if(info.size>0){
                     ByteBuffer pcm=codec.getOutputBuffer(id).order(ByteOrder.nativeOrder());
+                    if(raw!=null){
+                        raw.add(pcm,rate,channels,floating,info.presentationTimeUs);
+                        pcm.position(pcm.limit());
+                    }
                     int sample=0;
                     while(pcm.remaining()>=channels*(floating?4:2)){
                         long t=info.presentationTimeUs+sample++*1000000L/rate;

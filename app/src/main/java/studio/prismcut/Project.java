@@ -8,6 +8,7 @@ final class Project {
     static final int EXP=0, CONTRAST=1, SAT=2, TEMP=3, TINT=4, BLACK=5, MID=6, WHITE=7,
         VIGNETTE=8, SHADOW_X=9, MID_X=11, LIGHT_X=13, OFFSET_X=15, OFFSET=17, CURVE=18, HUE=21, WIDTH=22, WINDOW=23, CX=24, CY=25, RADIUS=26, MIX=27, SAT_MIN=28, SAT_CUT=29, LUM_MIN=30, LUM_CUT=31, SOFT=32, INVERT=33, RED=34, GREEN=37, BLUE=40, COUNT=43;
     static final class Clip {
+        Clip aligned; // Playback snapshot only. Never persisted or put into the bin.
         int bus,pan,mapping;String child="";
         String uri="", name="", mime="", title="";
         final ArrayList<Cue> cues=new ArrayList<>();int voice;
@@ -47,7 +48,7 @@ final class Project {
             disabled=(disabled&lower)|((disabled>>1)&~lower);
             selectNode(Math.min(activeNode,nodes.size()-1));
         }
-        void replaceGrade(int[] src){System.arraycopy(src,0,grade,0,COUNT);}
+        void replaceGrade(int[] src){disabled&=~(1<<activeNode);System.arraycopy(src,0,grade,0,COUNT);}
         void copyTree(Clip from){
             if(from==this)return;
             nodes.clear();for(int[] a:from.nodes)nodes.add(a.clone());

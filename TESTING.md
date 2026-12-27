@@ -142,3 +142,10 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 - Use Record with camera only, microphone only and both. Deny an input permission and retry. Confirm silent video has no audio track. Turn off mic while prompting and verify the script disappears. Review saved takes and camera rotation.
 - Test Pexels with a known good key, reopen setup and retest the stored key. Search both photos and videos. Check invalid characters are caught locally. Keep credentials out of screenshots.
 - Insert a linked GIF on an empty timeline and overlay another inside a clip. Reopen the project and export online. Disconnect, confirm recovery messaging, reconnect and retry. Verify project JSON contains service IDs instead of signed media URLs.
+
+## 0.28 regression checks
+
+1. Place an eight-second photo on V1. Add stereo audio of three seconds. Drag its start from zero to 2 s. With the cursor unchanged, press Play during preparation. Repeat at 1.99, 2 and 2.01 s. Listen for gaps, drift and channel changes through the end. Repeat with a trimmed WAV, AAC, narration and a second overlapping track.
+2. Tap V1 then A1 next to a cut. Check Clip tools and selection. Replace from the picker, bin, stock and camera. Check the original is restored by Undo. Lock V1 and verify replacement is refused.
+3. Apply a color preset to a disabled node and a creative filter to the same still. Compare no effect, preview, export and reopened project. Test a screenshot, a night scene, and a backlit portrait. Run python3 verification/grade.py with Mesa EGL and GLES available.
+4. Export the same project in SDR and check the whole last second with audio. On a timeout check the recovery messages and verify the combined MP4, including channel placement, orientation, duration and the final frame. Cancel each pass separately and check temporary files are removed.

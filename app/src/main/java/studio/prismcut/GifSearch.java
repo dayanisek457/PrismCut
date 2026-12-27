@@ -64,7 +64,7 @@ final class GifSearch {
             if(duration<80)throw new IOException("No playable animation duration.");
             Project.Clip c=new Project.Clip();c.uri="giphy:"+h.id;c.name="GIPHY · "+h.author;
             c.mime="video/mp4";c.length=c.out=duration;c.gain=0;
-            return ()->e.acceptMedia(c,dest==2,dest==0);
+            return ()->e.acceptTarget(c,dest);
         });
     }
     static Stock.Hit gif(JSONObject item){

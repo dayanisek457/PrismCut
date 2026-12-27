@@ -19,6 +19,9 @@ final class Render {
         return b.build();
     }
     static List<AudioProcessor> audio(android.content.Context ctx,Clip clip,int volume,long duration,int fade){
+        return audio(ctx,clip,volume,duration,fade,0);
+    }
+    static List<AudioProcessor> audio(android.content.Context ctx,Clip clip,int volume,long duration,int fade,long offsetMs){
         List<AudioProcessor> chain=new ArrayList<>();
         if(clip.stem!=0)chain.add(new SpeechNet(ctx,clip.stem));
         if(clip.voice>0)chain.add(new VoiceProcessor(clip.voice));
@@ -29,8 +32,8 @@ final class Render {
         DefaultGainProvider.Builder b=new DefaultGainProvider.Builder(gain);
         long f=Math.min(fade*1000L,duration*500L);
         if(f>1){
-            b.addFadeAt(0,f,(i,n)->gain*i/n);
-            b.addFadeAt(duration*1000L-f,f,(i,n)->gain*(1f-(float)i/n));
+            b.addFadeAt(offsetMs*1000L,f,(i,n)->gain*i/n);
+            b.addFadeAt((offsetMs+duration)*1000L-f,f,(i,n)->gain*(1f-(float)i/n));
         }
         chain.add(new GainProcessor(b.build()));return chain;
     }
@@ -54,7 +57,9 @@ final class Render {
     static Composition graph(android.content.Context ctx,Project p, boolean bypass, boolean preview){
         return graph(ctx,p,bypass,preview,-1);
     }
+    static final int PICTURE_ONLY=-2;
     static Composition graph(android.content.Context ctx,Project p,boolean bypass,boolean preview,int bus){
+        boolean pictureOnly=bus==PICTURE_ONLY;
         boolean audioOnly=bus>=0;
         boolean live=p.studio.liveMix&&(bus<0||bus==4)&&Submix.supported(p);
         EditedMediaItemSequence.Builder sound=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
@@ -122,6 +127,7 @@ final class Render {
                     }
                 },true));
             }
+            if(pictureOnly)item.setRemoveAudio(true);
             if(audioOnly){sound.addItem(item.build());continue;}
             list.add(item.build());
             shots[index]=c.copy();
@@ -129,44 +135,51 @@ final class Render {
             starts[index+1]=starts[index]+c.duration()*1000L; index++;
         }
         List<EditedMediaItemSequence> tracks=new ArrayList<>();
-        Composite overlay=p.layered()?new Composite(p,w,h):null;
+        Composite overlay=!audioOnly&&p.layered()?new Composite(p,w,h):null;
         if(overlay!=null)overlay.append(tracks,p.total());
-        tracks.add(audioOnly?sound.build():EditedMediaItemSequence.withAudioAndVideoFrom(list));
-        if(p.music!=null && p.musicStart<p.total()&&(!audioOnly||bus==4||p.music.bus==bus)){
+        boolean stills=p.cuts.stream().allMatch(Clip::still);
+        boolean alignedMaster=audioOnly&&bus==4&&stills&&
+            (p.music!=null&&p.music.aligned!=null||p.audio.stream().anyMatch(b->b.clip.aligned!=null));
+        if(!alignedMaster)tracks.add(audioOnly?sound.build():stills||pictureOnly?EditedMediaItemSequence.withVideoFrom(list):EditedMediaItemSequence.withAudioAndVideoFrom(list));
+        if(!pictureOnly&&p.music!=null && p.musicStart<p.total()&&(!audioOnly||bus==4||p.music.bus==bus)){
             Clip song=p.music;
+            Clip input=song.aligned==null?song:song.aligned;
+            long offset=song.aligned==null?0:p.musicStart;
             long len=Math.min(p.total()-p.musicStart,song.out-song.in);
-            List<AudioProcessor> music=audio(ctx,song,p.studio.gain(song,p.musicGain),len,p.musicFade);
+            List<AudioProcessor> music=audio(ctx,song,p.studio.gain(song,p.musicGain),len,p.musicFade,offset);
             if(p.duck>0){
                 Duck duck=new Duck(p);
                 if(!duck.windows.isEmpty()){
                     DefaultGainProvider.Builder control=new DefaultGainProvider.Builder(1f);
-                    control.addFadeAt(0,len*1000L,(i,n)->duck.gain((long)(len*(i/(double)Math.max(1,n)))));
+                    control.addFadeAt(offset*1000L,len*1000L,(i,n)->duck.gain((long)(len*(i/(double)Math.max(1,n)))));
                     music.add(new GainProcessor(control.build()));
                 }
             }
-            EditedMediaItem bg=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
-                .setDurationUs(song.length*1000L).setRemoveVideo(true)
+            EditedMediaItem bg=new EditedMediaItem.Builder(source(input,input.in,song.aligned==null?song.in+len:input.out))
+                .setDurationUs(input.length*1000L).setRemoveVideo(true)
                 .setEffects(new Effects(Submix.route(music,song.bus,live),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder track=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
-            if(p.musicStart>0)track.addGap(p.musicStart*1000L);
+            if(song.aligned==null&&p.musicStart>0)track.addGap(p.musicStart*1000L);
             tracks.add(track.addItem(bg).build());
         }
-        for(Bed bed:p.audio)if(bed.at<p.total()&&(!audioOnly||bus==4||bed.clip.bus==bus)){
+        for(Bed bed:p.audio)if(!pictureOnly&&bed.at<p.total()&&(!audioOnly||bus==4||bed.clip.bus==bus)){
             Clip song=bed.clip;
+            Clip input=song.aligned==null?song:song.aligned;
+            long offset=song.aligned==null?0:bed.at;
             long len=Math.min(p.total()-bed.at,song.out-song.in);
-            EditedMediaItem extra=new EditedMediaItem.Builder(source(song,song.in,song.in+len))
-                .setDurationUs(song.length*1000L).setRemoveVideo(true)
-                .setEffects(new Effects(Submix.route(audio(ctx,song,p.studio.gain(song,song.gain),len,song.soundFade),song.bus,live),Collections.emptyList())).build();
+            EditedMediaItem extra=new EditedMediaItem.Builder(source(input,input.in,song.aligned==null?song.in+len:input.out))
+                .setDurationUs(input.length*1000L).setRemoveVideo(true)
+                .setEffects(new Effects(Submix.route(audio(ctx,song,p.studio.gain(song,song.gain),len,song.soundFade,offset),song.bus,live),Collections.emptyList())).build();
             EditedMediaItemSequence.Builder lane=new EditedMediaItemSequence.Builder(Collections.singleton(C.TRACK_TYPE_AUDIO));
-            if(bed.at>0)lane.addGap(bed.at*1000L);
+            if(song.aligned==null&&bed.at>0)lane.addGap(bed.at*1000L);
             tracks.add(lane.addItem(extra).build());
         }
         Composition.Builder composition=new Composition.Builder(tracks)
             .setHdrMode(high?Composition.HDR_MODE_KEEP_HDR:Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL);
         int[] eq=p.studio.fx[audioOnly?bus:4];
         List<AudioProcessor> post=new ArrayList<>();
-        if(live)post.add(new Submix(p.studio));
-        if(!Arrays.equals(eq,new int[5]))post.add(new StripProcessor(eq));
+        if(!pictureOnly&&live)post.add(new Submix(p.studio));
+        if(!pictureOnly&&!Arrays.equals(eq,new int[5]))post.add(new StripProcessor(eq));
         if(audioOnly)return composition.setEffects(new Effects(post,Collections.emptyList())).build();
         List<Effect> finish=new ArrayList<>();
         if(overlay!=null)composition.setVideoCompositorSettings(overlay);

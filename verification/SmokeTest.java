@@ -8,6 +8,39 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ public void selectStillAndReplace(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  Project.Clip still=e.p.current().copy();still.mime="image/jpeg";still.name="Photo";still.out=still.length=4000;
+  e.p.append(still);e.p.seek(0);e.gotoPage(2);measure(e.root,360,740);
+  Timeline tl=e.timeline;tl.updateLanes();
+  for(int action:new int[]{0,1}){
+    MotionEvent m=MotionEvent.obtain(100,120+action,action,tl.x(121000),tl.mainTop()+8,0);
+    tl.onTouchEvent(m);m.recycle();
+  }
+  Assert.assertEquals(0,e.page);Assert.assertTrue(e.showInspector);Assert.assertEquals("Photo",e.p.current().name);
+  Project.Clip incoming=still.copy();incoming.name="Replacement";incoming.out=incoming.length=2000;
+  e.acceptTarget(incoming,3);Assert.assertEquals(2,e.p.cuts.size());Assert.assertEquals("Replacement",e.p.current().name);
+  Assert.assertEquals(122000,e.p.total());e.history(e.undo,e.redo);Assert.assertEquals("Photo",e.p.current().name);
+ }
+ @Test public void stillEffectsAndSplitGraphs(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  Project.Clip c=e.p.current();c.mime="image/png";c.disabled=1;
+  CreativeHub h=new CreativeHub(e,"Color");
+  h.all.stream().filter(k->k.id.equals("Color/Monochrome")).findFirst().get().action.run();
+  h.all.stream().filter(k->k.id.equals("Effects/"+Project.Clip.styles[3])).findFirst().get().action.run();
+  Project.Clip song=new Project.Clip();song.uri="file:///take.wav";song.mime="audio/wav";song.length=song.out=3000;
+  song.aligned=song.copy();song.aligned.length=song.aligned.out=e.p.total();e.p.audio.add(new Bed(song,1000));
+  for(boolean preview:new boolean[]{true,false}){
+    var graph=Render.graph(e,e.p,false,preview);
+    var fx=graph.sequences.get(0).editedMediaItems.get(0).effects.videoEffects;
+    Assert.assertTrue(fx.stream().anyMatch(x->x instanceof Grade));Assert.assertTrue(fx.stream().anyMatch(x->x instanceof Filters));
+    var lane=graph.sequences.get(1).editedMediaItems;Assert.assertEquals(1,lane.size());
+    Assert.assertEquals(120000000L,lane.get(0).durationUs);
+  }
+  Assert.assertEquals(1,Render.graph(e,e.p,false,false,Render.PICTURE_ONLY).sequences.size());
+  Assert.assertEquals(1,Render.graph(e,e.p,false,false,4).sequences.size());
+ }
  @Test public void recordModes(){
   Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
   RecordPanel panel=new RecordPanel(e,1,true);
@@ -503,6 +536,7 @@ public class SmokeTest {
    tl.dispatchTouchEvent(event);event.recycle();
   }
   Assert.assertEquals(115000,e.p.audio.get(2).at,2);
+  Assert.assertEquals(117000,e.p.cursor);
   e.history(e.undo,e.redo);Assert.assertEquals(117000,e.p.audio.get(2).at);
   e.p.tracks.locks.add(Tracks.AUDIO);e.insertAudio(song,0);Assert.assertEquals(3,e.p.audio.size());
  }
