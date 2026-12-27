@@ -19,6 +19,7 @@ final class Stock {
     static final String[] names={"Pexels","Pixabay"}, shapes={"Any shape","Landscape","Portrait","Square"};
     static final String[] lengths={"Any length","Under 15s","15–60s","Over 60s"};
     final Editor e;
+    Runnable onInsert=()->{};
     final ExecutorService pool=Executors.newFixedThreadPool(3);
     LinearLayout list,filters;
     AlertDialog dialog;
@@ -34,15 +35,29 @@ final class Stock {
         if(!trusted(url))return;
         try{e.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ex){e.toast("No browser available");}
     }
+    static String normalize(String value){
+        return value.trim().replaceFirst("(?i)^authorization:\\s*","").replaceFirst("(?i)^(bearer|token)\\s+","").replaceAll("[\\s\\u200b\\ufeff]+","");
+    }
+    static String error(Exception ex,String service){
+        String msg=String.valueOf(ex.getMessage());
+        if(msg.equals("HTTP 401"))return service+" rejected the key (401). Paste the API key again.";
+        if(msg.equals("HTTP 403"))return service+" denied access (403). Check account access and network.";
+        if(msg.equals("HTTP 429"))return service+" rate limit reached. Try later.";
+        if(msg.startsWith("HTTP "))return service+" returned "+msg+". Try another search.";
+        if(ex instanceof java.net.SocketTimeoutException)return "Connection timed out. Retry the search.";
+        if(ex instanceof JSONException)return service+" returned an unexpected response.";
+        if(ex instanceof java.security.GeneralSecurityException)return "Could not read the saved key. Save it again.";
+        return "Cannot reach "+service+". Check your connection and retry.";
+    }
     static void key(Editor e,String name,Runnable done){
         SharedPreferences p=prefs(e,name);
         String alias="PrismCut."+name;
         EditText field=new EditText(e);field.setSingleLine();field.setInputType(129);
         field.setHint(p.contains("secret")?"Replace saved key":"Paste API key");
         AlertDialog.Builder b=new AlertDialog.Builder(e).setTitle(name+" API key").setView(field)
-            .setNeutralButton("Get key",(d,i)->link(e,name.equals(names[0])?"https://www.pexels.com/api/":"https://pixabay.com/api/docs/"))
+            .setNeutralButton("Get key",(d,i)->link(e,name.equals("Freesound")?"https://freesound.org/apiv2/apply":name.equals(names[0])?"https://www.pexels.com/api/":"https://pixabay.com/api/docs/"))
             .setPositiveButton("Save",(d,i)->{
-                String value=field.getText().toString().trim();if(value.isEmpty())return;
+                String value=normalize(field.getText().toString());if(value.isEmpty())return;
                 try{AgentKey.save(p,value,alias);done.run();}catch(Exception ex){e.toast("Could not save key");}
             });
         if(p.contains("secret"))b.setNegativeButton("Forget",(d,i)->{AgentKey.forget(p,alias);done.run();});
@@ -52,6 +67,7 @@ final class Stock {
         e.pause();
         LinearLayout shell=e.box(false,BG);
         LinearLayout bar=e.row(shell);
+        e.button(bar,"‹",()->dialog.dismiss(),BUTTON,0).setContentDescription("Back");
         query=new EditText(e);query.setHint("Search stock");query.setHintTextColor(0xff929baa);query.setSingleLine();query.setTextColor(TEXT);
         query.setImeOptions(3);query.setOnEditorActionListener((v,a,event)->{if(a!=3)return false;search(1);return true;});
         e.add(bar,query,0,50,1);e.button(bar,"Search",()->search(1),ACTIVE,0);
@@ -60,9 +76,11 @@ final class Stock {
         dialog=new AlertDialog.Builder(e).setView(shell).create();
         dialog.setOnDismissListener(d->{generation++;pool.shutdownNow();});
         dialog.show();android.util.DisplayMetrics m=e.getResources().getDisplayMetrics();
-        dialog.getWindow().setLayout(Math.min(e.dp(620),(int)(m.widthPixels*.97)),(int)(m.heightPixels*.87));
+        dialog.getWindow().setLayout(Math.min(e.dp(920),(int)(m.widthPixels*.97)),(int)(m.heightPixels*.87));
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        e.hint(list,"Enter a topic, then tap a result to choose where to insert it.");
+        e.hint(list,"Choose a service and media type. Preview videos before adding them.");
+        LinearLayout topics=e.row(list);
+        for(String topic:new String[]{"Nature","Travel","City"})e.button(topics,topic,()->{query.setText(topic);search(1);},PANEL,1);
         e.full(list,"Manage API keys",()->e.type.pick("Service",names,i->key(e,names[i],()->{})),BUTTON);
     }
     void chip(String text,Runnable run){
@@ -78,9 +96,11 @@ final class Stock {
     void refresh(){controls();search(1);}
     static boolean trusted(String url){
         try{
-            URL u=new URL(url);String h=u.getHost();
+            URL u=new URL(url);String h=u.getHost().toLowerCase(Locale.ROOT);
             return u.getProtocol().equals("https")&&u.getUserInfo()==null&&u.getPort()==-1&&
-                (h.equals("pexels.com")||h.endsWith(".pexels.com")||h.equals("pixabay.com")||h.endsWith(".pixabay.com"));
+                (h.equals("pexels.com")||h.endsWith(".pexels.com")||h.equals("pixabay.com")||h.endsWith(".pixabay.com")||
+                 h.equals("freesound.org")||h.equals("cdn.freesound.org")||h.equals("player.vimeo.com")||
+                 h.endsWith(".vimeocdn.com")||h.equals("vod-progressive.akamaized.net"));
         }catch(Exception x){return false;}
     }
     static void fetch(String url,String token,OutputStream out,int limit,AtomicBoolean stop,IntConsumer progress)throws Exception{
@@ -90,9 +110,24 @@ final class Stock {
         if(!trusted(url)||stop.get())throw new IOException();
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(20000);
-        if(token!=null)c.setRequestProperty("Authorization",token);
+        c.setRequestProperty("User-Agent","PrismCut/0.25 (Android)");
+        if(token!=null){
+            String host=c.getURL().getHost();
+            if(!host.equals("api.pexels.com")&&!host.equals("freesound.org"))throw new IOException();
+            c.setRequestProperty("Authorization",token);
+            c.setRequestProperty("Accept","application/json");
+        }
         try{
             int code=c.getResponseCode();
+            if(code>=301&&code<=308&&token!=null&&redirects>0){
+                String location=c.getHeaderField("Location");
+                if(location!=null){
+                    URL next=new URL(c.getURL(),location);
+                    if(next.getHost().equals(c.getURL().getHost())){
+                        fetch(next.toString(),token,out,limit,stop,progress,redirects-1);return;
+                    }
+                }
+            }
             if((code==301||code==302||code==307||code==308)&&redirects>0&&token==null&&!url.contains("&key=")){
                 String location=c.getHeaderField("Location");
                 if(location==null)throw new IOException();
@@ -110,33 +145,51 @@ final class Stock {
                     if(size>0&&n*100/size!=old)progress.accept(old=(int)(n*100/size));
                 }
             }
-            if(n==0||size>0&&n!=size)throw new IOException();
+            if(n==0||size>0&&n!=size&&c.getContentEncoding()==null)throw new IOException();
         }finally{c.disconnect();}
     }
+    static String first(JSONObject data,String... keys){
+        if(data!=null)for(String key:keys){
+            String url=data.optString(key,"");
+            if(trusted(url))return url;
+        }
+        return "";
+    }
     static class Hit{
-        String src,thumb,author,link;int width,height,seconds;
+        String src="",preview="",thumb="",author,link;int width,height,seconds;
         Hit(JSONObject o,boolean px,boolean video)throws Exception{
             seconds=o.optInt("duration");width=o.optInt("width",o.optInt("imageWidth"));height=o.optInt("height",o.optInt("imageHeight"));
-            link=o.getString(px?"url":"pageURL");
-            author=px?(video?o.getJSONObject("user").getString("name"):o.getString("photographer")):o.getString("user");
+            link=o.optString(px?"url":"pageURL");
+            JSONObject user=o.optJSONObject("user");
+            author=px?(video?(user==null?"Pexels":user.optString("name","Pexels")):o.optString("photographer","Pexels")):o.optString("user","Pixabay");
             if(px&&video){
-                thumb=o.getString("image");JSONArray files=o.getJSONArray("video_files");int best=Integer.MAX_VALUE;
+                thumb=first(o,"image");
+                JSONArray pics=o.optJSONArray("video_pictures");
+                if(thumb.isEmpty()&&pics!=null)thumb=first(pics.optJSONObject(0),"picture");
+                JSONArray files=o.getJSONArray("video_files");
+                int best=Integer.MAX_VALUE,small=Integer.MAX_VALUE;
                 for(int i=0;i<files.length();i++){
-                    JSONObject f=files.getJSONObject(i);
-                    if(!"video/mp4".equals(f.optString("file_type")))continue;
-                    int d=Math.abs(1920-Math.max(f.optInt("width"),f.optInt("height")));
-                    if(d<best){best=d;src=f.getString("link");width=f.optInt("width");height=f.optInt("height");}
+                    JSONObject f=files.optJSONObject(i);String url=first(f,"link");
+                    if(url.isEmpty())continue;
+                    String mime=f.optString("file_type","").toLowerCase(Locale.ROOT);
+                    if(!mime.startsWith("video/mp4")&&!(mime.isEmpty()&&new URL(url).getPath().endsWith(".mp4")))continue;
+                    int w=f.optInt("width",o.optInt("width")),h=f.optInt("height",o.optInt("height"));
+                    int d=Math.abs(1920-Math.max(w,h)),sd=Math.abs(640-Math.max(w,h));
+                    if(d<best){best=d;src=url;width=w;height=h;}
+                    if(sd<small){small=sd;preview=url;}
                 }
             }else if(px){
-                JSONObject s=o.getJSONObject("src");thumb=s.getString("small");src=s.getString("large2x");
+                JSONObject s=o.getJSONObject("src");thumb=first(s,"medium","small","large","original");src=first(s,"large2x","original","large","medium");
             }else if(video){
                 JSONObject sizes=o.getJSONObject("videos");
                 for(String k:new String[]{"medium","small","large","tiny"}){
-                    JSONObject f=sizes.optJSONObject(k);if(f==null||f.optString("url").isEmpty())continue;
-                    src=f.getString("url");thumb=sizes.optJSONObject("tiny")!=null?sizes.getJSONObject("tiny").optString("thumbnail"):f.optString("thumbnail");
-                    width=f.getInt("width");height=f.getInt("height");break;
+                    JSONObject f=sizes.optJSONObject(k);String url=first(f,"url");if(url.isEmpty())continue;
+                    if(src.isEmpty()){src=url;width=f.optInt("width");height=f.optInt("height");}
+                    if(thumb.isEmpty())thumb=first(f,"thumbnail");
+                    if(k.equals("tiny")||k.equals("small"))preview=url;
                 }
-            }else{thumb=o.getString("previewURL");src=o.getString("largeImageURL");}
+            }else{thumb=first(o,"webformatURL","previewURL");src=first(o,"largeImageURL","webformatURL");}
+            if(preview.isEmpty())preview=src;
         }
         boolean matches(int shape,int length){
             return trusted(src)&&(shape==0||shape==(width>height?1:width<height?2:3))&&
@@ -148,66 +201,100 @@ final class Stock {
         File file=new File(dir,UUID.nameUUIDFromBytes(url.getBytes("UTF-8"))+".json");
         File[] cache=dir.listFiles();
         if(cache!=null)for(File f:cache)if(System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
-        if(file.isFile())return new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()),"UTF-8"));
-        String secret=AgentKey.read(prefs(e,name),"PrismCut."+name);
+        if(file.isFile()&&System.currentTimeMillis()-file.lastModified()<(name.equals("Pexels")?1800000L:86400000L)){
+            try{return new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()),"UTF-8"));}
+            catch(Exception corrupt){file.delete();}
+        }
+        String secret=normalize(AgentKey.read(prefs(e,name),"PrismCut."+name));
         boolean px=name.equals(names[0]);ByteArrayOutputStream data=new ByteArrayOutputStream();
-        fetch(px?url:url+"&key="+Uri.encode(secret),px?secret:null,data,4000000,new AtomicBoolean(),n->{});
+        try{fetch(px?url:url+"&key="+Uri.encode(secret),px?secret:null,data,8000000,new AtomicBoolean(),n->{});}
+        catch(IOException ex){
+            if(!px||!url.contains("/v1/videos/")||!"HTTP 404".equals(ex.getMessage()))throw ex;
+            data.reset();fetch(url.replace("/v1/videos/","/videos/"),secret,data,8000000,new AtomicBoolean(),n->{});
+        }
         JSONObject result=new JSONObject(data.toString("UTF-8"));
+        if(!result.has(px?(url.contains("/videos/")?"videos":"photos"):"hits"))throw new JSONException("No results array");
+        try{
         File temp=File.createTempFile("query",".tmp",dir);
         try{java.nio.file.Files.write(temp.toPath(),data.toByteArray());temp.renameTo(file);}finally{temp.delete();}
+        }catch(IOException ignored){}
         return result;
     }
     void search(int number){
         int id=++generation;list.removeAllViews();scroll.scrollTo(0,0);
         String q=query.getText().toString().trim(),name=names[provider];
-        if(q.isEmpty()){e.hint(list,"Enter a search term");return;}
+        if(q.isEmpty()){e.hint(list,"Enter a search term");e.full(list,"Manage "+name,()->key(e,name,()->{}),BUTTON);return;}
         android.view.inputmethod.InputMethodManager keyboard=e.getSystemService(android.view.inputmethod.InputMethodManager.class);
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(query.getWindowToken(),0);
         if(!prefs(e,name).contains("secret")){e.full(list,"Connect "+name,()->key(e,name,()->search(1)),ACTIVE);return;}
         page=q.equals(last)?number:1;last=q;
         boolean px=provider==0,v=video;
         int orientation=shape,duration=v?length:0,p=page;
-        String url=(px?"https://api.pexels.com/"+(v?"videos/search":"v1/search")+"?query=":
+        String url=(px?"https://api.pexels.com/v1/"+(v?"videos/search":"search")+"?query=":
             "https://pixabay.com/api/"+(v?"videos/":"")+"?safesearch=true&q=")+Uri.encode(q)+"&per_page=20&page="+p+
             (px&&orientation!=0?"&orientation="+shapes[orientation].toLowerCase(Locale.ROOT):
             !px&&!v&&(orientation==1||orientation==2)?"&orientation="+(orientation==1?"horizontal":"vertical"):"");
         e.hint(list,"Searching "+name+"…");
         pool.execute(()->{
+            if(id!=generation)return;
             try{
                 JSONObject o=results(name,url);JSONArray hits=o.getJSONArray(px?(v?"videos":"photos"):"hits");
-                List<Hit> show=new ArrayList<>();
+                List<Hit> show=new ArrayList<>();boolean supported=false;
                 for(int i=0;i<hits.length();i++)try{
-                    Hit h=new Hit(hits.getJSONObject(i),px,v);if(h.matches(orientation,duration))show.add(h);
+                    Hit h=new Hit(hits.getJSONObject(i),px,v);if(h.matches(0,0))supported=true;if(h.matches(orientation,duration))show.add(h);
                 }catch(Exception ignored){}
+                boolean unsupported=!supported&&hits.length()>0;
                 boolean more=p*20<o.optInt(px?"total_results":"totalHits");
                 e.ui.post(()->{
                     if(id!=generation||e.isDestroyed())return;list.removeAllViews();
-                    if(show.isEmpty())e.hint(list,"No matches on this page. Try another page or widen filters.");
-                    for(Hit h:show)card(h,id,name,v);
+                    if(unsupported)e.hint(list,"This page has no supported media files. Try the next page.");
+                    else if(show.isEmpty())e.hint(list,"No matches on this page. Try another page or widen filters.");
+                    cards(show,id,name,v);
                     LinearLayout nav=e.row(list);
                     if(p>1)e.button(nav,"Previous",()->search(p-1),BUTTON,1);
                     if(more)e.button(nav,"Next  ›",()->search(p+1),BUTTON,1);
                 });
             }catch(Exception ex){e.ui.post(()->{
                 if(id!=generation||e.isDestroyed())return;list.removeAllViews();
-                e.hint(list,"Search failed. Check your connection, API key and quota.");
+                e.hint(list,error(ex,name));
+                e.full(list,"Retry",()->search(p),ACTIVE);
                 e.full(list,"Manage "+name,()->key(e,name,()->search(1)),BUTTON);
             });}
         });
     }
-    void card(Hit h,int id,String name,boolean v){
-        LinearLayout row=e.row(list);ImageView img=new ImageView(e);img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        e.add(row,img,94,68,0);
-        TextView info=e.label(name+"  ·  "+h.author+"\n"+(v?h.seconds+"s  ·  ":"")+h.width+" × "+h.height,13,TEXT);
-        info.setSingleLine(false);e.add(row,info,0,68,1);
-        row.setOnClickListener(x->{
+    void cards(List<Hit> hits,int id,String name,boolean v){
+        int columns=Math.max(2,Math.min(4,e.getResources().getConfiguration().screenWidthDp/205));
+        LinearLayout row=null;
+        for(int i=0;i<hits.size();i++){
+            if(i%columns==0)row=e.row(list);
+            card(row,hits.get(i),id,name,v);
+        }
+        if(row!=null)for(int n=row.getChildCount();n<columns;n++)e.add(row,new View(e),0,1,1);
+    }
+    void card(LinearLayout row,Hit h,int id,String name,boolean v){
+        LinearLayout tile=e.box(false,PANEL);e.add(row,tile,0,WRAP_CONTENT,1);
+        int gap=e.dp(4);((LinearLayout.LayoutParams)tile.getLayoutParams()).setMargins(gap,gap,gap,gap);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(PANEL);bg.setCornerRadius(e.dp(12));tile.setBackground(bg);tile.setClipToOutline(true);
+        ImageView img=new ImageView(e);img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setBackgroundColor(0xff303135);img.setContentDescription(h.author);
+        e.add(tile,img,-1,e.phone()?130:164,0);
+        e.add(tile,e.label(h.author,14,TEXT),-1,26,0);
+        e.add(tile,e.label((v?h.seconds+"s · ":"")+h.width+" × "+h.height,12,MUTED),-1,22,0);
+        Runnable insert=()->{
             boolean layers=e.p.current()!=null&&e.p.total()-e.p.cursor>=80;
             e.type.pick(name+"  ·  "+h.author,layers?new String[]{overlay?"Overlay":"Insert at playhead",overlay?"Insert at playhead":"Overlay","View source"}:
                 new String[]{"Insert at playhead","View source"},i->{
                     if(i==(layers?2:1)){link(e,h.link);return;}
-                    dialog.dismiss();download(h,name,v,layers&&(i==0?overlay:!overlay));
+                    onInsert.run();dialog.dismiss();download(h,name,v,layers&&(i==0?overlay:!overlay));
                 });
-        });
+        };
+        Runnable tap=v?()->new StreamPreview(e,h.author,h.preview,h.src,true,insert):insert;
+        tile.setOnClickListener(x->tap.run());
+        LinearLayout actions=e.row(tile);
+        if(v)e.button(actions,"▶ Preview",tap,ACTIVE,1).setPadding(0,0,0,0);
+        e.button(actions,v?"＋":"Add photo",insert,BUTTON,v?0:1).setContentDescription("Add "+h.author);
+        if(h.thumb.isEmpty())return;
         pool.execute(()->{
             if(id!=generation)return;
             try{

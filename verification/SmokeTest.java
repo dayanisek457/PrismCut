@@ -10,6 +10,48 @@ import android.graphics.*;
 public class SmokeTest {
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void discoverMedia()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  Navigator nav=new Navigator(e);
+  View body=nav.dialog.findViewById(android.R.id.content);
+  measure(body,360,540);screen(body,"nav25");
+  nav.search.setText("pexels");Assert.assertEquals(3,nav.list.getChildCount());nav.dialog.dismiss();
+  Stock s=new Stock(e,false);s.show();s.list.removeAllViews();s.video=true;s.controls();
+  Stock.Hit h=new Stock.Hit(new org.json.JSONObject("{user:{name:'Example video'},duration:13,video_files:[{width:1280,height:720,file_type:'video/mp4',link:'https://videos.pexels.com/demo'}]}"),true,true);
+  s.cards(java.util.Arrays.asList(h,h,h),0,"Pexels",true);
+  body=s.dialog.findViewById(android.R.id.content);measure(body,360,640);screen(body,"stock25");
+  Assert.assertEquals(2,s.list.getChildCount());s.dialog.dismiss();
+  Freesound sounds=new Freesound(e);sounds.show();sounds.list.removeAllViews();
+  sounds.card(new Freesound.Sound("Rain on a window","Example","https://cdn.freesound.org/demo","",12.3));
+  body=sounds.dialog.findViewById(android.R.id.content);measure(body,360,640);screen(body,"sound25");
+  Assert.assertEquals(1,sounds.list.getChildCount());sounds.dialog.dismiss();
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void familyNamesInOwnFaces()throws Exception{
+  String path=System.getProperty("prism.catalog");org.junit.Assume.assumeTrue(path!=null);
+  java.io.File[] files=new java.io.File(path,"sample25").listFiles();
+  org.junit.Assume.assumeTrue(files!=null&&files.length>=2);
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);e.type.add("Title preview",0);
+  FontShelf f=new FontShelf(e,e.type.current());f.dir.mkdirs();
+  java.nio.file.Files.copy(new java.io.File(path,"catalog16").toPath(),new java.io.File(f.dir,"index.json").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  f.show();e.io.submit(()->{}).get();Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  f.all=new java.util.ArrayList<>();
+  java.io.File cache=new java.io.File(e.getCacheDir(),"typeSamples");cache.mkdirs();
+  for(java.io.File file:files){
+   String name=file.getName().replace(".ttf","");
+   java.nio.file.Files.copy(file.toPath(),new java.io.File(cache,file.getName()).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+   FontShelf.Family family=new FontShelf.Family(name,"Sample","",0,400);f.all.add(family);
+   f.loadName(family);Assert.assertNotNull(f.faces.get(name));Assert.assertFalse(f.file(family).exists());
+  }
+  f.filter();View body=f.dialog.findViewById(android.R.id.content);measure(body,360,700);screen(body,"fonts25");
+  android.widget.LinearLayout first=(android.widget.LinearLayout)f.adapter.getView(0,null,f.list);
+  f.adapter.getView(1,first,f.list);
+  Assert.assertSame(f.faces.get(f.all.get(1).name()),((android.widget.TextView)first.getChildAt(0)).getTypeface());
+  f.dialog.dismiss();
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
  public void swipeStackAndVisitHome()throws Exception{
   Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
   for(int n=0;n<6;n++){Layer layer=new Layer(e.p.current(),0);layer.track=n;e.p.layers.add(layer);}
@@ -444,7 +486,7 @@ public class SmokeTest {
   measure(body,360,700);screen(body,"library22");
   java.util.HashSet<String> ids=new java.util.HashSet<>();
   for(CreativeHub.Card item:h.all)Assert.assertTrue(item.id,ids.add(item.id));
-  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(305,ids.size());
+  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(306,ids.size());
   h.query.setText("remove background");Assert.assertEquals(1,h.shown.size());
   h.favorite(h.shown.get(0));h.query.setText("");h.select(1);Assert.assertEquals("Background remover",h.shown.get(0).name);
   h.select(4);measure(body,360,700);screen(body,"templates22");

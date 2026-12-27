@@ -272,9 +272,8 @@ public final class Editor extends Activity {
     void navigation(){
         top.removeAllViews();bottom.removeAllViews();
         int width=getResources().getConfiguration().screenWidthDp;
-        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.prism);add(top,logo,40,32,0);
+        Icon logo=icon(top,Mark.HOME,"Projects",this::projects);
         logo.setOnLongClickListener(v->{diagnostics();return true;});
-        logo.setOnClickListener(v->projects());logo.setContentDescription("Projects");logo.setTooltipText("Projects");
         if(width>=520&&(page==0||page==4))new Icon(this,top,Mark.MEDIA,"Media pool",()->{
             poolOpen=!poolOpen;if(poolOpen&&width<1000&&page==0)showInspector=false;
             expanded=false;layoutPanels();navigation();
@@ -300,22 +299,10 @@ public final class Editor extends Activity {
                 if(page==k){home();return;}poolOpen=false;showInspector=false;studioTools=false;gotoPage(k);
             },page==k?ACTIVE:0,true);
         }
-        new Icon(this,bottom,Mark.MORE,"More",this::moreTools,page==8||page==4||page==3?ACTIVE:0,true);
+        new Icon(this,bottom,Mark.MORE,"More",this::moreTools,page==8||page==4||page==3||page==1&&width<540?ACTIVE:0,true);
     }
     void library(String group){new CreativeHub(this,group).show();}
-    void moreTools(){
-        type.pick("More",new String[]{"Settings","Media pool","Color grading","Photo editor","Studio tools","Drive & desktop"},i->{
-            if(i==5){new Portable(this).menu();return;}
-            if(i==0){new PreferencesPanel(this).show();return;}
-            if(i==4){
-                type.pick("Studio tools",new String[]{"Advanced editing","Studio toolbar"},k->{
-                    poolOpen=showInspector=false;studioTools=k==1;
-                    if(k==0)pro.open(2);else gotoPage(0);
-                });return;
-            }
-            poolOpen=i==1;showInspector=studioTools=false;gotoPage(i==2?1:i==3?4:0);
-        });
-    }
+    void moreTools(){new Navigator(this);}
     void filmstrip(){
         film.removeAllViews();if(!colorPage())return;
         for(int i=0;i<p.cuts.size();i++){
@@ -518,7 +505,8 @@ public final class Editor extends Activity {
             else toast("Voiceover requires microphone permission");
         }
     }
-    @Override protected void onStop(){audioRecorder.stop(false);mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
+    StreamPreview stream;
+    @Override protected void onStop(){if(stream!=null){StreamPreview activePreview=stream;activePreview.dialog.dismiss();activePreview.stop();}audioRecorder.stop(false);mic.stop(true);active=false;if(suite.live!=null)suite.live.close();ui.removeCallbacks(tick);persist();release();super.onStop();}
     @Override protected void onDestroy(){
         if(dashboard.dialog!=null)dashboard.dialog.dismiss();
         if(director!=null)director.stop();

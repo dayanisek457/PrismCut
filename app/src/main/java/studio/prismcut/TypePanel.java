@@ -198,13 +198,22 @@ final class TypePanel {
         e.button(r,"Duplicate",()->amend(()->{Title b=t.copy();b.y=b.y>85?b.y-10:b.y+10;index=e.p.titles.size();e.p.titles.add(b);}),BUTTON,1);
         e.button(r,"Delete",()->e.change(()->e.p.titles.remove(t)),ACTIVE,1);
     }
+    void deviceFonts(Title t){
+        ArrayAdapter<String> fonts=new ArrayAdapter<String>(e,android.R.layout.simple_list_item_1,Title.fonts){
+            public View getView(int i,View recycled,ViewGroup parent){
+                TextView name=(TextView)super.getView(i,recycled,parent);
+                name.setTypeface(Typeface.create(Title.faces[i],0));name.setTextSize(21);return name;
+            }
+        };
+        new AlertDialog.Builder(e).setTitle("Device fonts").setAdapter(fonts,(d,i)->amend(()->{t.font=i;t.file="";})).show();
+    }
     void style(Title t){
         LinearLayout l=e.side,r;
         if(e.phone()){
             r=e.row(l);
             e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":new File(t.file).getName()+"  ▾",()->pick("Font",new String[]{"Search Google Fonts","Device fonts","Import TTF or OTF"},i->{
                 if(i==0)new FontShelf(e,t).show();
-                else if(i==1)pick("Font family",Title.fonts,n->amend(()->{t.font=n;t.file="";}));
+                else if(i==1)deviceFonts(t);
                 else e.pick(19);
             }),ACTIVE,1);
             e.button(r,"Templates",()->e.library("Templates"),BUTTON,1);
@@ -212,7 +221,7 @@ final class TypePanel {
         e.full(e.side,t.file.contains("/GoogleFonts/")?"Google Fonts  ·  "+new File(t.file).getName().replace(".ttf",""):"Search Google Fonts",()->new FontShelf(e,t).show(),ACTIVE);
         r=e.row(l);
         e.button(r,"Templates",()->e.library("Templates"),BUTTON,1);
-        e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":"Custom  ▾",()->pick("Font family",Title.fonts,i->amend(()->{t.font=i;t.file="";})),BUTTON,1);
+        e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":"Custom  ▾",()->deviceFonts(t),BUTTON,1);
         e.icon(r,Mark.PLUS,"Import TTF or OTF",()->e.pick(19));
         }
         slide("Size (% of frame height)",2,32,t.size,v->t.size=v);

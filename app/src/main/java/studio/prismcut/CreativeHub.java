@@ -14,7 +14,7 @@ import static studio.prismcut.LibraryPacks.*;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 
 
-/** A single offline catalog. Cards execute the editor's undoable operations. */
+/** Local tools and explicit online search destinations. Cards execute the editor's undoable operations. */
 final class CreativeHub {
     static final String[] groups={"All","Saved","Tools","Presets","Templates","Effects","Stickers","Transitions","Animations","Sounds","Color","B-roll","Formats","Captions","Social"};
     static final String[] grades={"Monochrome","Warm print","Cool shadows","Soft light","Golden hour","Alpine","Dusk","High key"};
@@ -38,6 +38,7 @@ final class CreativeHub {
     EditText query;
     TextView count;
     LinearLayout tabs;
+    HorizontalScrollView rail;
     final class Card {
         String group,name,terms,glyph="",id;
         Mark mark;
@@ -59,6 +60,7 @@ final class CreativeHub {
         populate();
     }
     void populate(){
+        add("Sounds","Freesound","online music songs sound effects mp3",Mark.AUDIO,()->new Freesound(e).show());
         new Creator(e).catalog(this);
         new StudioPacks(e).catalog(this);
         tool("Background remover","cutout remove background key green screen person",Mark.LAYERS,()->LocalTools.background(e));
@@ -172,6 +174,7 @@ final class CreativeHub {
         group=k;
         for(int i=0;i<tabs.getChildCount();i++){
             TextView v=(TextView)tabs.getChildAt(i);boolean active=groups[k].equals(v.getText().toString());v.setTextColor(active?ACCENT:TEXT);v.setSelected(active);
+            if(active)rail.post(()->{if(v.isSelected())rail.smoothScrollTo(Math.max(0,v.getLeft()-e.dp(24)),0);});
         }
         filter(query.getText().toString());
     }
@@ -182,7 +185,7 @@ final class CreativeHub {
         e.toast(saved.contains(card.id)?"Saved · "+card.name:"Removed from Saved");
     }
     void launch(Card card){
-        if(card.group.equals("Formats")||card.name.equals("Drive & desktop")||card.name.equals("Usage guide")){dialog.dismiss();card.action.run();return;}
+        if(card.name.equals("Freesound")||card.name.equals("Stock footage")||card.group.equals("Formats")||card.name.equals("Drive & desktop")||card.name.equals("Usage guide")){dialog.dismiss();card.action.run();return;}
         if(e.p.current()==null){e.toast("Add a photo or video first");return;}
         if(e.p.hdr&&!card.group.equals("Tools")&&!card.group.equals("Sounds")){e.toast("Switch to SDR to apply this item");return;}
         dialog.dismiss();card.action.run();
@@ -198,12 +201,14 @@ final class CreativeHub {
         LinearLayout body=e.box(false,BG);int pad=e.dp(12);body.setPadding(pad,pad/2,pad,pad);
         LinearLayout head=e.row(body);
         e.add(head,e.label("Library",20,TEXT),0,44,1);
+        e.button(head,"Stock",()->{Stock stock=new Stock(e,false);stock.onInsert=dialog::dismiss;stock.show();},PANEL,0);
+        e.button(head,"Sounds",()->{Freesound sounds=new Freesound(e);sounds.onInsert=dialog::dismiss;sounds.show();},PANEL,0);
         e.button(head,"Done",dialog::dismiss,ACTIVE,0);
         query=new EditText(e);query.setHint("Search tools, looks, stickers…");query.setHintTextColor(MUTED);
         query.setSingleLine();query.setTextSize(15);query.setTextColor(TEXT);query.setPadding(pad,0,pad,0);
         GradientDrawable field=new GradientDrawable();field.setCornerRadius(pad);field.setColor(PANEL);query.setBackground(field);
         e.add(body,query,MATCH_PARENT,44,0);
-        HorizontalScrollView rail=new HorizontalScrollView(e);tabs=e.box(true,BG);rail.addView(tabs);
+        rail=new HorizontalScrollView(e);tabs=e.box(true,BG);rail.addView(tabs);
         e.add(body,rail,MATCH_PARENT,50,0);
         for(int i=0;i<groups.length;i++){
             int k=i;e.button(tabs,groups[i],()->select(k),PANEL,0);
@@ -261,7 +266,7 @@ final class CreativeHub {
         }
         void bind(Card item){
             card=item;label.setText(item.name);boolean star=saved.contains(item.id);
-            String category=item.name.equals("Stock footage")?"Online · API key":item.group.equals("Formats")?"New project":item.roll>=0?"Up to "+Creator.lengths[item.roll]/1000f+" s":item.pair>=0?"Two layers":item.style>=0?(applyStyle?"Style selection":"New title"):
+            String category=item.name.equals("Stock footage")||item.name.equals("Freesound")?"Online · API key":item.group.equals("Formats")?"New project":item.roll>=0?"Up to "+Creator.lengths[item.roll]/1000f+" s":item.pair>=0?"Two layers":item.style>=0?(applyStyle?"Style selection":"New title"):
                 item.group.equals("Animations")?(item.mark==Mark.PHOTO?"Clip motion":"Text / sticker"):item.group;
             kind.setText((star?"★  ":"")+category);kind.setTextColor(star?ACCENT:MUTED);
             setContentDescription(item.name+", "+item.group+(star?", saved":""));

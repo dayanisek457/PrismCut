@@ -15,7 +15,7 @@ final class PreferencesPanel {
     final TextView title,back;
     final AlertDialog dialog;
     int page;
-    final String[] names={"Settings","Timeline","Preview & color","Gemini","Canvas & export","Audio & captions","Tracks & layers","Help","Editing defaults","Stock media"};
+    final String[] names={"Settings","Timeline","Preview & color","Gemini","Canvas & export","Audio & captions","Tracks & layers","Help","Editing defaults","Stock media & sounds"};
     PreferencesPanel(Editor e){
         this.e=e;
         LinearLayout shell=e.box(false,BG);
@@ -82,7 +82,7 @@ final class PreferencesPanel {
             group(4,p.resolution+"p");group(5,"Mix & text");group(6,"Locks");
             e.header(list,"SUPPORT");group(7,"Guide & logs");
         }else if(id==9){
-            for(String provider:Stock.names)line(provider,Stock.prefs(e,provider).contains("secret")?"Saved":"Connect",
+            for(String provider:new String[]{"Pexels","Pixabay","Freesound"})line(provider,Stock.prefs(e,provider).contains("secret")?"Saved":"Connect",
                 ()->Stock.key(e,provider,()->display(9)));
             e.hint(list,"Keys are encrypted on this device. Searches go to the selected service. Downloaded clips stay available offline.");
         }else if(id==1){
@@ -130,7 +130,7 @@ final class PreferencesPanel {
             line("Track locks",p.tracks.locks.size()+" locked",()->{close();p.tracks.panel(e);});
         }else{
             e.hint(list,"Pinch or double tap to zoom. Flick to pan. Hold a main clip to trim or duplicate. In Layers, drag an overlay on its track. Tap the active workspace again to return to Edit.");
-            line("Local diagnostics","0.24.0",()->{close();e.diagnostics();});
+            line("Local diagnostics","0.25.0",()->{close();e.diagnostics();});
         }
     }
 }

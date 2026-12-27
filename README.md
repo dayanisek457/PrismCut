@@ -2,11 +2,19 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.24.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.25.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.24.0
+## Installing PrismCut 0.25.0
 
-Install over the signed 0.23.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.24.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.25.0
+
+- **Home** opens recent projects and history. **More** opens a searchable sheet with media, editing, project and studio shortcuts. Search can continue into the Library. The Library header opens Stock or Sounds directly.
+- **Text → Style → font name → Search Google Fonts** renders visible family names in their own typefaces. Small name-only subsets are cached separately. Selecting a family saves the full font for editing. Local font search terms and project text stay on the device. Google receives the visible family names.
+- **Library → Stock** displays two to four columns. Select Videos and use Preview for streaming, seeking or pausing before inserting a clip. Use + for a direct import. Pexels uses its v1 video search route with a legacy fallback, accepts supported Vimeo media URLs and prefers smaller MP4 previews. Pexels results expire after 30 minutes. Errors distinguish credentials, quota and connection failures.
+- **Library → Sounds** searches Freesound for effects, music and loops by duration. Add a personal API key there or in **More → Settings → Stock media & sounds**. Results are restricted to CC0 metadata. Tap a creator to inspect the source. Play streams the preview. Add uses the available MP3 preview (32 MB limit), which may differ from the original in length or quality. Check source rights and service terms before publishing.
+- Network searches send terms and filters to the chosen provider. Streaming transfers data before import. API keys stay in separate encrypted entries and are not sent to media hosts. Live searches and streaming require network access. The signed build was tested with fixtures, without personal provider credentials.
 
 ## New in 0.24.0
 

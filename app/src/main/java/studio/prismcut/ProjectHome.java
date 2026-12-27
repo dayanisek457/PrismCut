@@ -94,7 +94,7 @@ final class ProjectHome {
         ArrayList<String> ids=new ArrayList<>();
         for(String id:e.prefs.getAll().keySet())if(id.startsWith("film")&&!id.equals(e.key))ids.add(id);
         ids.sort((a,b)->Long.compare(e.prefs.getLong("modified."+b,0),e.prefs.getLong("modified."+a,0)));
-        if(ids.isEmpty())e.hint(list,"Your other projects will appear here. Tap the logo in the editor to come back.");
+        if(ids.isEmpty())e.hint(list,"Your other projects will appear here. Tap Home in the editor to come back.");
         for(String id:ids)try{
             Project p=Project.load(e.prefs.getString(id,""));long t=e.prefs.getLong("modified."+id,0);
             card(p.name,Timeline.time(p.total())+"   ·   "+p.cuts.size()+" shots"+(t==0?"":"   ·   "+date(t)),()->{dialog.dismiss();e.open(id,p);});

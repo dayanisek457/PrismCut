@@ -13,7 +13,7 @@ import org.json.*;
 import static studio.prismcut.Editor.*;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 
-/** Catalog queries stay local. Only a selected family goes to Google's CSS API. */
+/** Catalog queries stay local. Visible family names request small subsets. Only selections fetch full fonts. */
 final class FontShelf {
     record Family(String name,String group,String tags,int rank,int weight) {
         boolean matches(String query){
@@ -44,7 +44,7 @@ final class FontShelf {
     }
     static byte[] fetch(String url,int limit)throws IOException{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
-        c.setRequestProperty("User-Agent","PrismCut/0.16");c.setInstanceFollowRedirects(false);
+        c.setRequestProperty("User-Agent","PrismCut/0.25");c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(8000);c.setReadTimeout(15000);
         try{
             if(c.getResponseCode()!=200)throw new IOException();
@@ -56,7 +56,7 @@ final class FontShelf {
         }finally{c.disconnect();}
     }
     static String source(String css)throws IOException{
-        Matcher m=Pattern.compile("url\\((https://fonts[.]gstatic[.]com/s/[a-zA-Z0-9_./-]+[.]ttf)\\)").matcher(css);
+        Matcher m=Pattern.compile("url\\((https://fonts[.]gstatic[.]com/(?:s/[a-zA-Z0-9_./-]+[.]ttf|l/font[?]kit=[a-zA-Z0-9_&=%.~-]+))\\)").matcher(css);
         if(!m.find())throw new IOException();return m.group(1);
     }
     final Editor e;
@@ -72,14 +72,79 @@ final class FontShelf {
     volatile int request;
     FontShelf(Editor e,Title t){this.e=e;title=t;dir=new File(e.getFilesDir(),"GoogleFonts");}
     File file(Family f){return new File(dir,f.name+".ttf");}
+    // Keep name-only subsets out of the user's saved full fonts.
+    final java.util.concurrent.ExecutorService workers=java.util.concurrent.Executors.newFixedThreadPool(3);
+    final android.util.LruCache<String,Typeface> faces=new android.util.LruCache<>(48);
+    final Set<String> loading=new HashSet<>();
+    ListView list;
+    final Runnable populate=()->{
+        if(dialog==null||!dialog.isShowing())return;
+        for(int i=0;i<list.getChildCount();i++){
+            Object tag=list.getChildAt(i).getTag();
+            if(tag instanceof Family f&&faces.get(f.name)==null&&loading.add(f.name)){
+                workers.execute(()->loadName(f));
+            }
+        }
+    };
+    static String css(Family f)throws IOException{
+        return "https://fonts.googleapis.com/css2?family="+URLEncoder.encode(f.name,"UTF-8")+(f.weight==400?"":":wght@"+f.weight);
+    }
+    void loadName(Family f){
+        File tmp=null;
+        try{
+            File full=file(f),cache=new File(e.getCacheDir(),"typeSamples");
+            cache.mkdirs();
+            File target=full.isFile()?full:new File(cache,f.name+".ttf");
+            if(!target.isFile()){
+                String url=css(f)+"&text="+URLEncoder.encode(f.name,"UTF-8");
+                String src=source(new String(fetch(url,262144),"UTF-8"));
+                tmp=File.createTempFile("face",".part",cache);
+                java.nio.file.Files.write(tmp.toPath(),fetch(src,524288));
+                if(new Typeface.Builder(tmp).build()==null||!tmp.renameTo(target))throw new IOException();
+                File[] files=cache.listFiles((d,n)->n.endsWith(".ttf"));
+                if(files!=null&&files.length>180){
+                    Arrays.sort(files,Comparator.comparingLong(File::lastModified));
+                    for(int i=0;i<files.length-150;i++)files[i].delete();
+                }
+            }
+            Typeface face=new Typeface.Builder(target).build();
+            if(face!=null)faces.put(f.name,face);
+        }catch(Exception ignored){
+            // The plain name remains searchable if the network is unavailable.
+        }finally{
+            if(tmp!=null)tmp.delete();
+            e.ui.post(()->{
+                loading.remove(f.name);
+                if(!dialog.isShowing())return;
+                for(int n=0;n<list.getChildCount();n++){
+                    View row=list.getChildAt(n);
+                    if(row.getTag()==f)bind((LinearLayout)row,f,true);
+                }
+            });
+        }
+    }
+    void bind(LinearLayout row,Family f,boolean done){
+        Typeface face=faces.get(f.name);
+        TextView name=(TextView)row.getChildAt(0),info=(TextView)row.getChildAt(1);
+        row.setTag(f);name.setTypeface(face==null?Typeface.DEFAULT:face);name.setText(f.name);
+        info.setText(file(f).isFile()?"Saved":face==null?(done?"Tap to load":"…"):f.group);
+    }
     final BaseAdapter adapter=new BaseAdapter(){
         public int getCount(){return results.size();}
         public Family getItem(int i){return results.get(i);}
         public long getItemId(int i){return i;}
         public View getView(int i,View recycled,ViewGroup parent){
             Family f=getItem(i);
-            TextView v=recycled==null?e.label("",16,TEXT):(TextView)recycled;
-            v.setMinHeight(e.dp(48));v.setText((file(f).isFile()?"✓  ":"↓  ")+f.name+"   ·   "+f.group);return v;
+            LinearLayout row=(LinearLayout)recycled;
+            if(row==null){
+                row=e.box(true,PANEL);
+                TextView name=e.label("",23,TEXT);
+                name.setAutoSizeTextTypeUniformWithConfiguration(13,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                e.add(row,name,0,58,1);e.add(row,e.label("",11,MUTED),94,58,0);
+            }
+            bind(row,f,false);
+            e.ui.removeCallbacks(populate);e.ui.postDelayed(populate,120);
+            return row;
         }
     };
     void filter(){
@@ -100,7 +165,7 @@ final class FontShelf {
         }
         sample=e.label(title.text,26,TEXT);sample.setGravity(Gravity.CENTER);e.add(l,sample,MATCH_PARENT,56,0);
         status=e.label("Loading Google Fonts…",12,MUTED);e.add(l,status,MATCH_PARENT,30,0);
-        ListView list=new ListView(e);list.setAdapter(adapter);e.add(l,list,MATCH_PARENT,0,1);
+        list=new ListView(e);list.setAdapter(adapter);e.add(l,list,MATCH_PARENT,0,1);
         list.setOnItemClickListener((p,v,i,id)->{query.clearFocus();
             e.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);
             preview(results.get(i));});
@@ -119,7 +184,7 @@ final class FontShelf {
         dialog=new AlertDialog.Builder(e).setView(l).show();
         dialog.getWindow().setLayout(Math.min(e.dp(590),(int)(e.getResources().getDisplayMetrics().widthPixels*.96)),MATCH_PARENT);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.setOnDismissListener(d->request++);
+        dialog.setOnDismissListener(d->{request++;e.ui.removeCallbacks(populate);workers.shutdownNow();});
         e.io.execute(this::catalog);
     }
     void publish(List<Family> list){
@@ -149,7 +214,7 @@ final class FontShelf {
             File dest=file(f),tmp=new File(dir,"preview.tmp");
             try{
                 if(!dest.isFile()){
-                    String url="https://fonts.googleapis.com/css2?family="+URLEncoder.encode(f.name,"UTF-8")+(f.weight==400?"":":wght@"+f.weight);
+                    String url=css(f);
                     String src=source(new String(fetch(url,262144),"UTF-8"));
                     java.nio.file.Files.write(tmp.toPath(),fetch(src,24*1024*1024));
                     if(new Typeface.Builder(tmp).build()==null)throw new IOException();
@@ -158,7 +223,7 @@ final class FontShelf {
                 Typeface face=Typeface.createFromFile(dest);
                 e.ui.post(()->{
                     if(id!=request||!dialog.isShowing())return;
-                    ready=dest;sample.setTypeface(face);status.setText(f.name+"  ·  Saved offline");
+                    faces.put(f.name,face);ready=dest;sample.setTypeface(face);status.setText(f.name+"  ·  Saved offline");
                     apply.setEnabled(true);apply.setAlpha(1);adapter.notifyDataSetChanged();
                 });
             }catch(Exception ex){
