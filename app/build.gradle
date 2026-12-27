@@ -1,13 +1,13 @@
 plugins { id 'com.android.application' }
 if (!file("src/main/assets/genai.js").exists() || !file("src/main/assets/genai-notices.txt").exists()) {
-    providers.exec { workingDir rootDir; commandLine "python3", "prepare-agent.py" }.standardOutput.asText.get()
+    providers.exec { workingDir rootDir; commandLine "python3", "scripts/prepare-agent.py" }.standardOutput.asText.get()
 }
 
 if (!file('libs/onnxruntime-android-1.22.0.aar').exists() || !file('src/main/assets/speakers.onnx').exists() || !file('src/main/assets/mi.onnx').exists() || !file('src/main/assets/dt1.tflite').exists() || !file('src/main/assets/dt2.tflite').exists() || !file('libs/vosk-android-0.3.75.aar').exists() || !file('src/main/assets/ESRGAN.tflite').exists() || !file("libs/litert-1.4.0.aar").exists() || !file("libs/litert-api-1.4.0.aar").exists() || !file("src/main/assets/deeplab_v3.tflite").exists()) {
-    providers.exec { workingDir rootDir; commandLine "bash", "prepare-model.sh" }.standardOutput.asText.get()
+    providers.exec { workingDir rootDir; commandLine "bash", "scripts/prepare-model.sh" }.standardOutput.asText.get()
 }
 if (!file("libs/sherpa117.aar").exists() || !file("src/main/assets/phonemes.zip").exists()) {
-    providers.exec { workingDir rootDir; commandLine "bash", "prepare-speech.sh" }.standardOutput.asText.get()
+    providers.exec { workingDir rootDir; commandLine "bash", "scripts/prepare-speech.sh" }.standardOutput.asText.get()
 }
 android {
     namespace 'studio.prismcut'
@@ -17,8 +17,8 @@ android {
         applicationId 'studio.prismcut'
         minSdk 28
         targetSdk 35
-        versionCode 29
-        versionName '0.28.0'
+        versionCode 30
+        versionName '0.29.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

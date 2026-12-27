@@ -25,7 +25,7 @@ final class Pexels {
         String key=raw(value);
         if(!key.matches("[!-~]+"))throw new IllegalArgumentException("Invalid key text");
         return new okhttp3.Request.Builder().url(url).get().header("Authorization",key)
-            .header("Accept","application/json").header("User-Agent","PrismCut/0.28 Android").build();
+            .header("Accept","application/json").header("User-Agent","PrismCut/0.29 Android").build();
     }
     static void request(String url,String value,OutputStream out)throws Exception{
         okhttp3.Request req=build(url,value);

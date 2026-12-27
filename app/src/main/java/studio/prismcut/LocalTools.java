@@ -16,7 +16,7 @@ final class LocalTools {
             int[] grade=AutoLook.analyze(e,c,stop).grade(null);
             return ()->{
                 if(c!=e.p.current())return;
-                if(Arrays.equals(grade,new int[Project.COUNT])){e.toast("Already balanced · No changes");return;}
+                if(Arrays.equals(grade,new int[Project.COUNT])||AutoLook.alreadyApplied(c,grade)){e.toast("Already balanced · No changes");return;}
                 e.release();
                 e.change(()->{c.addNode();c.replaceGrade(grade);});
                 e.toast("Balanced · Adjust node strength in Color or undo");

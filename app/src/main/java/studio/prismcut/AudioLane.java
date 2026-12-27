@@ -11,6 +11,9 @@ import studio.prismcut.Project.Clip;
  * handoff at the edit point. The silence on both sides is sparse on disk. */
 final class AudioLane {
     private final Map<String,File> cache=new HashMap<>();
+    static boolean photoMix(Project p){
+        return (!p.audio.isEmpty()||p.music!=null)&&p.cuts.stream().allMatch(Clip::still);
+    }
     static boolean needed(Project p){
         if(p.music!=null&&needs(p.music,p.musicStart,p.total()))return true;
         for(Bed b:p.audio)if(needs(b.clip,b.at,p.total()))return true;
@@ -32,7 +35,7 @@ final class AudioLane {
     }
     void clear(){for(File f:cache.values())f.delete();cache.clear();}
     void align(Editor e,Clip c,long start,long total,Set<String> used,long ticket){
-        if(!needs(c,start,total)||ticket!=e.generation)return;
+        if(start<0||start>=total||ticket!=e.generation)return;
         long len=Math.min(c.out-c.in,total-start);
         String key=start+"/"+total+"/"+c.in+"/"+len+"/"+c.uri;
         used.add(key);
@@ -48,7 +51,7 @@ final class AudioLane {
                 try(RandomAccessFile out=new RandomAccessFile(tmp,"rw")){
                     Writer w=new Writer(out,start,total,range.in,len);
                     AtomicBoolean stop=new AtomicBoolean();
-                    Speech.decode(e,range,stop,null,(buf,rate,ch,fp,t)->{
+                    if(!readPiper(e,range,w))Speech.decode(e,range,stop,null,(buf,rate,ch,fp,t)->{
                         if(ticket!=e.generation)stop.set(true);
                         else w.add(buf,rate,ch,fp,t);
                     });
@@ -64,6 +67,37 @@ final class AudioLane {
         source.length=source.out=total;c.aligned=source;
     }
 
+    // Piper produces standard mono WAVs. Read these without a platform extractor,
+    // which can misreport PCM boundaries on short takes.
+    static boolean readPiper(Editor e,Clip c,Writer writer)throws IOException{
+        Uri uri=Uri.parse(c.uri);
+        if(!"file".equals(uri.getScheme())||uri.getPath()==null)return false;
+        File f=new File(uri.getPath());
+        if(!f.getName().startsWith("piper")||!e.getFilesDir().equals(f.getParentFile()))return false;
+        try(RandomAccessFile in=new RandomAccessFile(f,"r")){
+            return copyWave(in,writer);
+        }
+    }
+    static boolean copyWave(RandomAccessFile in,Writer writer)throws IOException{
+        if(in.length()<44||in.readInt()!=0x52494646)return false;
+        in.seek(8);if(in.readInt()!=0x57415645||in.readInt()!=0x666d7420)return false;
+        in.seek(20);if(Short.reverseBytes(in.readShort())!=1)return false;
+        int ch=Short.reverseBytes(in.readShort()),rate=Integer.reverseBytes(in.readInt());
+        in.seek(34);if(Short.reverseBytes(in.readShort())!=16||in.readInt()!=0x64617461)return false;
+        if(ch<1||ch>2||rate<8000||rate>48000)return false;
+        long bytes=Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
+        writer.header(rate,ch);
+        long first=writer.frames(writer.in)*ch*2;
+        long remaining=Math.min(bytes-first,writer.frames(writer.len)*ch*2);
+        if(remaining<=0)throw new IOException("Empty narration");
+        in.seek(44+first);writer.out.seek(44+writer.frames(writer.start)*ch*2);
+        byte[] buffer=new byte[65536];
+        while(remaining>0){
+            int n=(int)Math.min(buffer.length,remaining);
+            in.readFully(buffer,0,n);writer.out.write(buffer,0,n);remaining-=n;
+        }
+        writer.written=true;return true;
+    }
     static final class Writer implements Speech.PcmSink {
         final RandomAccessFile out;
         final long start,total,in,len;

@@ -93,7 +93,7 @@ final class Render {
             if(high&&preview)fx.add(new Finish(p,p.patches));
             if(!bypass)for(int n=0;n<c.nodes.size();n++){
                 int[] settings=c.nodes.get(n);
-                if((c.disabled&(1<<n))==0&&!Arrays.equals(settings,new int[Project.COUNT]))fx.add(new Grade(settings));
+                if((c.disabled&(1<<n))==0&&!Arrays.equals(settings,new int[Project.COUNT]))fx.add(Grade.effect(settings));
             }
             if(!bypass&&!c.lut.isEmpty()&&c.amount>0)try{
                 int[] rgb=Cube.load(new java.io.File(c.lut),c.amount);
@@ -113,7 +113,7 @@ final class Render {
             if(c.style+c.skin+c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)fx.add(new Filters(c));
             if(!c.title.isEmpty())fx.add(caption(c,w,h));
             }
-            EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(preview&&ctx instanceof Editor ed?ed.deliver.preview(c):c,c.in,c.out)).setRemoveVideo(audioOnly)
+            EditedMediaItem.Builder item=new EditedMediaItem.Builder(source(preview&&ctx instanceof Editor ed?ed.deliver.preview(c):c,c.in,c.out).buildUpon().setMediaId("cut-"+index).build()).setRemoveVideo(audioOnly)
                 .setDurationUs((c.still()?c.out-c.in:c.length)*1000L)
                 .setEffects(new Effects(c.still()?Collections.emptyList():Submix.route(audio(ctx,c,p.studio.gain(c,c.gain),c.out-c.in,c.soundFade),c.bus,live),fx));
             if(c.still()||p.fps>0)item.setFrameRate(p.fps==0?30:p.fps);

@@ -343,7 +343,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 On Windows use gradlew.bat. A debug build has its own local signing identity. To create a personal release, use Android Studio's signed APK wizard or run `./gradlew assembleRelease` and sign the unsigned APK with your own persistent keystore. Keep that key private and back it up. Android requires matching signing identities for in-place updates. The signing key used for the initial personal APK is outside this repository.
 
-The unit suite covers split timing, trim boundaries, selection, reordering, serialization, frame dimensions, node independence, bypass state, V2 placement, animation, fades and effects persistence. See [iPad workflow comparison](COMPARISON.md) for limitations by task. A device smoke test is described in [TESTING.md](TESTING.md).
+The unit suite covers split timing, trim boundaries, selection, reordering, serialization, frame dimensions, node independence, bypass state, V2 placement, animation, fades and effects persistence. See [iPad workflow comparison](COMPARISON.md) for limitations by task. A device smoke test is described in [TESTING.md](../TESTING.md).
 
 ## Design references
 
@@ -352,4 +352,4 @@ The unit suite covers split timing, trim boundaries, selection, reordering, seri
 - [Casey Faris's chapter outline](https://www.youtube.com/watch?v=MCDVcQIA3UM) for the separation of media, editing, color and audio workspaces
 - [Media3 CompositionPlayer](https://developer.android.com/media/media3/transformer/compositionplayer) and [Transformer](https://developer.android.com/media/media3/transformer)
 
-Concat and CapCraft were evaluated as reference projects. PrismCut uses an independent implementation. Third-party notices are in [app/src/main/assets](app/src/main/assets).
+Concat and CapCraft were evaluated as reference projects. PrismCut uses an independent implementation. Third-party notices are in [app/src/main/assets](../../app/src/main/assets).

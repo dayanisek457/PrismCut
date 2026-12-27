@@ -33,7 +33,7 @@ final class Composite implements VideoCompositorSettings {
             Project.Clip c=l.clip;
             List<Effect> effects=new ArrayList<>();
             if(l.bridge){
-                for(int n=0;n<c.nodes.size();n++)if((c.disabled&(1<<n))==0&&!Arrays.equals(c.nodes.get(n),new int[Project.COUNT]))effects.add(new Grade(c.nodes.get(n)));
+                for(int n=0;n<c.nodes.size();n++)if((c.disabled&(1<<n))==0&&!Arrays.equals(c.nodes.get(n),new int[Project.COUNT]))effects.add(Grade.effect(c.nodes.get(n)));
                 if(c.turn!=0)effects.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
             }
             if(l.keyMode!=0)effects.add(new Cutout(l));

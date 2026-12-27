@@ -7,5 +7,5 @@ This checklist tracks publication decisions separately from successful Android b
 - [ ] Review provider requirements for attribution, production approval, rate limits and permission to include assets in exported movies.
 - [ ] Review all branches, tags, history, releases, Actions logs and artifacts, issues and attachments for private data. The tracked-file check only examines the current checkout.
 - [ ] Configure a private reporting channel, branch protections and Actions permissions. Confirm fresh-checkout CI succeeds.
-- [ ] Follow TESTING.md on hardware. Check upgrade from 0.26, recording permissions, playback, export and linked media using test accounts.
+- [ ] Follow TESTING.md on hardware. Check upgrade from the previous release, recording permissions, playback, export and linked media using test accounts.
 - [ ] Verify signing identity, checksum and installation of the downloaded APK. Preserve the signing key separately. Confirm the chosen release and project visibility with the owner.

@@ -1896,7 +1896,7 @@ public final class Editor extends Activity {
     void render(Uri to,Project source,Runnable done,int bus){render(to,source,done,bus,null);}
     void render(Uri to,Project source,Runnable done,int bus,String batchName){
         boolean linked=GifSearch.linked(source);
-        if(linked||AudioLane.needed(source)){
+        if(linked||AudioLane.needed(source)||AudioLane.photoMix(source)){
             release();preparingExport=true;showBusy(linked?"Connecting to GIPHY…":"Preparing audio…");
             String json=source.save();long ticket=generation;
             progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);
@@ -1905,8 +1905,24 @@ public final class Editor extends Activity {
                 try{
                     Project graph=linked?GifSearch.resolve(this,json):Project.load(json);
                     audioCache.prepare(this,graph,ticket);
+                    if(bus==-1&&PhotoAudio.supports(graph)){
+                        File audio=File.createTempFile("photo-mix-",".mp4",getCacheDir());
+                        try{
+                            PhotoAudio.encode(graph,audio,()->generation!=ticket,n->ui.post(()->{
+                                if(ticket==generation&&progress!=null)progress.setMessage("Mixing narration and music · "+n+"%");
+                            }));
+                            ui.post(()->{
+                                if(isDestroyed()||generation!=ticket){audio.delete();return;}
+                                preparingExport=false;hideBusy();retry=new SplitExport();retry.audio=audio;
+                                renderPass(to,graph,done,bus,batchName,Render.PICTURE_ONLY);
+                            });
+                            return;
+                        }catch(Exception failed){audio.delete();throw failed;}
+                    }
                     ui.post(()->{if(!isDestroyed()&&ticket==generation){preparingExport=false;hideBusy();renderReady(to,graph,done,bus,batchName);}});
-                }catch(Exception ex){ui.post(()->{if(!isDestroyed()&&ticket==generation){preparingExport=false;hideBusy();toast(linked?"Export stopped · Check GIPHY access":"Unable to prepare audio");preview();}});}
+                }catch(Exception ex){ui.post(()->{if(!isDestroyed()&&ticket==generation){
+                    preparingExport=false;hideBusy();error(linked?"Could not prepare linked media":"Could not prepare the audio mix",ex);preview();
+                }});}
             });return;
         }
         renderReady(to,source,done,bus,batchName);
@@ -1918,7 +1934,7 @@ public final class Editor extends Activity {
         renderPass(to,source,done,bus,batchName,bus);
     }
     void renderPass(Uri to,Project source,Runnable done,int bus,String batchName,int pass){
-        Diagnostics.operation="Video export";release();temp=null;
+        Diagnostics.operation=pass==Render.PICTURE_ONLY?"Picture encoding":pass>=0?"Audio encoding":"Video export";release();temp=null;
         try{
             final int expected=source.hdr?Hdr.validate(this,source):0;
             final byte[] tags=source.hdr&&source.metadata?Mastering.boxes(source.p3,source.nits,source.black,source.cll,source.fall):null;
@@ -1966,7 +1982,7 @@ public final class Editor extends Activity {
                         }else failed(ex);
                     }
                 }).build();
-            String stage=retry==null?(batchName==null?"Rendering":batchName):pass==4?"Recovery 1/2 · Audio":"Recovery 2/2 · Video";
+            String stage=retry==null?(batchName==null?"Rendering":batchName):pass==4?"Recovery 1/2 · Audio":"Encoding picture";
             showBusy(stage+"…");
             Transformer current=encoder;
             encoder.start(Render.graph(this,source,false,false,pass),temp.getAbsolutePath());
@@ -1974,7 +1990,7 @@ public final class Editor extends Activity {
                 public void run(){
                     if(encoder!=current||isDestroyed())return;
                     ProgressHolder state=new ProgressHolder();
-                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage(stage+"   "+state.progress+"%");
+                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage(state.progress>=100?stage+" · Finishing…":stage+"   "+state.progress+"%");
                     ui.postDelayed(this,450);
                 }
             },450);
@@ -1982,6 +1998,6 @@ public final class Editor extends Activity {
     }
     void failed(Exception e){
         if(isDestroyed())return;
-        if(encoder!=null)encoder.cancel();encoder=null;if(temp!=null)temp.delete();clearRetry();hideBusy();preview();error("Export stopped. Check audio sources and available storage.",e);
+        if(encoder!=null)encoder.cancel();encoder=null;if(temp!=null)temp.delete();clearRetry();hideBusy();preview();error("Export stopped · "+Diagnostics.operation,e);
     }
 }

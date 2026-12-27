@@ -9,6 +9,25 @@ import static studio.prismcut.Project.*;
 
 /** Linear-light exposure and white balance, perceptual contrast and three tonal color ranges. */
 final class Grade implements GlEffect {
+    // A simple exposure / white balance / saturation correction needs no custom
+    // texture round trip. Keep the full shader for masks, curves and tonal ranges.
+    static androidx.media3.common.Effect effect(int[] g){
+        for(int i=0;i<COUNT;i++)
+            if(i!=EXP&&i!=TEMP&&i!=TINT&&i!=SAT&&i!=MIX&&g[i]!=0)return new Grade(g);
+        if(g[SAT]<-10||g[SAT]>10||Math.abs(g[EXP])>16||Math.abs(g[TEMP])>4||Math.abs(g[TINT])>4)return new Grade(g);
+        float[] matrix=balanceMatrix(g);
+        return (RgbMatrix)(time,hdr)->matrix;
+    }
+    static float[] balanceMatrix(int[] g){
+        float gain=(float)Math.pow(2,g[EXP]/50.0),w=g[TEMP]*.004f,t=g[TINT]*.003f;
+        float[] gains={gain*(1+w+t*.5f),gain*(1-t),gain*(1-w+t*.5f)};
+        float mix=1-g[MIX]*.01f,sat=1+g[SAT]*.01f;
+        float[] y={.2126f,.7152f,.0722f};
+        float[] m=new float[16];m[15]=1;
+        for(int i=0;i<3;i++)for(int j=0;j<3;j++)
+            m[4*i+j]=(i==j?1-mix:0)+mix*gains[i]*((i==j?sat:0)+(1-sat)*y[i]);
+        return m;
+    }
     private final int[] values;
     Grade(int[] settings){values=settings.clone();}
     private static final String VERT="""

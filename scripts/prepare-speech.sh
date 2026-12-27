@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 mkdir -p app/libs
 fetch(){
   if [ ! -f "app/libs/$2" ]; then

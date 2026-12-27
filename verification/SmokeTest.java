@@ -8,6 +8,19 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test public void photoNarrationExport()throws Exception{
+    Editor e=Robolectric.buildActivity(Editor.class).create().get();
+    Project p=new Project();
+    Project.Clip c=new Project.Clip();c.mime="image/webp";c.uri="file:///test.webp";c.out=c.length=4000;
+    for(int i=0;i<3;i++)p.append(c);
+    Project.Clip song=new Project.Clip();song.aligned=new Project.Clip();song.mime="audio/wav";song.out=song.length=1100;
+    p.audio.add(new Bed(song,4200));Assert.assertTrue(PhotoAudio.supports(p));
+    var seq=Render.graph(e,p,false,false,Render.PICTURE_ONLY).sequences;
+    Assert.assertEquals(1,seq.size());
+    var items=seq.get(0).editedMediaItems;Assert.assertEquals(3,items.size());
+    Assert.assertNotEquals(items.get(0).mediaItem.mediaId,items.get(1).mediaItem.mediaId);
+    song.stem=1;Assert.assertFalse(PhotoAudio.supports(p));
+ }
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  public void selectStillAndReplace(){
   Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);

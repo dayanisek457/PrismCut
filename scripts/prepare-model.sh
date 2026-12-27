@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 mkdir -p app/libs app/src/main/assets
 fetch(){
   if [ ! -f "$2" ]; then
@@ -31,6 +31,6 @@ if [ ! -f app/src/main/assets/speakers.onnx ]; then
   fetch https://download.pytorch.org/torchaudio/models/conv_tasnet_base_libri2mix.pt build/models/conv_tasnet_base_libri2mix.pt ddf97d8341f616c6d8d1a4b20dd51042760392c6543e9eaac276c9f96eba0f0e
   python3 -m venv build/convert
   build/convert/bin/pip install numpy==2.2.6 onnx==1.17.0
-  build/convert/bin/python convert_speakers.py build/models/conv_tasnet_base_libri2mix.pt app/src/main/assets/speakers.onnx
+  build/convert/bin/python scripts/convert_speakers.py build/models/conv_tasnet_base_libri2mix.pt app/src/main/assets/speakers.onnx
 fi
 echo 'f46fee4d4d97ce1b9859853e640f8af0aed8bce0f63e0d90a363d0dc69f978f4  app/src/main/assets/speakers.onnx' | sha256sum -c -

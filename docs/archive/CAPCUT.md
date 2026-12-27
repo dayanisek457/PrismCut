@@ -25,4 +25,4 @@ This audit follows CapCut's [Google Play listing](https://play.google.com/store/
 
 ## Verification boundary
 
-Unit tests exercise project migration, time mapping, camera interpolation and scene selection. Android simulation tests exercise a tablet layout, drawing, touch and undo. Physical playback, encoding, touch latency, specific OEM voices and long-form performance need device checks. See [TESTING.md](TESTING.md).
+Unit tests exercise project migration, time mapping, camera interpolation and scene selection. Android simulation tests exercise a tablet layout, drawing, touch and undo. Physical playback, encoding, touch latency, specific OEM voices and long-form performance need device checks. See [TESTING.md](../TESTING.md).

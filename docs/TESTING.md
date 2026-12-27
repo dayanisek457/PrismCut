@@ -149,3 +149,9 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 2. Tap V1 then A1 next to a cut. Check Clip tools and selection. Replace from the picker, bin, stock and camera. Check the original is restored by Undo. Lock V1 and verify replacement is refused.
 3. Apply a color preset to a disabled node and a creative filter to the same still. Compare no effect, preview, export and reopened project. Test a screenshot, a night scene, and a backlit portrait. Run python3 verification/grade.py with Mesa EGL and GLES available.
 4. Export the same project in SDR and check the whole last second with audio. On a timeout check the recovery messages and verify the combined MP4, including channel placement, orientation, duration and the final frame. Cancel each pass separately and check temporary files are removed.
+
+## 0.29 · Photo export and automatic color
+
+- Use the same portrait photo three times, four seconds each. Add two titles and a short Piper take at 4.2 seconds. Play across the start and end of speech. Export SDR, check the last frame at 12 seconds and verify silence outside the take. Test cancellation while mixing and encoding.
+- Apply auto enhance on the middle shot. Compare it with both neighbours. Repeat the command and check the node count stays constant. Save, reopen and undo. Compare the rendered result with the preview.
+- Change to a processed audio clip, mixed video timeline or HDR export. Verify the normal renderer handles the project and does not discard audio effects.

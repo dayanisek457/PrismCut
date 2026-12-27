@@ -38,21 +38,21 @@ final class AutoLook {
             if(!protectLights&&!protectBlacks){
                 double lift=Math.min(96.0/mid,235.0/quantile(.99));
                 g[EXP]=limit(Math.max(0,55*Math.log(lift)/Math.log(2)),16);
-            }else if(!protectBlacks)g[MID]=limit((98-mid)*.24,10);
+            }
         }else if(mid>170&&!protectBlacks&&bright*5<visible){
             g[EXP]=limit((170-mid)*.23,10);
         }
-        if(!protectLights&&!protectBlacks&&hi-lo>35&&hi-lo<165)
-            g[CONTRAST]=limit((165-hi+lo)*.08,7);
+
         double color=chroma/count;
         if(color>10&&color<38)g[SAT]=limit((38-color)*.22,5);
-        if(neutral>count/4&&color>6&&color<50){
+        if(neutral>count/2&&color>6&&color<28&&Math.abs(warmth/neutral)<8){
             g[TEMP]=limit(-warmth/neutral*.25,4);
             g[TINT]=limit(green/neutral*.35,4);
         }
         return g;
     }
     int[] grade(AutoLook ref){
+        if(ref==null&&count<50)return new int[COUNT];
         if(count<50||ref!=null&&ref.count<50)throw new IllegalArgumentException("Too little visible detail");
         int[] g=new int[COUNT];
         if(ref==null)return enhance();
@@ -96,6 +96,10 @@ final class AutoLook {
         try{int[] pixels=new int[b.getWidth()*b.getHeight()];b.getPixels(pixels,0,b.getWidth(),0,0,b.getWidth(),b.getHeight());sample(pixels);}
         finally{b.recycle();}
     }
+    static boolean alreadyApplied(Clip c,int[] g){
+        for(int i=0;i<c.nodes.size();i++)if((c.disabled&(1<<i))==0&&Arrays.equals(c.nodes.get(i),g))return true;
+        return false;
+    }
     static void offer(Editor e){
         Project p=e.p;
         if(p.hdr||p.tracks.locks.contains(Tracks.MAIN)){e.toast("Choose an unlocked SDR project");return;}
@@ -111,16 +115,17 @@ final class AutoLook {
                 List<int[]> changes=new ArrayList<>();
                 for(Clip c:targets){
                     if(stop.get())return null;
-                    changes.add(analyze(e,c,stop).grade(reference));progress.accept(100*changes.size()/targets.size());
+                    int[] g=analyze(e,c,stop).grade(reference);
+                    changes.add(reference==null&&alreadyApplied(c,g)?new int[COUNT]:g);progress.accept(100*changes.size()/targets.size());
                 }
                 if(changes.stream().allMatch(g->Arrays.equals(g,new int[COUNT])))
                     return ()->e.toast("Already balanced · No changes");
-                return ()->e.change(()->{
+                return ()->{e.release();e.change(()->{
                     for(int i=0;i<targets.size();i++){
                         if(Arrays.equals(changes.get(i),new int[COUNT]))continue;
                         Clip c=targets.get(i);c.addNode();c.replaceGrade(changes.get(i));
                     }
-                });
+                });e.toast("Color adjusted · Undo to revert");};
             });
         });
     }

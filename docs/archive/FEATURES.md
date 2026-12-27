@@ -22,4 +22,4 @@ The references include [LumaFusion for Android](https://luma-touch.com/lumafusio
 
 ## Verification
 
-The source tests exercise edit decisions and serialization, including synthetic beat onsets, caption duck envelopes, EDL record time, trim safety, dissolve alpha and keyframe interpolation. The optional Android simulation checks UI drawing and dispatches synthetic touch sequences. A simulated test does not qualify a decoder, microphone, codec, color pipeline or physical tablet. See [the device checklist](TESTING.md).
+The source tests exercise edit decisions and serialization, including synthetic beat onsets, caption duck envelopes, EDL record time, trim safety, dissolve alpha and keyframe interpolation. The optional Android simulation checks UI drawing and dispatches synthetic touch sequences. A simulated test does not qualify a decoder, microphone, codec, color pipeline or physical tablet. See [the device checklist](../TESTING.md).
