@@ -111,6 +111,7 @@ public final class Editor extends Activity {
         prefs=getSharedPreferences("edits",MODE_PRIVATE); key=prefs.getString("current","film0");
         try{if(prefs.contains(key))p=Project.load(prefs.getString(key,""));}
         catch(Exception ex){key="film"+System.currentTimeMillis();error("Unable to reopen project",ex);}
+        audioLane=Math.max(0,p.audio.size()-1);
         pro.snap=prefs.getBoolean("snap",false);scopeMode=prefs.getInt("scope",1);
         root=box(false,BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
@@ -195,7 +196,7 @@ public final class Editor extends Activity {
         if(h<500&&!portrait&&!panel&&!pool&&!expanded){
             base=121;
         }
-        timeline.getLayoutParams().height=dp(base+(p.layers.isEmpty()?0:26)+(p.titles.isEmpty()?0:28)+(p.audio.isEmpty()?0:24));
+        timeline.getLayoutParams().height=dp(base+(p.layers.isEmpty()?0:26)+(p.titles.isEmpty()?0:28)+timeline.extraHeight());
         timeline.requestLayout();
         timeline.setVisibility(expanded||grade||page==3||h<500&&(panel||pool)?View.GONE:View.VISIBLE);
         strip.getLayoutParams().height=dp(52);
@@ -289,16 +290,18 @@ public final class Editor extends Activity {
         if(width>=900)add(top,label(p.width()+" × "+p.height(),12,MUTED),WRAP_CONTENT,40,0);
         icon(top,Mark.AGENT,"Edit with Gemini",this::agent);
         new Icon(this,top,Mark.EXPORT,"Export movie",this::export,ACCENT,false);
-        String[] pages={"Edit","Color","Audio","Deliver","Photo","Layers","Effects","Text"};
+        String[] pages={"Edit","Color","Audio","Deliver","Photo","Layers","Library","Text"};
         Mark[] marks={Mark.CUT,Mark.COLOR,Mark.AUDIO,Mark.EXPORT,Mark.PHOTO,Mark.LAYERS,Mark.FX,Mark.TEXT};
         for(int k:new int[]{0,7,5,6,2,1}){
             if(width<540&&k==1)continue;
             new Icon(this,bottom,marks[k],pages[k],()->{
+                if(k==6){library("All");return;}
                 if(page==k){home();return;}poolOpen=false;showInspector=false;studioTools=false;gotoPage(k);
             },page==k?ACTIVE:0,true);
         }
         new Icon(this,bottom,Mark.MORE,"More",this::moreTools,page==8||page==4||page==3?ACTIVE:0,true);
     }
+    void library(String group){new CreativeHub(this,group).show();}
     void moreTools(){
         type.pick("More",new String[]{"Settings","Media pool","Color grading","Photo editor","Studio tools"},i->{
             if(i==0){new PreferencesPanel(this).show();return;}
@@ -563,7 +566,7 @@ public final class Editor extends Activity {
           .setNegativeButton("Close",null).show();
     }
     void open(String id,Project go){
-        release();lane=audioLane=type.index=type.tab=0;type.captions=false;type.faces.clear();key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
+        release();lane=type.index=type.tab=0;audioLane=Math.max(0,go.audio.size()-1);type.captions=false;type.faces.clear();key=id;p=go;page=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
     }
     void pick(int kind){
         pause();
@@ -758,9 +761,9 @@ public final class Editor extends Activity {
                 if(isDestroyed())return;hideBusy();
                 if(loaded.size()!=uris.size())toast((uris.size()-loaded.size())+" unsupported or inaccessible file(s)");
                 if(loaded.isEmpty()){preview();return;}
+                if(request==16){insertAudio(loaded.get(0),p.cursor);return;}
                 snapshot();
-                if(request==16){audioLane=p.audio.size();p.audio.add(new Bed(loaded.get(0),p.cursor>=p.total()?0:p.cursor));page=2;}
-                else if(request==MUSIC){p.music=loaded.get(0);p.musicStart=0;page=2;}
+                if(request==MUSIC){p.music=loaded.get(0);p.musicStart=0;page=2;}
                 else{
                     int first=p.cuts.size();
                     for(Clip c:loaded){p.bin.add(c);p.append(c);}
@@ -1090,12 +1093,14 @@ public final class Editor extends Activity {
         }
     }
     void fxPanel(Clip c){
-        full(side,"Auto enhance & shot match",()->AutoLook.offer(this),ACTIVE);
-        full(side,"Quick styles",()->type.pick("Apply to this shot",QuickStyles.names,i->change(()->QuickStyles.apply(c,i))),BUTTON);
-        full(side,"Look  ·  "+Clip.styles[c.style]+"  ▾",()->type.pick("Creative effects",Clip.styles,i->change(()->{c.style=i;c.intensity=100;})),ACTIVE);
+        full(side,"Library  ·  "+(c.style==0?"Effects":Clip.styles[c.style]),()->library("Effects"),ACTIVE);
+        if(c.subject!=0){
+            full(side,"Background  ·  "+Cutout.names[c.subject],()->LocalTools.mask(this,null),BUTTON);
+            slider("Threshold",0,100,c.threshold,v->c.threshold=v);
+        }
         if(c.style!=0)slider("Look strength",0,100,c.intensity,v->c.intensity=v);
         if(!section("Retouch & cleanup")){texture(c);return;}
-        full(side,"Reset effects",()->change(()->{c.style=0;c.intensity=100;c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
+        full(side,"Reset effects",()->change(()->{c.style=c.subject=0;c.intensity=100;c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
         slider("Skin-tone smoothing",0,100,c.skin,v->c.skin=v);
         slider("Noise reduction",0,100,c.noise,v->c.noise=v);
         if(!c.still()){
@@ -1405,9 +1410,7 @@ public final class Editor extends Activity {
             slider("Position X",-100,100,c.panX,v->c.panX=v);slider("Position Y",-100,100,c.panY,v->c.panY=v);
         }
         if(group==1){
-        String[] looks={"Monochrome","Warm print","Cool shadows","Soft light"};
-        int[][] recipes={{0,12,-100},{3,14,7,30,4,-14,0,9,24},{0,16,-10,-14,0,-12,3,7,20,-28,28,0,0,20,-10},{9,-14,-8,8,2,12}};
-        for(int i=0;i<looks.length;i++){int k=i;full(side,looks[i],()->change(()->c.replaceGrade(Arrays.copyOf(recipes[k],COUNT))),BUTTON);}
+        full(side,"Library  ·  Color looks",()->library("Color"),ACTIVE);
         }
         LinearLayout main=box(false,0xff262626);add(dock,main,0,MATCH_PARENT,2);
         LinearLayout selector=row(main);
@@ -1526,6 +1529,36 @@ public final class Editor extends Activity {
             }).show();
     }
     int audioLane;
+    void insertAudio(Clip c,long at){insertAudio(c,at,null);}
+    void insertAudio(Clip c,long at,Clip detach){
+        if(p.current()==null||c.out<=c.in){toast("Add a shot and a playable sound first");return;}
+        if(p.tracks.locks.contains(Tracks.AUDIO)||detach!=null&&p.tracks.locks.contains(Tracks.MAIN)){
+            toast("Unlock the audio and source tracks first");preview();return;
+        }
+        long length=c.out-c.in;
+        // A stopped player can be on the very last millisecond. Back-time the sound there.
+        long start=at>=p.total()-1?Math.max(0,p.total()-length):Math.max(0,at);
+        Bed inserted=new Bed(c,start);
+        change(()->{
+            if(detach!=null)detach.gain=0;
+            audioLane=p.audio.size();p.audio.add(inserted);p.seek(start);
+            expanded=poolOpen=showInspector=studioTools=false;
+            page=narrowHeight()?0:2;panels[2]=2;
+        });
+        if(!p.audio.contains(inserted))return;
+        timeline.post(()->{if(p.audio.contains(inserted))timeline.reveal(inserted);});
+        toast("A"+(audioLane+3)+" · "+c.name+(length>p.total()-start?" · Extend the timeline to hear the end":""));
+    }
+    void selectAudio(int index){
+        if(index<0||index>=p.audio.size())return;
+        audioLane=index;panels[2]=2;poolOpen=false;seek(p.audio.get(index).at);gotoPage(2);
+        timeline.reveal(p.audio.get(index));
+    }
+    void chooseAudio(){
+        String[] names=new String[p.audio.size()];
+        for(int n=0;n<names.length;n++)names[n]="A"+(n+3)+"   "+p.audio.get(n).clip.name;
+        type.pick("Audio tracks",names,this::selectAudio);
+    }
     void trimAudio(Bed bed,int direction){
         long offset=p.cursor-bed.at;
         Clip clip=bed.clip;
@@ -1544,11 +1577,12 @@ public final class Editor extends Activity {
         int group=tabs("Clip","Music","Tracks","Mix");
         if(group==3){suite.mix();if(section("Bus routing"))Buses.panel(this,suite.group);return;}
         if(group==0){
-        if(!c.still())full(side,"Balance volume or cut silence",()->Dialogue.offer(this,c),ACTIVE);
         if(c.still())hint(side,"Photos have no clip audio. Open Music or Tracks to add sound.");
         if(!c.still())full(side,"Extract audio",()->media.capture(false),BUTTON);
         if(!c.still()){
-            full(side,"Separate two speakers",()->splitVoices(c),ACTIVE);
+            full(side,"Voice tools",()->type.pick("Clip audio",new String[]{"Enhance voice","Remove noise","Studio dialogue","Reset voice processing","Balance or cut silence","Separate two speakers"},i->{
+                if(i==4)Dialogue.offer(this,c);else if(i==5)splitVoices(c);else LocalTools.applyVoice(this,c,i);
+            }),ACTIVE);
             slider("Clip fade in/out (ms)",0,3000,c.soundFade,v->c.soundFade=v);
             slider("Clip volume (%)",0,150,c.gain,v->c.gain=v);
             full(side,c.gain==0?"Restore audio":"Mute clip",()->change(()->c.gain=c.gain==0?100:0),BUTTON);
@@ -1557,38 +1591,35 @@ public final class Editor extends Activity {
         return;
         }
         if(group==2){
-        full(side,"＋   Add audio track at playhead",()->pick(16),ACTIVE);
-        full(side,"Audio recorder  ·  Voiceover",audioRecorder::open,ACTIVE);
         LinearLayout quick=row(side);
+        button(quick,"＋ Audio",()->type.pick("Add audio",new String[]{"Import file","Sound library","Find beats"},i->{
+            if(i==0)pick(16);else if(i==1)media.sounds();else pro.beats();
+        }),ACTIVE,1);
+        button(quick,"Record",audioRecorder::open,BUTTON,1);
         button(quick,"Narrate",()->NeuralVoice.compose(this),BUTTON,1);
-        button(quick,"Sounds",media::sounds,BUTTON,1);
-        button(quick,"Beats",pro::beats,BUTTON,1);
 
         if(!p.audio.isEmpty()){
             audioLane=Math.max(0,Math.min(p.audio.size()-1,audioLane));
             Bed activeBed=p.audio.get(audioLane);
-            full(side,"A"+(audioLane+3)+"   "+activeBed.clip.name+"    ▾",()->{
-                String[] names=new String[p.audio.size()];
-                for(int n=0;n<names.length;n++)names[n]="A"+(n+3)+"   "+p.audio.get(n).clip.name;
-                type.pick("Select soundtrack lane",names,n->{audioLane=n;inspector(false);timeline.invalidate();});
-            },ACTIVE);
+            full(side,"A"+(audioLane+3)+"   "+activeBed.clip.name+"    ▾",this::chooseAudio,ACTIVE);
             LinearLayout actions=row(side);
             icon(actions,Mark.TRIM_IN,"Trim audio start",()->trimAudio(activeBed,-1));
             icon(actions,Mark.SPLIT,"Split audio",()->trimAudio(activeBed,0));
             icon(actions,Mark.TRIM_OUT,"Trim audio end",()->trimAudio(activeBed,1));
-            icon(actions,Mark.COPY,"Duplicate audio here",()->change(()->{audioLane=p.audio.size();p.audio.add(new Bed(activeBed.clip.copy(),Math.min(p.total()-1,p.cursor)));}));
+            icon(actions,Mark.COPY,"Duplicate audio here",()->insertAudio(activeBed.clip.copy(),p.cursor));
             icon(actions,Mark.DELETE,"Delete audio",()->change(()->p.audio.remove(activeBed)));
         }
         for(int i=0;i<p.audio.size();i++){
             if(i!=audioLane)continue;
             Bed bed=p.audio.get(i);Clip song=bed.clip;
-            header(side,"A"+(i+3)+"    "+song.name);
-            full(side,"Go to "+Timeline.time(bed.at),()->seek(bed.at),BUTTON);
-            full(side,"Move to playhead",()->change(()->bed.at=Math.min(p.cursor,p.total()-1)),BUTTON);
+            LinearLayout position=row(side);
+            button(position,"Go to start",()->seek(bed.at),BUTTON,1);
+            button(position,"Move here",()->change(()->bed.at=Math.min(p.cursor,p.total()-1)),BUTTON,1);
+            full(side,"Voice tools",()->type.pick(song.name,LocalTools.voiceNames,k->LocalTools.applyVoice(this,song,k)),BUTTON);
             slider("Level (%)",0,150,song.gain,v->song.gain=v);
             slider("Fade (ms)",0,5000,song.soundFade,v->song.soundFade=v);
             channel(song,"A"+(i+3));
-            full(side,"Remove track",()->change(()->p.audio.remove(bed)),BUTTON);
+
         }
         return;
         }

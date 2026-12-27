@@ -2,11 +2,23 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.21.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.22.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.21.0
+## Installing PrismCut 0.22.0
 
-Install over the signed 0.20.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.21.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.22.0
+
+- **Narration on the timeline**. Narrate from Audio → Tracks or use Create narration on a text layer. New sounds get a selected teal A3 or higher clip. Drag the clip to move it, tap it for controls, or tap the track number to choose another lane. The editor shows one to three extra lanes depending on screen height. It zooms in for brief sounds. Compact landscape returns to the timeline after insertion.
+- **Timing**. Narration starts at the playhead or the selected title's start. At the final millisecond, the editor backs up to fit the sound. Audio extending beyond the visual timeline is retained but only plays and exports up to the end of the picture. Move it earlier or extend the picture for the full recording.
+- **Library** replaces Effects in the navigation bar. Search within the selected category or choose All. Hold a card to save or unsave it. Select Adjust effects for the detailed controls. Cards apply to the current shot, with Undo available. Presets replace shot effects. Color looks replace the active grade node. Transitions affect the entrance and exit of a shot. Use Edit to adjust duration.
+- **200 entries** across tools, presets, editable titles, effects, stickers, transitions, animations, sounds and grades. Seven templates insert two editable text layers together. Single-title styles apply to the selection in Text and create a new title elsewhere. Stickers include 12 animated badges and 72 device emoji. Text animations apply to titles, stickers or captions. Camera animations use the start and end framing of a shot and leave existing keyframes intact.
+- **Background remover** runs the bundled DeepLab model for supported subject classes, or keys green or blue. Overlays reveal lower layers. Main shots use a black, white, green or soft-focus backdrop. Cutouts work in SDR. The mask keeps matching subjects as a group and can miss fine edges. Preview can be slow.
+- **Image enhancer** samples a photo or video to add an automatic grade, sharpening and noise reduction. This uses a free color node. Upscale frame 4× is a separate still operation.
+- **Voice tools** work on the main clip, music or additional audio. Enhance voice applies dialogue focus, EQ and compression. Remove noise uses DTLN speech separation (mono speech at 16 kHz, source at least 16 kHz). Studio dialogue combines them. Reset clears speech processing and EQ. Speech separation can suppress music and affect voice timbre.
+- **Extract audio** detaches a normal-speed video shot's audio onto the timeline and mutes the shot as one undoable edit. The audio references the source video, so keep that file accessible.
+- The five featured tools run on the device without API keys or a subscription. Optional Piper voices and enhanced transcription models still require initial downloads.
 
 ## New in 0.21.0
 

@@ -1,0 +1,339 @@
+package studio.prismcut;
+import android.app.*;
+
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import studio.prismcut.Icon.Mark;
+import studio.prismcut.Project.Clip;
+import static studio.prismcut.Editor.*;
+import static studio.prismcut.LibraryPacks.*;
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+
+
+/** A single offline catalog. Cards execute the editor's undoable operations. */
+final class CreativeHub {
+    static final String[] groups={"All","Saved","Tools","Presets","Templates","Effects","Stickers","Transitions","Animations","Sounds","Color"};
+    static final String[] grades={"Monochrome","Warm print","Cool shadows","Soft light","Golden hour","Alpine","Dusk","High key"};
+    static final int[][] recipes={{0,12,-100},{3,14,7,30,4,-14,0,9,24},{0,16,-10,-14,0,-12,3,7,20,-28,28,0,0,20,-10},
+        {9,-14,-8,8,2,12},{5,12,16,24,5,-8,0,6,12},{3,20,7,-24,-4,-8,2,4,8},{-15,16,-6,-16,13,-12,1,3,32},{18,-7,4,3,0,10,5}};
+    static final String[] stickers={
+        "✨ Sparkle","🔥 Fire","❤️ Heart","🎬 Movie","✈️ Plane","💬 Chat","✅ Check","🎵 Music","⚡ Lightning","🎉 Party","⭐ Star","➜ Arrow",
+        "📍 Location","🌍 Earth","🗺️ Map","🚀 Rocket","🚆 Train","🏔️ Mountain","🏝️ Island","🌅 Sunset","🌊 Wave","☀️ Sun","🌙 Moon","🌈 Rainbow",
+        "😂 Laugh","😍 Love","🥹 Moved","🤯 Mind blown","😎 Cool","😱 Shock","🙃 Upside down","🤔 Think","🥳 Celebrate","😭 Cry","👀 Eyes","💀 Skull",
+        "👇 Down","👆 Up","👉 Right","👈 Left","👍 Like","👏 Clap","🤝 Handshake","🙌 Cheers","💪 Strong","✌️ Peace","🫶 Hands","👋 Hello",
+        "🔔 Bell","📸 Camera","🎙️ Microphone","🎧 Headphones","🎮 Gaming","💡 Idea","🏆 Trophy","⏱️ Timer","💥 Boom","💯 Perfect","❌ Cross","⚠️ Warning",
+        "🐶 Dog","🐱 Cat","🦋 Butterfly","🌻 Flower","🌿 Leaf","🍀 Luck","❄️ Snow","🪐 Planet","☕ Coffee","🍕 Pizza","🍿 Popcorn","🎂 Cake"};
+    final Editor e;
+    final ArrayList<Card> all=new ArrayList<>(),shown=new ArrayList<>();
+    final Set<String> saved;
+
+    final boolean applyStyle;
+    int group;
+    Dialog dialog;
+    GridView grid;
+    EditText query;
+    TextView count;
+    LinearLayout tabs;
+    final class Card {
+        String group,name,terms,glyph="",id;
+        Mark mark;
+        Runnable action;
+        int style=-1,badge=-1,pair=-1,camera=-1,transition=-2,motion=-1;
+        Card(String category,String title,String tags,Mark icon,Runnable task){
+            group=category;name=title;id=category+"/"+name;mark=icon;action=task;
+            terms=(category+" "+title+" "+tags).toLowerCase(Locale.ROOT);
+        }
+    }
+    Card add(String g,String name,String tags,Mark mark,Runnable task){
+        Card card=new Card(g,name,tags,mark,task);all.add(card);return card;
+    }
+    void tool(String title,String tags,Mark icon,Runnable task){add("Tools",title,tags,icon,task);}
+    CreativeHub(Editor e,String entry){
+        this.e=e;group=Math.max(0,Arrays.asList(groups).indexOf(entry));
+        applyStyle=e.page==7&&e.type.current()!=null;
+        saved=new HashSet<>(e.prefs.getStringSet("library.saved",Collections.emptySet()));
+        populate();
+    }
+    void populate(){
+        tool("Background remover","cutout remove background key green screen person",Mark.LAYERS,()->LocalTools.background(e));
+        tool("Image enhancer","enhance photo video detail contrast denoise",Mark.FX,()->LocalTools.enhance(e));
+        for(int i=0;i<LocalTools.voiceNames.length;i++){
+            int k=i;tool(LocalTools.voiceNames[i],"audio speech isolate denoise cleaner",Mark.AUDIO,()->LocalTools.chooseVoice(e,k));
+        }
+        tool("Extract audio","from video detach separate sound",Mark.CUT,()->e.media.capture(false));
+        tool("Adjust effects","strength texture blur mosaic sharpen retouch",Mark.PANEL,()->e.gotoPage(6));
+        tool("Narrate","text to speech piper voiceover",Mark.AUDIO,()->NeuralVoice.compose(e));
+        tool("Record audio","mic voiceover",Mark.AUDIO,e.audioRecorder::open);
+        tool("Auto captions","subtitles transcribe",Mark.TEXT,()->{e.type.captions=true;e.type.tab=0;e.gotoPage(7);});
+        tool("Balance & cut silence","volume remove pauses",Mark.PRECISION,()->video(()->Dialogue.offer(e,e.p.current())));
+        tool("Match color","auto grade scene",Mark.COLOR,()->AutoLook.offer(e));
+        tool("Auto reframe","track subject",Mark.COMPARE,()->video(()->Reframe.choose(e,e.p.current())));
+        tool("Freeze frame","hold photo",Mark.PHOTO,()->e.media.capture(true));
+        tool("Upscale frame 4×","enlarge photo esrgan",Mark.MEDIA,()->e.captureFrame(1));
+        tool("Find beats","music markers sync",Mark.AUDIO,e.pro::beats);
+        for(int i=0;i<QuickStyles.names.length;i++){
+            int k=i;add("Presets",QuickStyles.names[i],"quick styles filter",Mark.FX,()->shot(()->QuickStyles.apply(e.p.current(),k)));
+        }
+        for(int i=0;i<sets.length;i++){
+            int k=i;add("Templates",sets[k],"two layer title intro outro",Mark.TEXT,()->create(e,k)).pair=k;
+        }
+        for(int i=0;i<Title.styles.length;i++){
+            int k=i;add("Templates",Title.styles[i],"titles text captions",Mark.TEXT,()->template(k)).style=i;
+        }
+        for(int i=0;i<Clip.styles.length;i++){
+            int k=i;add("Effects",i==0?"Clear look":Clip.styles[i],"look filter",Mark.FX,()->shot(()->{
+                Clip c=e.p.current();c.style=k;c.intensity=100;
+            }));
+        }
+        for(int i=0;i<badges.length;i++){
+            int k=i;add("Stickers",badges[k],"label badge",Mark.TEXT,()->{
+                if(!LocalTools.editable(e,Tracks.TEXT))return;
+                long at=e.type.startTime();e.type.place(badge(k,at,e.type.endTime(at)));
+            }).badge=k;
+        }
+        for(String s:stickers){
+            int pos=s.indexOf(' ');String emoji=s.substring(0,pos);
+            add("Stickers",s.substring(pos+1),"emoji "+emoji,Mark.TEXT,()->{
+                if(LocalTools.editable(e,Tracks.TEXT))e.type.add(emoji,6);
+            }).glyph=emoji;
+        }
+        for(int i=-1;i<Clip.transitions.length;i++){
+            int k=i;add("Transitions",k<0?"No transition":Clip.transitions[k],"clip entrance exit fade",Mark.COMPARE,()->shot(()->{
+                Clip c=e.p.current();c.transition=Math.max(0,k);
+                c.fade=k<0?0:c.fade>0?c.fade:new int[]{150,250,350,500,1000}[e.prefs.getInt("edgeLength",2)];
+            })).transition=i;
+        }
+        for(int i=0;i<cameras.length;i++){
+            int k=i;add("Animations",cameras[k],"camera motion video clip photo",Mark.PHOTO,()->{
+                Clip c=e.p.current();
+                if(!c.keys.points.isEmpty()){e.toast("This clip uses framing keyframes. Clear them first in Motion.");return;}
+                shot(()->camera(c,k));
+            }).camera=i;
+        }
+        for(int i=0;i<Title.moves.length;i++){
+            int k=i;add("Animations",Title.moves[i],"motion title text sticker captions in out",Mark.KEY,()->motion(k)).motion=i;
+        }
+        for(int i=0;i<MediaTools.sounds.length;i++){
+            int k=i;add("Sounds",MediaTools.sounds[i],"audio sfx",Mark.AUDIO,()->e.media.sound(k));
+        }
+        for(int i=0;i<grades.length;i++){
+            int k=i;add("Color",grades[k],"grade filter looks",Mark.COLOR,()->shot(()->e.p.current().replaceGrade(Arrays.copyOf(recipes[k],Project.COUNT))));
+        }
+    }
+    void video(Runnable r){if(e.p.current().still())e.toast("Select a video first");else r.run();}
+    void shot(Runnable r){if(LocalTools.editable(e,Tracks.MAIN))e.change(r);}
+    void template(int k){
+        if(!LocalTools.editable(e,Tracks.TEXT))return;
+        if(applyStyle){
+            Title t=e.type.current();e.type.amend(()->t.preset(k));return;
+        }
+        EditText text=new EditText(e);text.setHint("Your title");text.setMaxLines(5);
+        text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(600)});
+        new AlertDialog.Builder(e).setTitle(Title.styles[k]).setView(text).setNegativeButton("Cancel",null)
+            .setPositiveButton("Add title",(d,i)->{
+                String s=text.getText().toString().trim();if(!s.isEmpty())e.type.add(s,k);else e.toast("Enter a title first");
+            }).show();
+    }
+    void motion(int k){
+        if(!LocalTools.editable(e,Tracks.TEXT))return;
+        if(e.page!=7){
+            e.type.captions=false;
+            int match=-1;
+            for(int i=0;i<e.p.titles.size();i++)if(e.p.titles.get(i).visible(e.p.cursor))match=i;
+            if(match<0){e.toast("Select a title, sticker or captions in Text first");return;}
+            e.type.index=match;
+        }
+        Title t=e.type.current();if(t==null){e.toast("Add a title or sticker first");return;}
+        String target=e.type.captions?"Captions":t.text;
+        e.type.pick(Title.moves[k]+" · "+target.substring(0,Math.min(24,target.length())),new String[]{"Entrance","Exit","Both"},i->{
+            e.change(()->{if(i!=1)t.enter=k;if(i!=0)t.exit=k;e.type.tab=2;e.page=7;e.expanded=false;});
+        });
+    }
+    void filter(String s){
+        String[] parts=s.trim().toLowerCase(Locale.ROOT).split("\\s+");shown.clear();
+        outer:for(Card card:all){
+            if(group==1&&!saved.contains(card.id)||group>1&&!groups[group].equals(card.group))continue;
+            for(String part:parts)if(!card.terms.contains(part))continue outer;
+            shown.add(card);
+        }
+        if(grid!=null){
+            count.setText(shown.isEmpty()?(group==1?"Hold a card to save it":"No matches · Try All or clear the search"):
+                shown.size()+" items   ·   Hold to "+(group==1?"unsave":"save"));
+            ((BaseAdapter)grid.getAdapter()).notifyDataSetChanged();grid.setSelection(0);
+        }
+    }
+    void select(int k){
+        group=k;
+        for(int i=0;i<tabs.getChildCount();i++){
+            TextView v=(TextView)tabs.getChildAt(i);v.setTextColor(i==k?ACCENT:TEXT);v.setSelected(i==k);
+        }
+        filter(query.getText().toString());
+    }
+    void favorite(Card card){
+        if(!saved.remove(card.id))saved.add(card.id);
+        e.prefs.edit().putStringSet("library.saved",new HashSet<>(saved)).apply();
+        if(group==1)filter(query.getText().toString());else grid.invalidateViews();
+        e.toast(saved.contains(card.id)?"Saved · "+card.name:"Removed from Saved");
+    }
+    void launch(Card card){
+        if(e.p.current()==null){e.toast("Add a photo or video first");return;}
+        if(e.p.hdr&&!card.group.equals("Tools")&&!card.group.equals("Sounds")){e.toast("Switch to SDR to apply this item");return;}
+        dialog.dismiss();card.action.run();
+    }
+    void resize(){
+        android.content.res.Configuration cfg=e.getResources().getConfiguration();
+        dialog.getWindow().setLayout(e.dp(Math.min(850,cfg.screenWidthDp)),e.dp(Math.min(760,cfg.screenHeightDp)));
+    }
+    void show(){
+        e.pause();
+
+        dialog=new Dialog(e,android.R.style.Theme_Material_NoActionBar);
+        LinearLayout body=e.box(false,BG);int pad=e.dp(12);body.setPadding(pad,pad/2,pad,pad);
+        LinearLayout head=e.row(body);
+        e.add(head,e.label("Library",20,TEXT),0,44,1);
+        e.button(head,"Done",dialog::dismiss,ACTIVE,0);
+        query=new EditText(e);query.setHint("Search tools, looks, stickers…");query.setHintTextColor(MUTED);
+        query.setSingleLine();query.setTextSize(15);query.setTextColor(TEXT);query.setPadding(pad,0,pad,0);
+        GradientDrawable field=new GradientDrawable();field.setCornerRadius(pad);field.setColor(PANEL);query.setBackground(field);
+        e.add(body,query,MATCH_PARENT,44,0);
+        HorizontalScrollView rail=new HorizontalScrollView(e);tabs=e.box(true,BG);rail.addView(tabs);
+        e.add(body,rail,MATCH_PARENT,50,0);
+        for(int i=0;i<groups.length;i++){
+            int k=i;e.button(tabs,groups[i],()->select(k),PANEL,0);
+        }
+        count=e.label("",12,MUTED);e.add(body,count,MATCH_PARENT,24,0);
+        grid=new GridView(e);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(e.dp(128));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(e.dp(8));grid.setVerticalSpacing(e.dp(8));
+        grid.setAdapter(new BaseAdapter(){
+            public int getCount(){return shown.size();}
+            public Card getItem(int i){return shown.get(i);}
+            public long getItemId(int i){return i;}
+            public View getView(int i,View recycled,ViewGroup parent){
+                Tile tile=recycled instanceof Tile?(Tile)recycled:new Tile();tile.bind(getItem(i));return tile;
+            }
+        });
+        e.add(body,grid,MATCH_PARENT,0,1);
+        grid.setOnItemClickListener((parent,v,i,id)->launch(shown.get(i)));
+        grid.setOnItemLongClickListener((parent,v,i,id)->{favorite(shown.get(i));return true;});
+        select(group);
+        query.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){filter(s.toString());}
+            public void afterTextChanged(Editable s){}
+        });
+        query.setOnEditorActionListener((v,id,event)->{grid.requestFocus();((android.view.inputmethod.InputMethodManager)e.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(),0);return true;});
+        dialog.setContentView(body);Window window=dialog.getWindow();
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        window.setBackgroundDrawable(new ColorDrawable(BG));
+        View.OnLayoutChangeListener resizeListener=(v,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l!=or-ol||b-t!=ob-ot)resize();
+        };
+        e.root.addOnLayoutChangeListener(resizeListener);
+        dialog.setOnDismissListener(d->e.root.removeOnLayoutChangeListener(resizeListener));
+        dialog.show();resize();
+        rail.post(()->rail.scrollTo(Math.max(0,tabs.getChildAt(group).getLeft()-pad),0));
+    }
+    final long opened=android.os.SystemClock.uptimeMillis();
+    final class Tile extends LinearLayout {
+        final TextView label,kind;
+        Card card;
+        final View art;
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Title sample,second;
+        Tile(){
+            super(e);setOrientation(VERTICAL);
+            GradientDrawable shape=new GradientDrawable();shape.setColor(PANEL);shape.setCornerRadius(e.dp(10));setBackground(shape);
+            art=new View(e){protected void onDraw(Canvas c){drawArt(c,getWidth(),getHeight());}};
+            e.add(this,art,MATCH_PARENT,46,0);
+            label=e.label("",14,TEXT);label.setSingleLine(false);label.setMaxLines(2);label.setGravity(Gravity.CENTER);
+            label.setPadding(e.dp(4),0,e.dp(4),0);e.add(this,label,MATCH_PARENT,39,0);
+            kind=e.label("",11,MUTED);kind.setHorizontallyScrolling(false);kind.setGravity(Gravity.CENTER);e.add(this,kind,MATCH_PARENT,22,0);
+        }
+        void bind(Card item){
+            card=item;label.setText(item.name);boolean star=saved.contains(item.id);
+            String category=item.pair>=0?"Two layers":item.style>=0?(applyStyle?"Style selection":"New title"):
+                item.group.equals("Animations")?(item.mark==Mark.PHOTO?"Clip motion":"Text / sticker"):item.group;
+            kind.setText((star?"★  ":"")+category);kind.setTextColor(star?ACCENT:MUTED);
+            setContentDescription(item.name+", "+item.group+(star?", saved":""));
+            sample=second=null;
+            if(item.motion>=0){
+                sample=new Title("Aa",0,2000);sample.enter=sample.exit=item.motion;sample.ms=700;sample.size=48;
+            }else if(item.badge>=0){
+                sample=badge(item.badge,0,2000);sample.size=32;
+            }else if(item.pair>=0){
+                Title[] layers=pair(item.pair,"Title","Subtitle",0,2000);
+                sample=layers[0];second=layers[1];sample.size=sample.endSize=27;sample.y=sample.endY=32;
+                second.y=75;second.size=17;
+            }else if(item.style>=0){
+                sample=new Title("Aa",0,2000).preset(item.style);sample.x=sample.endX=50;sample.y=sample.endY=50;
+                sample.size=sample.endSize=48;sample.align=1;
+            }
+            art.invalidate();
+        }
+        void drawArt(Canvas canvas,int w,int h){
+            if(card==null)return;
+            if(sample!=null){
+                long frame=1000;
+                if(card.motion>0&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+                    frame=(android.os.SystemClock.uptimeMillis()-opened)%2000;art.postInvalidateDelayed(50);
+                }
+                Captions.draw(canvas,sample,frame,e.type.faces,w,h);
+                if(second!=null)Captions.draw(canvas,second,1000,e.type.faces,w,h);
+                return;
+            }
+            paint.setStyle(Paint.Style.FILL);paint.setColor(TEXT);paint.setTextAlign(Paint.Align.CENTER);
+            if(!card.glyph.isEmpty()){paint.setTextSize(e.dp(27));canvas.drawText(card.glyph,w/2f,h*.8f,paint);return;}
+            if(card.camera>=0||card.transition>=-1){
+                canvas.save();canvas.translate(w*.5f,h*.52f);
+                float unit=h*.45f;
+                canvas.scale(unit,unit);canvas.clipRect(-1.6f,-.95f,1.6f,.95f);
+                float t=.5f;
+                if(android.animation.ValueAnimator.areAnimatorsEnabled()&&(card.camera>=0||card.transition>=0)){
+                    t=((android.os.SystemClock.uptimeMillis()-opened)%2400)/2400f;
+                    art.postInvalidateDelayed(50);
+                }
+                int alpha=255;
+                if(card.camera>=0){
+                    int[] pose=poses[card.camera];float f=t*t*(3-2*t);
+                    canvas.translate(1.6f*(pose[1]+(pose[4]-pose[1])*f)/100,(pose[2]+(pose[5]-pose[2])*f)/100);
+                    float z=(pose[0]+(pose[3]-pose[0])*f)/100;canvas.scale(z,z);
+                }else if(card.transition>=0){
+                    float a=Math.min(1,Math.min(t,1-t)*3),delta=(t<.5f?1:-1)*(1-a)*(1-a);
+                    if(card.transition==1)canvas.drawColor(Color.WHITE);
+                    alpha=(int)(255*a);float zoom=1;
+                    switch(card.transition){
+                        case 2,5->{canvas.translate((card.transition==2?1:-1)*3.2f*delta,0);alpha=255;}
+                        case 3,6->{canvas.translate(0,(card.transition==3?1:-1)*2*delta);alpha=255;}
+                        case 4->zoom+=.6f*Math.abs(delta);
+                        case 7->{canvas.rotate(-110*delta);zoom+=.7f*Math.abs(delta);}
+                        case 8->zoom-=.8f*Math.abs(delta);
+                        case 9->canvas.scale(1-.98f*Math.abs(delta),1);
+                        case 10->{canvas.rotate(18*delta);canvas.translate(1.6f*delta,0);}
+                        case 11->{canvas.translate(3.2f*delta,2*delta);alpha=255;}
+                        case 12->zoom+=.35f*(float)Math.sin(5*Math.abs(delta));
+                    }
+                    canvas.scale(zoom,zoom);
+                }
+                paint.setColor(0xff645797);paint.setAlpha(alpha);canvas.drawRect(-1.6f,-1,1.6f,1,paint);
+                paint.setColor(0xffffb16e);paint.setAlpha(alpha);canvas.drawCircle(.55f,-.24f,.37f,paint);
+                paint.setColor(0xff383776);paint.setAlpha(alpha);canvas.drawOval(-1.6f,.02f,1.54f,1.9f,paint);
+                paint.setColor(0xff80dac3);paint.setAlpha(alpha);canvas.drawRect(-1.6f,.58f,1.6f,1,paint);
+                canvas.restore();return;
+            }
+            int tint=switch(card.group){
+                case "Effects","Presets","Color"->0xffffbc90;
+                case "Transitions","Animations"->0xffc7b2fc;
+                case "Sounds"->0xff83c7ff;
+                default->ACCENT;
+            };
+            paint.setColor(tint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f);
+            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+            canvas.save();canvas.translate(w*.5f-h*.27f,h*.28f);canvas.scale(h*.54f/24,h*.54f/24);
+            canvas.drawPath(card.mark.path,paint);canvas.restore();
+        }
+    }
+}

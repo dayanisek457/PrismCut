@@ -86,10 +86,18 @@ final class TypePanel {
                 if(original!=null)amend(()->original.text=s);else add(s,e.prefs.getInt("template",0));
             }).show();
     }
+    long startTime(){return e.p.cursor>=e.p.total()-1?e.p.start(e.p.selected):e.p.cursor;}
+    long endTime(long at){return Math.min(e.p.total(),at+new int[]{1000,2000,3000,5000,10000}[e.prefs.getInt("titleLength",2)]);}
     void add(String s,int preset){
-        long at=e.p.cursor>=e.p.total()?e.p.start(e.p.selected):e.p.cursor;
-        Title t=new Title(s,at,Math.min(e.p.total(),at+new int[]{1000,2000,3000,5000,10000}[e.prefs.getInt("titleLength",2)])).preset(preset);
-        e.change(()->{e.p.seek(at);index=e.p.titles.size();e.p.titles.add(t);captions=false;tab=0;e.page=7;e.expanded=false;});
+        long at=startTime();place(new Title(s,at,endTime(at)).preset(preset));
+    }
+    void place(Title... layers){
+        Title t=layers[0];
+        e.change(()->{
+            long preview=0;for(Title layer:layers)if(layer.enter!=0)preview=Math.max(preview,layer.start-t.start+layer.ms);
+            e.p.seek(t.start+Math.min(t.duration()/2,preview));
+            index=e.p.titles.size();Collections.addAll(e.p.titles,layers);captions=false;tab=0;e.page=7;e.expanded=false;
+        });
     }
     void pick(String title,String[] names,IntConsumer run){
         e.pause();new AlertDialog.Builder(e).setTitle(title).setItems(names,(d,i)->run.accept(i)).show();
@@ -102,8 +110,7 @@ final class TypePanel {
     void panel(){
         LinearLayout l=e.side,r=e.row(l);
         e.button(r,"＋ Text",()->edit(null),ACCENT,1);
-        String[] stickers={"✨","🔥","❤️","🎬","✈️","💬","✅","🎵","⚡","🎉","⭐","➜"};
-        e.button(r,"Sticker",()->pick("Stickers",stickers,k->add(stickers[k],6)),BUTTON,1);
+        e.button(r,"Sticker",()->e.library("Stickers"),BUTTON,1);
         e.button(r,"Captions",()->{captions=!captions;e.inspector(true);e.timeline.invalidate();},captions?ACTIVE:BUTTON,1).setPadding(0,0,0,0);
         Title t=current();
         if(captions){
@@ -185,7 +192,7 @@ final class TypePanel {
     void style(Title t){
         e.full(e.side,t.file.contains("/GoogleFonts/")?"Google Fonts  ·  "+new File(t.file).getName().replace(".ttf",""):"Search Google Fonts",()->new FontShelf(e,t).show(),ACTIVE);
         LinearLayout l=e.side,r=e.row(l);
-        e.button(r,"Templates",()->pick("Apply a style",Title.styles,i->amend(()->t.preset(i))),BUTTON,1);
+        e.button(r,"Templates",()->e.library("Templates"),BUTTON,1);
         e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":"Custom  ▾",()->pick("Font family",Title.fonts,i->amend(()->{t.font=i;t.file="";})),BUTTON,1);
         e.icon(r,Mark.PLUS,"Import TTF or OTF",()->e.pick(19));
         r=e.row(l);

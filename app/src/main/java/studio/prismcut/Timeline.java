@@ -107,6 +107,53 @@ final class Timeline extends View {
         }
         invalidate();
     }
+    int rows(){
+        int h=getResources().getConfiguration().screenHeightDp;
+        return Math.min(host.p.audio.size(),h<500?1:h<750?2:3);
+    }
+    int extraHeight(){return rows()*30-(host.p.music==null?23:0);}
+    float audioTop(){return getHeight()-(6+30*rows())*d;}
+    int activeLane(){return Math.max(0,Math.min(host.audioLane,host.p.audio.size()-1));}
+    int firstLane(){return Math.max(0,Math.min(activeLane()-rows()/2,host.p.audio.size()-rows()));}
+    void reveal(Bed b){
+        long length=Math.max(1,Math.min(host.p.total()-b.at,b.clip.out-b.clip.in));
+        zoom=Math.min(128,Math.max(zoom,host.p.total()*.24f/length));
+        scroll=b.at*scale()-viewWidth()*.13f;clamp();invalidate();
+    }
+    Bed dragging;
+    int pressedLane;
+    boolean audioMoved;
+    boolean audioTouch(MotionEvent event,float px){
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            dragging=null;audioMoved=false;
+            int row=(int)Math.floor((event.getY()-audioTop())/(30*d));
+            if(row<0||row>=rows())return false;
+            pressedLane=firstLane()+row;
+            Bed b=host.p.audio.get(pressedLane);
+            if(px>=52*d&&(px<x(b.at)-3*d||px>Math.max(x(b.at)+10*d,x(b.at+b.clip.out-b.clip.in))))return false;
+            dragging=b;initialX=px;originalAt=proposed=b.at;host.pause();
+        }
+        if(dragging==null)return false;
+        if(action==MotionEvent.ACTION_MOVE&&initialX>=52*d&&!host.p.tracks.locks.contains(Tracks.AUDIO)
+            &&(audioMoved||Math.abs(px-initialX)>5*d)){
+            audioMoved=true;
+            long next=originalAt+Math.round((px-initialX)/scale());
+            if(host.pro.snap&&Math.abs(next-host.p.cursor)*scale()<8*d)next=host.p.cursor;
+            proposed=Math.max(0,Math.min(host.p.total()-1,next));invalidate();
+        }
+        if(action==MotionEvent.ACTION_CANCEL){dragging=null;invalidate();}
+        if(action==MotionEvent.ACTION_UP){
+            Bed item=dragging;dragging=null;
+            if(!host.p.audio.contains(item))return true;
+            if(initialX<52*d)host.chooseAudio();
+            else if(audioMoved){
+                host.audioLane=pressedLane;
+                host.change(()->{item.at=proposed;host.p.seek(proposed);});
+            }else host.selectAudio(pressedLane);
+        }
+        return true;
+    }
     void rect(Canvas canvas,int color,float l,float t,float r,float b){
         brush.setColor(color);canvas.drawRect(l,t,r,b,brush);
     }
@@ -120,7 +167,7 @@ final class Timeline extends View {
         Project p=host.p;
         int w=getWidth(), h=getHeight();
         canvas.drawColor(0xff191919);
-        float start=52*d,bottom=h-6*d-(p.audio.isEmpty()?0:24*d),audio=bottom-23*d,video=audio-23*d,top=43*d;
+        float start=52*d,bottom=audioTop(),audio=bottom-(p.music==null?0:23*d),video=audio-23*d,top=43*d;
         if(!p.layers.isEmpty()){
             label(canvas,"V"+(host.lane+2),14*d,60*d,0xffd9b2ef);
             canvas.save();canvas.clipRect(start,top,w-7*d,top+25*d);
@@ -159,8 +206,13 @@ final class Timeline extends View {
         label(canvas,"＋",19*d,25*d,Editor.ACCENT);
         label(canvas,"V1",14*d,(top+video)/2+4*d,0xffa0c4ff);
         label(canvas,"A1",14*d,video+15*d,0xff89dfc4);
-        if(!p.audio.isEmpty())label(canvas,"A"+(Math.min(host.audioLane,p.audio.size()-1)+3),14*d,bottom+16*d,0xff86eedf);
-        label(canvas,"A2",14*d,audio+15*d,0xffc7afff);
+        for(int row=0;row<rows();row++){
+            int lane=firstLane()+row;
+            float y=bottom+30*d*row;
+            if(lane==activeLane())rect(canvas,Editor.ACTIVE,0,y,51*d,y+29*d);
+            label(canvas,"A"+(lane+3)+(p.audio.size()>rows()?" ▾":""),8*d,y+19*d,0xff86eedf);
+        }
+        if(p.music!=null)label(canvas,"A2",14*d,audio+15*d,0xffc7afff);
         rect(canvas,0xff282e38,start,5*d,w-8*d,19*d);
         if(p.cuts.isEmpty()){label(canvas,"Import a video or photo to start a timeline",start+12*d,(top+video)/2+4*d,Editor.MUTED);return;}
         canvas.save();canvas.clipRect(start,0,w-7*d,h);
@@ -208,13 +260,17 @@ final class Timeline extends View {
             }
             canvas.restore();
         }
-        if(!p.audio.isEmpty()){
-            int lane=Math.max(0,Math.min(host.audioLane,p.audio.size()-1));
+        for(int row=0;row<rows();row++){
+            int lane=firstLane()+row;
             Bed sound=p.audio.get(lane);
-            float a=x(sound.at),b=x(Math.min(p.total(),sound.at+sound.clip.out-sound.clip.in));
-            canvas.save();canvas.clipRect(a,bottom+d,b,h-6*d);
-            rect(canvas,0xff235c58,a,bottom+d,b,h-6*d);
-            label(canvas,sound.clip.name,Math.max(a,start)+6*d,bottom+16*d,0xff86eedf);
+            long at=sound==dragging?proposed:sound.at;
+            float a=x(at),b=x(Math.min(p.total(),at+sound.clip.out-sound.clip.in)),y=bottom+30*d*row;
+            if(at>=p.total()||b<start)continue;
+            float right=Math.max(a+7*d,b);
+            canvas.save();canvas.clipRect(a,y+d,right,y+29*d);
+            rect(canvas,lane==activeLane()?0xff16786d:0xff254746,a,y+d,right,y+29*d);
+            rect(canvas,0xff86eedf,a,y+d,a+3*d,y+29*d);
+            label(canvas,sound.clip.name,Math.max(a,start)+7*d,y+19*d,0xffeffffc);
             canvas.restore();
         }
         if(p.music!=null){
@@ -279,17 +335,18 @@ final class Timeline extends View {
             inertia.forceFinished(true);handled=panning=false;
             float y=event.getY()/d;
             clipGesture=px>=52*d&&y>=43+(host.p.layers.isEmpty()?0:26)+(host.p.titles.isEmpty()?0:28)
-                &&y<getHeight()/d-29-(host.p.audio.isEmpty()?0:24);
+                &&y<getHeight()/d-29-extraHeight();
             pinch=false;gutter=px<52*d&&event.getY()<43*d;onTracks=event.getY()>=43*d;
             getParent().requestDisallowInterceptTouchEvent(true);
         }
         if(event.getPointerCount()>1){
-            pinch=true;sliding=null;invalidate();
+            pinch=true;sliding=null;dragging=null;invalidate();
             if(moving!=null){moving.start=begin;moving.end=end;moving=null;host.type.glass.invalidate();invalidate();}
         }
         detector.onTouchEvent(event);
         if(clipGesture)taps.onTouchEvent(event);
         if(pinch||handled)return true;
+        if(audioTouch(event,px))return true;
         if(slide(event,px))return true;
         if(gutter){if(action==MotionEvent.ACTION_UP&&px<52*d&&event.getY()<43*d)host.quickLayer();return true;}
         if(textTouch(event,px))return true;
@@ -316,7 +373,6 @@ final class Timeline extends View {
             t=nearest;
         }
         host.seek(t);
-        if(!host.p.audio.isEmpty()&&event.getActionMasked()==MotionEvent.ACTION_UP&&event.getY()>getHeight()-30*d){host.gotoPage(2);return true;}
         if(event.getActionMasked()==MotionEvent.ACTION_UP&&event.getY()>=43*d&&event.getY()<69*d&&host.p.layerAt(t,host.lane)!=null){
             host.editing=host.p.layerAt(t,host.lane);host.gotoPage(5);
         }

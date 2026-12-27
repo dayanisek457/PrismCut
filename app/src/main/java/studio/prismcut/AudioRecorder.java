@@ -106,7 +106,7 @@ final class AudioRecorder {
                             java.nio.file.Files.copy(file.toPath(),copy.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                         }catch(IOException ex){copy.delete();throw ex;}
                         Project.Clip c=e.read(Uri.fromFile(copy),true);c.name="Microphone";
-                        return ()->e.change(()->{e.audioLane=e.p.audio.size();e.p.audio.add(new Bed(c,at));e.page=2;e.panels[2]=2;});
+                        return ()->e.insertAudio(c,at);
                     });break;
                 case 1:
                     e.prefs.edit().putString("saveTake",file.getName()).apply();

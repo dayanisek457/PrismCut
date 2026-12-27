@@ -14,8 +14,9 @@ final class Cutout implements GlEffect {
     static final int N=257,PIX=N*N;
     static final String[] names={"Off","Green screen","Blue screen","Person","Dog","Cat","Car","Aeroplane","Bicycle","Motorbike","Bird","Boat","Bus","Horse","Train"};
     static final int[] classes={0,0,0,15,12,8,7,1,2,14,3,4,6,13,19};
-    final int mode,edge;
-    Cutout(Layer l){mode=l.keyMode;edge=l.edge;}
+    final int mode,edge,backdrop;
+    Cutout(Layer l){mode=l.keyMode;edge=l.edge;backdrop=-1;}
+    Cutout(Project.Clip c){mode=c.subject;edge=c.threshold;backdrop=c.backdrop;}
     static final String VERT="""
         attribute vec4 position;
         varying vec2 uv;
@@ -31,7 +32,7 @@ final class Cutout implements GlEffect {
         precision highp float;
         varying vec2 uv;
         uniform sampler2D frame,matte;
-        uniform float mode,edge;
+        uniform float mode,edge,backdrop;
         void main(){
             vec4 c=texture2D(frame,uv);
             float a;
@@ -41,7 +42,20 @@ final class Cutout implements GlEffect {
                 float d=mode<1.5?c.g-max(c.r,c.b):c.b-max(c.r,c.g);
                 a=1.-smoothstep(edge*.5,edge+.04,d);
             }
-            gl_FragColor=vec4(c.rgb,c.a*a);
+            if(backdrop<0.){
+                gl_FragColor=vec4(c.rgb,c.a*a);
+            }else{
+                vec3 bg=backdrop<.5?vec3(0.):backdrop<1.5?vec3(1.):vec3(0.,1.,0.);
+                if(backdrop>2.5){
+                    bg=vec3(0.);
+                    for(int i=-2;i<=2;++i)for(int j=-2;j<=2;++j){
+                        vec2 offset=vec2(float(i),float(j))*.012;
+                        bg+=texture2D(frame,clamp(uv+offset,0.,1.)).rgb*.04;
+                    }
+                    bg*=.54;
+                }
+                gl_FragColor=vec4(mix(bg,c.rgb,a),1.);
+            }
         }
         """;
     public GlShaderProgram toGlShaderProgram(Context ctx,boolean hdr)throws VideoFrameProcessingException{
@@ -59,7 +73,7 @@ final class Cutout implements GlEffect {
             try{
                 blend=new GlProgram(VERT,FRAG);
                 blend.setBufferAttribute("position",GlUtil.getNormalizedCoordinateBounds(),4);
-                blend.setFloatUniform("mode",mode);blend.setFloatUniform("edge",edge*.005f);
+                blend.setFloatUniform("backdrop",backdrop);blend.setFloatUniform("mode",mode);blend.setFloatUniform("edge",edge*.005f);
                 if(mode>=3){
                     down=new GlProgram(VERT,SAMPLE);
                     down.setBufferAttribute("position",GlUtil.getNormalizedCoordinateBounds(),4);

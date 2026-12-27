@@ -55,7 +55,7 @@ final class Voiceover {
             Project.Clip c=new Project.Clip();c.uri=Uri.fromFile(file).toString();c.mime="audio/mp4";c.name="Voiceover";
             c.length=c.out=Long.parseLong(m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
             if(c.out<=0)throw new IOException("Empty audio");
-            e.change(()->{e.audioLane=e.p.audio.size();e.p.audio.add(new Bed(c,at));e.p.seek(at);});
+            e.insertAudio(c,at);
         }catch(Exception ex){e.error("Recording failed",ex);}finally{try{m.release();}catch(Exception ignored){}}
     }
 }

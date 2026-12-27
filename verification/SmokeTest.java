@@ -356,4 +356,63 @@ public class SmokeTest {
   Assert.assertEquals(700,e.p.layers.get(0).at);Assert.assertTrue(e.p.markers.contains(400L));
   e.history(e.undo,e.redo);Assert.assertEquals(2,e.p.cuts.size());Assert.assertTrue(e.p.markers.contains(1900L));
  }
+ static void measure(View v,int w,int h){
+  v.measure(View.MeasureSpec.makeMeasureSpec(w,1073741824),View.MeasureSpec.makeMeasureSpec(h,1073741824));v.layout(0,0,w,h);
+ }
+ static void shot(Editor e){
+  Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=120000;c.mime="video/mp4";e.p.append(c);e.refresh();
+ }
+ static void screen(View v,String name)throws Exception{
+  if(!Boolean.getBoolean("prism.screenshots"))return;
+  Bitmap b=Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));
+  try(java.io.FileOutputStream out=new java.io.FileOutputStream("build/"+name+".png")){b.compress(Bitmap.CompressFormat.PNG,100,out);}
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void narrationVisibleAndDraggable()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);measure(e.root,360,740);
+  Project.Clip song=new Project.Clip();song.mime="audio/wav";song.uri="file:///temp.wav";song.name="Piper · Narration";song.length=song.out=3000;
+  e.expanded=true;e.poolOpen=true;
+  e.insertAudio(song.copy(),0);e.insertAudio(song.copy(),116000);e.insertAudio(song,e.p.total()-1);
+  Timeline tl=e.timeline;measure(e.root,360,740);tl.reveal(e.p.audio.get(2));
+  Assert.assertTrue(e.p.audio.get(2).at==117000&&e.p.cursor==117000);
+  Assert.assertEquals(2,e.panels[2]);Assert.assertEquals(2,e.audioLane);Assert.assertEquals(2,tl.rows());
+  Assert.assertEquals(1,tl.firstLane());Assert.assertEquals(View.VISIBLE,tl.getVisibility());
+  Assert.assertTrue(tl.x(117000)>=52&&tl.x(120000)-tl.x(117000)>65);
+  screen(e.root,"voice22");
+  Bitmap b=Bitmap.createBitmap(360,tl.getHeight(),Bitmap.Config.ARGB_8888);tl.draw(new Canvas(b));
+  Assert.assertEquals(0xff16786d,b.getPixel((int)tl.x(118000),(int)tl.audioTop()+33));
+  for(int a:new int[]{0,2,1}){
+   MotionEvent event=MotionEvent.obtain(100,110,a,tl.x(a==0?118000:116000),tl.audioTop()+44,0);
+   tl.dispatchTouchEvent(event);event.recycle();
+  }
+  Assert.assertEquals(115000,e.p.audio.get(2).at,2);
+  e.history(e.undo,e.redo);Assert.assertEquals(117000,e.p.audio.get(2).at);
+  e.p.tracks.locks.add(Tracks.AUDIO);e.insertAudio(song,0);Assert.assertEquals(3,e.p.audio.size());
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void librarySearchSaveApply()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  CreativeHub h=new CreativeHub(e,"All");h.show();View body=h.dialog.findViewById(android.R.id.content);
+  measure(body,360,700);screen(body,"library22");
+  java.util.HashSet<String> ids=new java.util.HashSet<>();
+  for(CreativeHub.Card item:h.all)Assert.assertTrue(item.id,ids.add(item.id));
+  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(200,ids.size());
+  h.query.setText("remove background");Assert.assertEquals(1,h.shown.size());
+  h.favorite(h.shown.get(0));h.query.setText("");h.select(1);Assert.assertEquals("Background remover",h.shown.get(0).name);
+  h.select(4);measure(body,360,700);screen(body,"templates22");
+  for(int section:new int[]{7,8}){h.select(section);measure(body,360,700);screen(body,"motion"+section);}
+  h.select(6);h.query.setText("plane");h.launch(h.shown.get(0));Assert.assertEquals("✈️",e.type.current().text);
+  CreativeHub saved=new CreativeHub(e,"Saved");saved.filter("");Assert.assertEquals(1,saved.shown.size());
+  CreativeHub fx=new CreativeHub(e,"Presets");fx.show();fx.query.setText("street");fx.launch(fx.shown.get(0));Assert.assertEquals(38,e.p.current().sharpen);
+ }
+ @Test @Config(sdk=34,qualifiers="w740dp-h360dp-land-mdpi")
+ public void compactExtractAndUndo(){
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  Project.Clip c=e.p.current();e.insertAudio(c.copy(),0,c);measure(e.root,740,360);
+  Assert.assertEquals(0,c.gain);Assert.assertEquals(1,e.p.audio.size());Assert.assertTrue(e.timeline.isShown()||e.compact.getVisibility()==View.VISIBLE);
+  Assert.assertTrue(e.timeline.getWidth()>120);e.history(e.undo,e.redo);
+  Assert.assertEquals(100,e.p.current().gain);Assert.assertTrue(e.p.audio.isEmpty());
+ }
 }

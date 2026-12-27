@@ -44,10 +44,8 @@ final class MediaTools {
                 e.ui.post(()->{
                     if(e.isDestroyed())return;e.hideBusy();
                     if(e.p.current()!=source){e.preview();return;}
-                    e.change(()->{
-                        if(freeze){e.p.bin.add(copy);e.p.insert(copy,false);e.page=0;e.showInspector=true;}
-                        else{e.audioLane=e.p.audio.size();e.p.audio.add(new Bed(copy,at));source.gain=0;e.page=2;}
-                    });
+                    if(freeze)e.change(()->{e.p.bin.add(copy);e.p.insert(copy,false);e.page=0;e.showInspector=true;});
+                    else e.insertAudio(copy,at,source);
                 });
             }catch(Exception|OutOfMemoryError ex){fail(ex);}finally{try{m.release();}catch(Exception ignored){}}
         });
@@ -55,9 +53,9 @@ final class MediaTools {
     void fail(Throwable ex){
         e.ui.post(()->{if(!e.isDestroyed()){e.hideBusy();e.preview();e.error("Media operation failed",ex);}});
     }
-    void sounds(){
-        String[] names={"Pop","Two-tone chime","Whoosh","Bass hit","Click","Riser"};
-        e.type.pick("Sound effects",names,i->{
+    static final String[] sounds={"Pop","Two-tone chime","Whoosh","Bass hit","Click","Riser"};
+    void sounds(){e.library("Sounds");}
+    void sound(int i){
             long at=Math.min(e.p.cursor,e.p.total()-1);
             e.showBusy("Creating sound…");
             e.io.execute(()->{
@@ -80,10 +78,9 @@ final class MediaTools {
                             int v=(int)(22000*sample*Math.min(1,Math.min(j,n-j)/64.0));out.write(v);out.write(v>>8);
                         }
                     }
-                    attach(file,names[i],at);
+                    attach(file,sounds[i],at);
                 }catch(Exception ex){fail(ex);}
             });
-        });
     }
     void attach(File file,String name,long at)throws Exception{
         Clip clip=new Clip();clip.uri=Uri.fromFile(file).toString();clip.mime="audio/wav";clip.name=name;
@@ -92,7 +89,7 @@ final class MediaTools {
             m.setDataSource(file.getAbsolutePath());clip.length=clip.out=Long.parseLong(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
         }finally{m.release();}
         if(clip.out<=0)throw new IOException("Empty output");
-        e.ui.post(()->{if(e.isDestroyed())return;e.hideBusy();e.change(()->{e.page=2;e.audioLane=e.p.audio.size();e.p.audio.add(new Bed(clip,at));});});
+        e.ui.post(()->{if(e.isDestroyed())return;e.hideBusy();e.insertAudio(clip,at);});
     }
     void close(){
         if(timeout!=null)e.ui.removeCallbacks(timeout);

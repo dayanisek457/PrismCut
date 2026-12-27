@@ -46,7 +46,7 @@ final class NeuralVoice {
                     Project.Clip c=new Project.Clip();c.uri=Uri.fromFile(wav).toString();c.mime="audio/wav";
                     c.name="Piper · "+SpeechPacks.voices[id];c.length=c.out=1000L*audio.getSamples().length/audio.getSampleRate();
                     ok=true;
-                    return ()->e.change(()->{e.page=2;e.panels[2]=2;e.audioLane=e.p.audio.size();e.p.audio.add(new Bed(c,at));e.toast(c.name);});
+                    return ()->e.insertAudio(c,at);
                 }finally{voice.release();}
             }finally{if(!ok)wav.delete();}
         });
