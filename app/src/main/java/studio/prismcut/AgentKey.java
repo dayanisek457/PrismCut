@@ -12,7 +12,8 @@ final class AgentKey {
     static KeyStore store()throws Exception{
         KeyStore s=KeyStore.getInstance("AndroidKeyStore");s.load(null);return s;
     }
-    static void save(SharedPreferences prefs,String raw)throws Exception{
+    static void save(SharedPreferences prefs,String raw)throws Exception{save(prefs,raw,ALIAS);}
+    static void save(SharedPreferences prefs,String raw,String ALIAS)throws Exception{
         KeyStore s=store();
         if(!s.containsAlias(ALIAS)){
             KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
@@ -24,12 +25,14 @@ final class AgentKey {
         prefs.edit().putString("iv",Base64.encodeToString(c.getIV(),Base64.NO_WRAP))
             .putString("secret",Base64.encodeToString(c.doFinal(raw.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP)).apply();
     }
-    static String read(SharedPreferences prefs)throws Exception{
+    static String read(SharedPreferences prefs)throws Exception{return read(prefs,ALIAS);}
+    static String read(SharedPreferences prefs,String ALIAS)throws Exception{
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE,store().getKey(ALIAS,null),new GCMParameterSpec(128,Base64.decode(prefs.getString("iv",""),Base64.DEFAULT)));
         return new String(c.doFinal(Base64.decode(prefs.getString("secret",""),Base64.DEFAULT)),StandardCharsets.UTF_8);
     }
-    static void forget(SharedPreferences prefs){
+    static void forget(SharedPreferences prefs){forget(prefs,ALIAS);}
+    static void forget(SharedPreferences prefs,String ALIAS){
         prefs.edit().remove("secret").remove("iv").apply();
         try{store().deleteEntry(ALIAS);}catch(Exception ignored){}
     }

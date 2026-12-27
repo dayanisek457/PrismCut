@@ -107,10 +107,8 @@ final class TypePanel {
         e.button(r,"Captions",()->{captions=!captions;e.inspector(true);e.timeline.invalidate();},captions?ACTIVE:BUTTON,1).setPadding(0,0,0,0);
         Title t=current();
         if(captions){
-            e.full(l,e.p.burn?"Burn captions  ·  On":"Burn captions  ·  Off",()->amend(()->e.p.burn=!e.p.burn),e.p.burn?ACTIVE:BUTTON);
-            e.full(l,"Import SRT at timeline start",()->e.pick(20),BUTTON);
-            if(!e.p.current().still()||!e.p.current().cues.isEmpty())e.subtitlePanel(e.p.current());
-            e.header(l,"CAPTION STYLE   /   ALL SHOTS");
+            e.subtitlePanel(e.p.current());
+            e.header(l,"STYLE FOR ALL CAPTIONS");
         }else if(t==null){
             e.hint(l,"Add a layer at the playhead. Drag it in the viewer to position it. Drag the ends of its timeline bar to trim.");
             e.full(l,"Import SRT subtitles",()->e.pick(20),BUTTON);
@@ -139,6 +137,7 @@ final class TypePanel {
                     ()->amend(()->t.align=k),t.align==i?ACTIVE:0,false);
             }
             e.button(a,"Recenter",()->amend(()->{t.x=t.y=50;t.rotation=0;}),BUTTON,1);
+            if(!e.section("Position & typography"))return;
             slide("Position X",0,100,t.x,v->t.x=v);slide("Position Y",0,100,t.y,v->t.y=v);
             slide("Rotation (°)",-180,180,t.rotation,v->t.rotation=v);slide("Wrap width (%)",15,100,t.width,v->t.width=v);
             slide("Tracking",-5,40,t.spacing,v->t.spacing=v);slide("Line spacing (%)",-20,100,t.leading,v->t.leading=v);
@@ -146,7 +145,8 @@ final class TypePanel {
         if(tab==2){
             e.full(l,"In   /   "+Title.moves[t.enter],()->pick("Entrance",Title.moves,i->amend(()->t.enter=i)),BUTTON);
             e.full(l,"Out   /   "+Title.moves[t.exit],()->pick("Exit",Title.moves,i->amend(()->t.exit=i)),BUTTON);
-            slide("Animation (ms)",50,2500,t.ms,v->t.ms=v);
+            if(t.enter!=0)slide("In (ms)",50,2500,t.ms,v->{if(t.outMs==0)t.outMs=t.ms;t.ms=v;});
+            if(t.exit!=0)slide("Out (ms)",50,2500,t.outMs==0?t.ms:t.outMs,v->t.outMs=v);
             e.full(l,t.animate?"Pan and zoom  ·  On":"＋ Animate position and size",()->amend(()->{
                 t.animate=!t.animate;if(t.animate){t.endX=t.x;t.endY=t.y;t.endSize=Math.min(32,t.size+2);}
             }),t.animate?ACTIVE:BUTTON);
@@ -166,6 +166,7 @@ final class TypePanel {
         LinearLayout r=e.row(l);
         e.button(r,"Set in",()->{if(e.p.cursor<t.end)amend(()->t.start=e.p.cursor);else e.toast("Choose a time before the end");},BUTTON,1);
         e.button(r,"Set out",()->{if(e.p.cursor>t.start)amend(()->t.end=e.p.cursor);else e.toast("Choose a time after the start");},BUTTON,1);
+        if(!e.section("Timing & layer actions"))return;
         e.full(l,"Move to playhead",()->amend(()->t.move(e.p.cursor,e.p.total())),BUTTON);
         e.full(l,"Match shot",()->amend(()->{t.start=e.p.start(e.p.selected);t.end=t.start+e.p.current().duration();}),BUTTON);
         e.full(l,"Full timeline",()->amend(()->{t.start=0;t.end=e.p.total();}),BUTTON);

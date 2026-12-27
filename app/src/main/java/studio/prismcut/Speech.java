@@ -32,8 +32,12 @@ final class Speech {
         ready.createNewFile();return folder;
     }
     static List<Cue> run(Context ctx,Project.Clip c,boolean french,AtomicBoolean stop)throws Exception{
+        try(Model model=new Model(install(ctx,french).getAbsolutePath())){return recognize(ctx,c,model,stop);}
+    }
+    static class NoAudio extends IOException{NoAudio(){super("This clip has no audio");}}
+    static List<Cue> recognize(Context ctx,Project.Clip c,Model model,AtomicBoolean stop)throws Exception{
         List<Cue> list=new ArrayList<>();
-        try(Model model=new Model(install(ctx,french).getAbsolutePath());Recognizer rec=new Recognizer(model,16000)){
+        try(Recognizer rec=new Recognizer(model,16000)){
             rec.setWords(true);
             long origin=decode(ctx,c,stop,(mono,count,time)->{
                 if(rec.acceptWaveForm(mono,count))Cue.collect(list,rec.getResult(),time);
@@ -52,7 +56,7 @@ final class Speech {
                 MediaFormat track=extractor.getTrackFormat(i);
                 if(track.getString(MediaFormat.KEY_MIME).startsWith("audio/")){fmt=track;extractor.selectTrack(i);break;}
             }
-            if(fmt==null)throw new IOException("This clip has no audio");
+            if(fmt==null)throw new NoAudio();
             extractor.seekTo(c.in*1000,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             codec=MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
             codec.configure(fmt,null,null,0);codec.start();

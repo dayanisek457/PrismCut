@@ -2,11 +2,18 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.18.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.19.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.18.0
+## Installing PrismCut 0.19.0
 
-Install over the signed 0.17.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.18.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.19.0
+
+- **Add → Stock media** searches Pexels or Pixabay. Connect your own key in More → Settings → Stock media or when prompted. Keys use separate Android Keystore entries. The chosen provider receives your query. Search results are cached for 24 hours. Filter photos and videos by shape, or videos by length. Some filters operate on a page at a time. Tap a result for the original source or insert it at the playhead as a cut or overlay. Review the provider license before publishing. Downloads are limited to 512 MB per item and stored in app data.
+- **Add → Record with camera** captures video with sound. Choose Flip or Script before starting. Set scrolling speed or mirror the script for glass. Tap the script while recording to pause or resume scrolling. Stop to insert, retake or discard. Open from Overlay for a layer instead. Camera hardware and permission support vary. Back up your footage before uninstalling.
+- **Text → Captions** transcribes a shot or the main video timeline offline in English or French. Review the words, correct recurring mistakes across shots and regroup lines from Transcript & subtitles. Existing captions on shots with detected speech are replaced together in one undo step. Separate audio beds are excluded. Recognition uses the bundled Vosk models and depends on audio quality.
+- Set fonts, fill and outline in Style. Motion now has independent entrance and exit durations for captions and titles. Position, subtitle files, advanced timing and nested tools are grouped into expandable sections.
 
 ## New in 0.18.0
 

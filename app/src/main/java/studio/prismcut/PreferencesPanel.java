@@ -15,7 +15,7 @@ final class PreferencesPanel {
     final TextView title;
     final AlertDialog dialog;
     int page;
-    final String[] names={"Settings","Timeline","Preview & color","Gemini","Canvas & export","Audio & captions","Tracks & layers","Help","Editing defaults"};
+    final String[] names={"Settings","Timeline","Preview & color","Gemini","Canvas & export","Audio & captions","Tracks & layers","Help","Editing defaults","Stock media"};
     PreferencesPanel(Editor e){
         this.e=e;
         LinearLayout shell=e.box(false,BG);
@@ -63,10 +63,14 @@ final class PreferencesPanel {
         Project p=e.p;
         if(id==0){
             e.header(list,"ON THIS DEVICE");
-            group(1,"Gestures");group(8,"Text & transitions");group(2,"Playback");group(3,"Model & key");
+            group(1,"Gestures");group(8,"Text & transitions");group(2,"Playback");group(3,"Model & key");group(9,"API keys");
             e.header(list,"CURRENT PROJECT");
             group(4,p.resolution+"p");group(5,"Mix & text");group(6,"Locks");
             e.header(list,"SUPPORT");group(7,"Guide & logs");
+        }else if(id==9){
+            for(String provider:Stock.names)line(provider,Stock.prefs(e,provider).contains("secret")?"Saved":"Connect",
+                ()->Stock.key(e,provider,()->display(9)));
+            e.hint(list,"Keys are encrypted on this device. Searches go to the selected service. Downloaded clips stay available offline.");
         }else if(id==1){
             pref("Snap to cuts and markers","snap",false,()->e.pro.snap=e.prefs.getBoolean("snap",false));
             pref("Momentum when panning","inertia",true,()->e.timeline.inertia.forceFinished(true));

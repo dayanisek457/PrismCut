@@ -35,6 +35,21 @@ final class Cue {
             line.words.add(new Cue(start,Math.max(start+1,end),s));
         }
     }
+    static List<Cue> regroup(List<Cue> lines,int limit){
+        List<Cue> out=new ArrayList<>();
+        Cue group=null;
+        for(Cue line:lines){
+            if(line.words.isEmpty()){out.add(line);group=null;continue;}
+            for(Cue word:line.words){
+                if(group==null||group.words.size()>=limit||word.from-group.to>450||word.to-group.from>3200||
+                    group.text.length()+1+word.text.length()>40){
+                    group=new Cue(word.from,word.to,word.text);out.add(group);
+                }else{group.text+=" "+word.text;group.to=word.to;}
+                group.words.add(word);
+            }
+        }
+        return out;
+    }
     static List<Cue> timeline(Project p){return timeline(p,false);}
     static List<Cue> display(Project p){return timeline(p,p.wordMode);}
     static List<Cue> timeline(Project p,boolean single){

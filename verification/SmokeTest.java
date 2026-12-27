@@ -9,12 +9,26 @@ import android.graphics.*;
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ public void stockAndTimeline() throws Exception {
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Stock s=new Stock(e,false);s.show();s.query.setText("Paris");s.search(1);s.filters.getChildAt(1).performClick();
+  Assert.assertTrue(s.video);Assert.assertEquals(4,s.filters.getChildCount());s.dialog.dismiss();
+  java.io.File photo=new java.io.File(e.getFilesDir(),"stock.jpg");
+  try(java.io.OutputStream stream=new java.io.FileOutputStream(photo)){
+    Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG,90,stream);
+  }
+  Project.Clip c=e.read(android.net.Uri.fromFile(photo),false);
+  Assert.assertTrue(c.still());e.acceptMedia(c,false);e.p.seek(1500);e.acceptMedia(c,true);
+  Assert.assertEquals(1,e.p.layers.size());Assert.assertEquals(1500,e.p.layers.get(0).at);
+  e.p.seek(2000);e.acceptMedia(c,false);Assert.assertEquals(3,e.p.cuts.size());Assert.assertEquals(8000,e.p.total());
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  public void settingsAndTabs(){
   Editor e=Robolectric.buildActivity(Editor.class).create().get();
   Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
   e.p.layers.add(new Layer(c,0));e.refresh();
   PreferencesPanel menu=new PreferencesPanel(e);menu.show();
-  for(int id=0;id<9;id++){menu.display(id);Assert.assertTrue(menu.list.getChildCount()>0);}
+  for(int id=0;id<10;id++){menu.display(id);Assert.assertTrue(menu.list.getChildCount()>0);}
   menu.display(1);menu.list.getChildAt(0).performClick();
   Assert.assertTrue(e.pro.snap);Assert.assertTrue(e.prefs.getBoolean("snap",false));menu.close();
   int[] counts={4,3,4,4,3,3};
@@ -154,7 +168,7 @@ public class SmokeTest {
  @Test public void textAndTimeline(){
   Editor e=Robolectric.buildActivity(Editor.class).create().get();
   Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
-  e.refresh();e.gotoPage(7);e.type.add("Title\nLine two",0);Title title=e.type.current();
+  e.refresh();e.gotoPage(7);e.type.add("Title\nLine two",0);Title title=e.type.current();title.enter=1;title.exit=2;e.sections.add("Position & typography");
   for(int j=0;j<4;j++){
    e.type.tab=j;e.inspector(true);e.root.measure(View.MeasureSpec.makeMeasureSpec(1280,1073741824),View.MeasureSpec.makeMeasureSpec(800,1073741824));e.root.layout(0,0,1280,800);
    e.root.draw(new Canvas(Bitmap.createBitmap(1280,800,Bitmap.Config.ARGB_8888)));

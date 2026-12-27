@@ -130,7 +130,7 @@ public final class Editor extends Activity {
         empty=box(false,0);empty.setGravity(Gravity.CENTER);
         ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.prism);add(empty,mark,60,60,0);
         add(empty,label("Start your edit",20,TEXT),WRAP_CONTENT,40,0);
-        button(empty,"＋  Import footage",()->pick(IMPORT),ACCENT,0);
+        button(empty,"＋  Add media",this::sources,ACCENT,0);
         monitor.addView(empty,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
         monitor.setOnClickListener(v->{if(p.current()!=null)toggle();});
         status=label("",12,0xffffb398);status.setBackgroundColor(0xc0191c22);status.setVisibility(View.GONE);
@@ -352,7 +352,7 @@ public final class Editor extends Activity {
         tools.removeAllViews();
         if(!studioTools){
             strip.scrollTo(0,0);
-            shortcut(Mark.PLUS,"Add",()->pick(IMPORT));
+            shortcut(Mark.PLUS,"Add",this::sources);
             shortcut(Mark.LAYERS,"Overlay",this::quickLayer);
             shortcut(Mark.SPLIT,"Split",()->cut(0));
             shortcut(Mark.PANEL,"Adjust",()->{poolOpen=false;showInspector=!showInspector;gotoPage(0);});
@@ -364,7 +364,7 @@ public final class Editor extends Activity {
             return;
         }
         shortcut(Mark.LEFT,"Simple",()->{studioTools=false;toolbar();strip.scrollTo(0,0);});
-        new Icon(this,tools,Mark.PLUS,"Add media",()->pick(IMPORT),ACTIVE,false);
+        new Icon(this,tools,Mark.PLUS,"Add media",this::sources,ACTIVE,false);
         icon(tools,Mark.MEDIA,"Browse sources",()->{if(p.bin.isEmpty())pick(IMPORT);else new AlertDialog.Builder(this)
             .setTitle("Media pool").setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->source(p.bin.get(i))).show();});
         divider(tools);
@@ -574,11 +574,15 @@ public final class Editor extends Activity {
     }
     Clip read(Uri uri,boolean song) throws Exception{
         ContentResolver cr=getContentResolver();
-        try{cr.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
         Clip c=new Clip(); c.uri=uri.toString();c.name=song?"Soundtrack":"Shot";
+        if("file".equals(uri.getScheme())){
+            c.name=uri.getLastPathSegment();c.mime=c.name.endsWith(".jpg")?"image/jpeg":"video/mp4";
+        }else{
+        try{cr.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
         c.mime=cr.getType(uri); if(c.mime==null)c.mime=song?"audio/*":"video/*";
         try(Cursor cur=cr.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
             if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))c.name=cur.getString(0);
+        }
         }
         if(c.still())c.length=4000;
         else{
@@ -694,6 +698,14 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(request==39||request==40){
+            String name=data.getStringExtra("take");
+            if(name==null||!name.matches("take[0-9]+[.]mp4"))return;
+            pro.run("Opening recording",(cancel,progress)->{
+                Clip take=read(Uri.fromFile(new File(getFilesDir(),name)),false);
+                return ()->acceptMedia(take,request==40);
+            });return;
+        }
         if(request==37){suite.document(request,data.getData());return;}
         if(request==36){deliver.next(data.getData());return;}
         if(request==38){
@@ -825,15 +837,33 @@ public final class Editor extends Activity {
     long selectedKey=-1;
     boolean multi;
     int lane;
+    void sources(){
+        pause();
+        new AlertDialog.Builder(this).setTitle("Add media").setItems(
+            new String[]{"Photos and videos","Stock media","Record with camera"},(d,i)->{
+                if(i==0)pick(IMPORT);
+                if(i==1)new Stock(this,false).show();
+                if(i==2)recordVideo(false);
+            }).show();
+    }
+    void recordVideo(boolean overlay){
+        pause();release();startActivityForResult(new Intent(this,Recorder.class),overlay?40:39);
+    }
+    void acceptMedia(Clip c,boolean overlay){
+        if(overlay&&p.current()!=null){placeOverlay(c,true);return;}
+        snapshot();p.bin.add(c);p.insert(c,false);page=0;showInspector=poolOpen=expanded=false;applyEdit();
+    }
     void quickLayer(){
         if(p.current()==null){pick(IMPORT);return;}
         pause();
         new AlertDialog.Builder(this).setTitle("Add at "+Timeline.time(p.cursor))
-          .setItems(new String[]{"Video or photo from device","Overlay from media pool","Text","Audio track"},(d,i)->{
+          .setItems(new String[]{"Video or photo from device","Overlay from media pool","Text","Audio track","Stock media","Record with camera"},(d,i)->{
             if(i==0)pick(38);
             else if(i==1)new AlertDialog.Builder(this).setTitle("Choose overlay").setItems(
                 p.bin.stream().map(c->c.name).toArray(String[]::new),(a,k)->placeOverlay(p.bin.get(k),false)).show();
             else if(i==2)type.edit(null);
+            else if(i==4)new Stock(this,true).show();
+            else if(i==5)recordVideo(true);
             else gotoPage(2);
           }).show();
     }
@@ -1138,34 +1168,57 @@ public final class Editor extends Activity {
             .setNeutralButton("Add markers",(d,w)->apply.accept(false))
             .setNegativeButton("Cancel",null).show();
     }
-    void transcribe(Clip clip,boolean french){
-        pause();release();showBusy("Offline captions  ·  "+(french?"French":"English"));
-        java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
-        progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);
-        progress.setOnCancelListener(d->stop.set(true));
-        Clip source=clip.copy();
-        io.execute(()->{
-            try{
-                List<Cue> lines=Speech.run(this,source,french,stop);
-                ui.post(()->{
-                    if(isDestroyed())return;hideBusy();
-                    if(stop.get()||p.current()!=clip){preview();return;}
-                    if(lines.isEmpty()){toast("No speech detected");preview();return;}
-                    change(()->{clip.cues.clear();clip.cues.addAll(lines);p.burn=true;});
-                    toast(lines.size()+" captions generated");
+    void transcribe(Clip clip,boolean french,boolean all){
+        List<Clip> targets=new ArrayList<>(),sources=new ArrayList<>();
+        for(Clip c:p.cuts)if(!c.still()&&(all||c==clip)){targets.add(c);sources.add(c.copy());}
+        if(targets.isEmpty()){toast("Add a video with speech");return;}
+        pro.run("Offline captions  ·  "+(french?"French":"English"),(stop,status)->{
+            List<List<Cue>> decoded=new ArrayList<>();
+            try(org.vosk.Model model=new org.vosk.Model(Speech.install(this,french).getAbsolutePath())){
+                for(Clip source:sources){
+                    if(stop.get())return null;
+                    try{decoded.add(Speech.recognize(this,source,model,stop));}
+                    catch(Speech.NoAudio silent){decoded.add(Collections.emptyList());}
+                    status.accept(100*decoded.size()/sources.size());
+                }
+            }
+            return ()->{
+                if(p.current()!=clip||!p.cuts.containsAll(targets))return;
+                int count=decoded.stream().mapToInt(List::size).sum();
+                if(count==0){toast("No speech detected");return;}
+                change(()->{
+                    for(int i=0;i<targets.size();i++)if(!decoded.get(i).isEmpty()){
+                        Clip c=targets.get(i);c.cues.clear();c.cues.addAll(decoded.get(i));
+                    }
+                    p.burn=true;
                 });
-            }catch(Exception|LinkageError e){ui.post(()->{if(!isDestroyed()){hideBusy();preview();error("Caption analysis failed",e);}});}
+                toast(count+" captions generated");
+            };
         });
     }
     void subtitlePanel(Clip c){
-        if(!c.still())full(side,"Auto captions   ·   Offline",()->new AlertDialog.Builder(this)
-            .setTitle(c.cues.isEmpty()?"Speech language":"Replace captions for this shot?")
-            .setItems(new String[]{"English (US)","Français"},(d,i)->transcribe(c,i==1)).show(),ACTIVE);
+        full(side,"Auto captions  ·  Offline",()->type.pick("Transcribe main video audio",
+            c.still()?new String[]{"Full timeline"}:new String[]{"This shot","Full timeline"},scope->
+            type.pick("Replace captions where speech is found?",new String[]{"English (US)","Français"},
+                lang->transcribe(c,lang==1,c.still()||scope==1))),ACTIVE);
+        if(!WordEdit.visible(c).isEmpty())full(side,"Edit words and pauses",()->WordEdit.show(this,c),BUTTON);
+        if(!section("Transcript & subtitles"))return;
+        full(side,p.burn?"Burn captions  ·  On":"Burn captions  ·  Off",()->change(()->p.burn=!p.burn),BUTTON);
+        LinearLayout files=row(side);
+        button(files,"Import SRT",()->pick(20),BUTTON,1);
+        button(files,"Export SRT",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE,p.name+".srt"),18),BUTTON,1);
         if(c.cues.isEmpty())return;
         if(!WordEdit.visible(c).isEmpty()){
-            full(side,"Edit words and pauses",()->WordEdit.show(this,c),ACTIVE);
-            full(side,p.wordMode?"Display · one word":"Display · full lines",()->change(()->p.wordMode=!p.wordMode),BUTTON);
-        }else hint(side,"Generate offline captions to enable timed words.");
+            full(side,p.wordMode?"Display · one word":"Group timed words",()->type.pick("All timed captions",
+                new String[]{"One word","Short · 3 words","Medium · 6 words","Full lines"},i->change(()->{
+                    p.wordMode=i==0;
+                    if(i!=0)for(Clip shot:p.cuts){
+                        List<Cue> lines=Cue.regroup(shot.cues,new int[]{1,3,6,40}[i]);
+                        shot.cues.clear();shot.cues.addAll(lines);
+                    }
+                })),BUTTON);
+        }
         full(side,"Edit captions   ·   "+c.cues.size(),()->{
             String[] lines=new String[c.cues.size()];
             for(int i=0;i<lines.length;i++){Cue q=c.cues.get(i);lines[i]=Timeline.time(q.from)+"   "+q.text;}
@@ -1187,6 +1240,7 @@ public final class Editor extends Activity {
         LinearLayout proRow=row(side);
         button(proRow,"Trim",()->pro.open(0),ACTIVE,1);button(proRow,"Keys",()->pro.open(1),ACTIVE,1);button(proRow,"Tools",()->pro.open(2),ACTIVE,1);
 
+        if(!section("Tracks, angles & nesting"))return;
         full(side,"Track locks and ripple",()->p.tracks.panel(this),BUTTON);
         LinearLayout multicam=row(side);
         button(multicam,"Angles",suite::camera,ACTIVE,1);button(multicam,"Nest",suite::nest,BUTTON,1);
@@ -1195,7 +1249,7 @@ public final class Editor extends Activity {
             full(side,"Refresh nested timeline",()->suite.bake(c.child,c),ACTIVE);
             full(side,"Open child project",()->{try{persist();open(c.child,Project.load(prefs.getString(c.child,"")));}catch(Exception ex){error("Child unavailable",ex);}},BUTTON);
         }
-        if(!c.still())subtitlePanel(c);
+        full(side,"Captions",()->{type.captions=true;gotoPage(7);},BUTTON);
         return;
         }
         if(group==2){
@@ -1214,9 +1268,9 @@ public final class Editor extends Activity {
         LinearLayout r=row(side);
         button(r,c.fill?"Fill":"Fit",()->change(()->c.fill=!c.fill),c.fill?ACTIVE:BUTTON,1);
         button(r,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON,1);
-        LinearLayout mirror=row(side);
-        button(mirror,"Flip H",()->change(()->c.flipX=!c.flipX),c.flipX?ACTIVE:BUTTON,1);
-        button(mirror,"Flip V",()->change(()->c.flipY=!c.flipY),c.flipY?ACTIVE:BUTTON,1);
+        button(r,"Flip",()->type.pick("Mirror shot",new String[]{"Horizontal","Vertical","Reset"},i->change(()->{
+            if(i==0)c.flipX=!c.flipX;else if(i==1)c.flipY=!c.flipY;else c.flipX=c.flipY=false;
+        })),c.flipX||c.flipY?ACTIVE:BUTTON,1);
         full(side,c.fade>0?"Transition  ·  "+Clip.transitions[c.transition]:"Add transition",this::transition,BUTTON);
         if(c.still())slider("Photo duration (s)",1,30,(int)Math.max(1,c.duration()/1000),v->{c.length=c.out=v*1000L;c.in=0;p.select(p.selected);});
         else slider("Speed (%)",25,400,c.speed,v->{c.speed=v;p.select(p.selected);});

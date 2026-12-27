@@ -48,6 +48,22 @@ final class WordEdit {
         if(result.cuts.isEmpty())throw new IllegalArgumentException("Keep at least one word");
         return result;
     }
+    static int replace(Project project,String find,String replacement){
+        int count=0;
+        for(Clip shot:project.cuts)for(Cue line:shot.cues){
+            boolean changed=false;
+            for(Cue word:line.words)if(word.to>shot.in&&word.from<shot.out&&word.text.equalsIgnoreCase(find)){
+                count++;
+                if(replacement!=null){word.text=replacement;changed=true;}
+            }
+            if(changed){
+                StringJoiner joined=new StringJoiner(" ");
+                for(Cue word:line.words)joined.add(word.text);
+                line.text=joined.toString();
+            }
+        }
+        return count;
+    }
     static void show(Editor e,Clip c){
         e.pause();
         List<Cue> words=visible(c);
@@ -56,7 +72,16 @@ final class WordEdit {
             Cue w=words.get(i);names[i]=Timeline.time(w.from)+"   "+w.text;
         }
         new AlertDialog.Builder(e).setTitle("Timed words · selected shot")
-            .setItems(new String[]{"Correct a word","Keep selected words in a new project","Remove pauses longer than 500 ms in a new project"},(dialog,op)->{
+            .setItems(new String[]{"Correct a word","Keep selected words in a new project","Remove pauses longer than 500 ms in a new project","Correct a word across all shots"},(dialog,op)->{
+                if(op==3){
+                    e.input("Find a recognized word","",find->{
+                        int count=replace(e.p,find,null);
+                        if(count==0){e.toast("No matches");return;}
+                        e.input("Replace "+count+" matches with",find,value->{
+                            if(!value.isEmpty())e.change(()->replace(e.p,find,value));
+                        });
+                    });return;
+                }
                 if(op==0){
                     new AlertDialog.Builder(e).setTitle("Correct transcript").setItems(names,(d,i)->{
                         Cue w=words.get(i);
