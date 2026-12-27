@@ -36,6 +36,9 @@ final class StreamPreview {
         player.setMediaItem(MediaItem.fromUri(url));player.prepare();player.play();
     }
     StreamPreview(Editor editor,String title,String url,String original,boolean video,Runnable add){
+        this(editor,title,url,original,video,add,false);
+    }
+    StreamPreview(Editor editor,String title,String url,String original,boolean video,Runnable add,boolean gif){
         e=editor;e.pause();
         if(e.stream!=null)e.stream.dialog.dismiss();
         e.stream=this;
@@ -64,11 +67,13 @@ final class StreamPreview {
             if(player.getPlaybackState()==Player.STATE_ENDED){player.seekTo(0);player.play();play.setText("Pause");}
             else if(player.getPlayWhenReady())player.pause();else player.play();
         },BUTTON,1);
-        e.button(row,video?"Add video":"Add MP3",()->{stop();dialog.dismiss();add.run();},ACCENT,1);
+
+        e.button(row,gif?"Open GIPHY":video?"Add video":"Add MP3",()->{stop();dialog.dismiss();add.run();},ACCENT,1);
         dialog.setContentView(l);dialog.setOnDismissListener(d->stop());dialog.show();
         dialog.getWindow().setLayout(Math.min(e.dp(660),e.getResources().getDisplayMetrics().widthPixels),-2);
         try{
             player=new ExoPlayer.Builder(e).build();
+            if(gif)player.setRepeatMode(Player.REPEAT_MODE_ONE);
             if(video)player.setVideoTextureView(screen);
             player.setAudioAttributes(AudioAttributes.DEFAULT,true);
             player.addListener(new Player.Listener(){

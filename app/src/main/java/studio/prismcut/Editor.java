@@ -201,7 +201,7 @@ public final class Editor extends Activity {
         timeline.requestLayout();
         timeline.setVisibility(expanded||grade||page==3||h<500&&(panel||pool)?View.GONE:View.VISIBLE);
         strip.getLayoutParams().height=dp(52);
-        strip.setVisibility(expanded||page!=0||!studioTools&&(pool||panel)&&h<800?View.GONE:View.VISIBLE);
+        strip.setVisibility(p.current()==null||expanded||page!=0||!studioTools&&(pool||panel)&&h<800?View.GONE:View.VISIBLE);
     }
     void fit(){
         int w=monitor.getWidth(),h=monitor.getHeight();if(w*h==0)return;
@@ -347,19 +347,16 @@ public final class Editor extends Activity {
         tools.removeAllViews();
         if(!studioTools){
             strip.scrollTo(0,0);
-            shortcut(Mark.PLUS,"Add",this::sources);
-            shortcut(Mark.LAYERS,"Overlay",this::quickLayer);
+
             shortcut(Mark.SPLIT,"Split",()->cut(0));
             shortcut(Mark.PANEL,"Adjust",()->{poolOpen=false;showInspector=!showInspector;gotoPage(0);});
-            if(!narrowHeight()&&getResources().getConfiguration().screenWidthDp>=540){
-                shortcut(Mark.COMPARE,"Transition",this::transition);
-                shortcut(Mark.OUT,"Fit",()->timeline.zoomBy(1/timeline.zoom));
-            }
+            shortcut(Mark.COMPARE,"Transition",this::transition);
+            shortcut(Mark.OUT,"Fit",()->timeline.zoomBy(1/timeline.zoom));
             shortcut(Mark.MORE,"Clip",this::clipMenu);
             return;
         }
         shortcut(Mark.LEFT,"Simple",()->{studioTools=false;toolbar();strip.scrollTo(0,0);});
-        new Icon(this,tools,Mark.PLUS,"Add media",this::sources,ACTIVE,false);
+
         icon(tools,Mark.MEDIA,"Browse sources",()->{if(p.bin.isEmpty())pick(IMPORT);else new AlertDialog.Builder(this)
             .setTitle("Media pool").setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->source(p.bin.get(i))).show();});
         divider(tools);
@@ -666,7 +663,7 @@ public final class Editor extends Activity {
     String reconnect;
     void pool(){
         bin.removeAllViews();header(bin,"MEDIA POOL   /   "+p.bin.size());
-        full(bin,"＋  Import",()->pick(IMPORT),BUTTON);
+
         full(bin,"Tracks  ·  "+(p.tracks.ripple?"Ripple":"Fixed")+"  ·  "+p.tracks.locks.size()+" locked",()->p.tracks.panel(this),p.tracks.ripple?ACTIVE:BUTTON);
         if(!batch.clipboard.isEmpty())full(bin,"Paste shots · "+batch.clipboard.size(),()->batch.destination(this),ACTIVE);
         if(!p.cuts.isEmpty())full(bin,"Select multiple shots",()->batch.choose(this),BUTTON);
@@ -694,12 +691,12 @@ public final class Editor extends Activity {
         if(request>=151&&request<=153){new Portable(this).result(request,data.getData());return;}
         if(request>=100&&request<=111||request==150||request>=200&&request<=216){new Creator(this).picked(request,data);return;}
         if(request==41){audioRecorder.save(data.getData());return;}
-        if(request==39||request==40){
+        if(request==39||request==40||request==43){
             String name=data.getStringExtra("take");
             if(name==null||!name.matches("take[0-9]+[.]mp4"))return;
             pro.run("Opening recording",(cancel,progress)->{
                 Clip take=read(Uri.fromFile(new File(getFilesDir(),name)),false);
-                return ()->acceptMedia(take,request==40);
+                return ()->acceptMedia(take,request==40,request==43);
             });return;
         }
         if(request==37){suite.document(request,data.getData());return;}
@@ -752,7 +749,11 @@ public final class Editor extends Activity {
                 if(request==16){insertAudio(loaded.get(0),p.cursor);return;}
                 snapshot();
                 if(request==MUSIC){p.music=loaded.get(0);p.musicStart=0;page=2;}
-                else{
+                else if(request==42){
+                    p.bin.addAll(loaded);
+                    for(int i=loaded.size()-1;i>=0;i--)p.insert(loaded.get(i),false);
+                    page=0;
+                }else{
                     int first=p.cuts.size();
                     for(Clip c:loaded){p.bin.add(c);p.append(c);}
                     p.select(first);page=request==14?4:0;
@@ -833,38 +834,17 @@ public final class Editor extends Activity {
     long selectedKey=-1;
     boolean multi;
     int lane;
-    void sources(){
-        pause();
-        new AlertDialog.Builder(this).setTitle("Add media").setItems(
-            new String[]{"Photos and videos","Stock media","Record with camera","Audio recorder"},(d,i)->{
-                if(i==0)pick(IMPORT);
-                if(i==1)new Stock(this,false).show();
-                if(i==2)recordVideo(false);
-                if(i==3)audioRecorder.open();
-            }).show();
+    void sources(){new AddMedia(this,false);}
+    void recordVideo(boolean overlay){recordTo(overlay?2:1);}
+    void recordTo(int target){
+        pause();release();startActivityForResult(new Intent(this,Recorder.class),target==0?43:target==2?40:39);
     }
-    void recordVideo(boolean overlay){
-        pause();release();startActivityForResult(new Intent(this,Recorder.class),overlay?40:39);
-    }
-    void acceptMedia(Clip c,boolean overlay){
+    void acceptMedia(Clip c,boolean overlay){acceptMedia(c,overlay,false);}
+    void acceptMedia(Clip c,boolean overlay,boolean append){
         if(overlay&&p.current()!=null){placeOverlay(c,true);return;}
-        snapshot();p.bin.add(c);p.insert(c,false);page=0;showInspector=poolOpen=expanded=false;applyEdit();
+        snapshot();p.bin.add(c);if(append)p.append(c);else p.insert(c,false);page=0;showInspector=poolOpen=expanded=false;applyEdit();
     }
-    void quickLayer(){
-        if(p.current()==null){pick(IMPORT);return;}
-        pause();
-        new AlertDialog.Builder(this).setTitle("Add at "+Timeline.time(p.cursor))
-          .setItems(new String[]{"Video or photo from device","Overlay from media pool","Text","Audio track","Stock media","Record with camera","B-roll library"},(d,i)->{
-            if(i==6){library("B-roll");return;}
-            if(i==0)pick(38);
-            else if(i==1)new AlertDialog.Builder(this).setTitle("Choose overlay").setItems(
-                p.bin.stream().map(c->c.name).toArray(String[]::new),(a,k)->placeOverlay(p.bin.get(k),false)).show();
-            else if(i==2)type.edit(null);
-            else if(i==4)new Stock(this,true).show();
-            else if(i==5)recordVideo(true);
-            else gotoPage(2);
-          }).show();
-    }
+    void quickLayer(){new AddMedia(this,true);}
     void placeOverlay(Clip source,boolean imported){
         if(p.total()-p.cursor<80){toast("Move the playhead before the end");return;}
         Layer next=new Layer(source,p.cursor);
@@ -1002,7 +982,7 @@ public final class Editor extends Activity {
         int group=tabs("Track","Place","Cutout");
         lane=Math.min(lane,p.highest()+1);
         if(group==0||p.layers.isEmpty()){
-        full(side,"＋   Add overlay",this::quickLayer,ACTIVE);
+
         if(!phone()||section("Track options")){
         full(side,"Track   V"+(lane+2)+"    ▾",()->{
             String[] tracks=new String[p.highest()+2];
@@ -1013,7 +993,7 @@ public final class Editor extends Activity {
         },BUTTON);
         full(side,"Place from pool on this track",this::addLayer,ACTIVE);
         }
-        if(p.layers.isEmpty()){hint(side,"Add overlay places a video or photo on a free track at the playhead.");return;}
+        if(p.layers.isEmpty()){hint(side,"Tap + Add beside the timeline ruler to place an overlay here.");return;}
         full(side,p.hideLayers?"Enable overlays":"Disable overlays",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
         }
         if(!p.layers.contains(editing)||editing.track!=lane){
@@ -1344,10 +1324,6 @@ public final class Editor extends Activity {
         header(side,"SOURCE RANGE");
         hint(side,Timeline.time(c.in)+" – "+Timeline.time(c.out));
         full(side,"Restore full length",()->change(()->{c.in=0;c.out=c.length;p.select(p.selected);}),BUTTON);
-        if(binScroll.getVisibility()!=View.VISIBLE)full(side,"Append from media pool",()->{
-            String[] names=new String[p.bin.size()];for(int i=0;i<names.length;i++)names[i]=p.bin.get(i).name;
-            new AlertDialog.Builder(this).setItems(names,(d,i)->source(p.bin.get(i))).show();
-        },BUTTON);
     }
     void importLut(Uri uri){
         Clip clip=p.current();if(clip==null||uri==null)return;

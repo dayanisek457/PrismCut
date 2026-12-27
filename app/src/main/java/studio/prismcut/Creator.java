@@ -179,7 +179,7 @@ final class Creator {
         }
         h.add("B-roll","Replace shot","broll swap overlay",Mark.MEDIA,()->{if(active()!=null)e.pick(150);});
         h.add("B-roll","Slip source","broll trim overlay",Mark.PRECISION,this::slip);
-        h.add("B-roll","Stock footage","online pexels pixabay broll",Mark.PHOTO,()->new Stock(e,true).show());
+        h.add("B-roll","Stock footage","online pexels pixabay giphy gif illustration vector broll",Mark.PHOTO,()->new Stock(e,true).show());
         h.add("Formats","Script to storyboard","story script scenes local",Mark.TEXT,()->e.pick(200));
         for(int i=0;i<names.length;i++){
             int k=i;h.add("Formats",names[i],"template creator marketing shorts "+prompts[k],Mark.MEDIA,()->e.pick(201+k)).format=k;

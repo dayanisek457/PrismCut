@@ -2,11 +2,19 @@
 
 PrismCut is an independent tablet video editor. It uses AndroidX Media3 for playback and export, with a custom OpenGL color pass. It has no affiliation with Blackmagic Design. Native project extraction is experimental and limited to simple video cuts.
 
-Version 0.25.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
+Version 0.26.0 is an experimental personal build. Keep your original footage and review exported movies before relying on them.
 
-## Installing PrismCut 0.25.0
+## Installing PrismCut 0.26.0
 
-Install over the signed 0.24.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+Install over the signed 0.25.0 build. Keep the existing app data and your original media. The separate PrismCut Next test build is superseded and does not share app data with this release.
+
+## New in 0.26.0
+
+- Start an empty project with Add media. Once editing, tap **+ Add** beside the timeline ruler. Choose Append for the end, Insert at the playhead or Overlay above the main picture. The Layers page preselects Overlay. Pick device files, stock, existing project media or camera. Audio recording remains in More and Audio.
+- **Library → Stock** opens the media browser. Tap the provider name to switch services, then search. On Pixabay, tap Photos to choose Illustrations, Vectors or Videos. Vector search imports the image rendition, without editable vector paths.
+- **GIPHY** searches G-rated GIFs and plays looping MP4 previews. Use the source button to open the GIF on GIPHY. The app does not cache GIFs or import them into projects. See [GIPHY integration guidance](https://developers.giphy.com/docs/api/best-practices/).
+- Under **More → Settings → Stock media & sounds → Pexels**, leave the field blank to check a saved key, or paste a replacement and tap Test and save. This makes the [documented](https://www.pexels.com/api/documentation/) single-photo nature request with the raw Authorization header, bypassing cached search results. The app checks encrypted storage after a successful photo search. A failed network test keeps the previous key. A passing test does not verify video access.
+- Live provider access needs personal credentials. Tests use sample responses and simulated Android layouts.
 
 ## New in 0.25.0
 

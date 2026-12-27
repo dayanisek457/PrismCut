@@ -322,8 +322,10 @@ final class Timeline extends View {
             float rail=h-43*d,thumb=rail*rail/(rail+range()),y=43*d+(rail-thumb)*vertical/range();
             rect(canvas,0xff999999,w-5*d,y,w-2*d,y+thumb);
         }
-        rect(canvas,Editor.ACTIVE,4*d,2*d,47*d,40*d);
-        label(canvas,"＋",19*d,25*d,Editor.ACCENT);
+        if(host.p.current()!=null){
+            rect(canvas,Editor.ACCENT,3*d,2*d,49*d,40*d);
+            label(canvas,"+ Add",10*d,25*d,Editor.BG);
+        }
         rect(canvas,0xff282e38,start,5*d,w-8*d,19*d);
 
         canvas.save();canvas.clipRect(start,0,w-7*d,h);
@@ -409,7 +411,7 @@ final class Timeline extends View {
         if(pinch||handled)return true;
         if(audioTouch(event,px))return true;
         if(slide(event,px))return true;
-        if(gutter){if(action==MotionEvent.ACTION_UP&&px<52*d&&event.getY()<43*d)host.quickLayer();return true;}
+        if(gutter){if(action==MotionEvent.ACTION_UP&&px<52*d&&event.getY()<43*d&&host.p.current()!=null){if(host.page==5)host.quickLayer();else host.sources();}return true;}
         if(textTouch(event,px))return true;
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:

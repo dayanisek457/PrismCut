@@ -5,6 +5,20 @@ import org.json.*;
 import java.net.URLDecoder;
 
 public class DiscoveryTest {
+    @Test public void photoProbeMatchesCurl(){
+        assertEquals("https://api.pexels.com/v1/search?query=nature&per_page=1",Pexels.TEST);
+        assertEquals("AbCXyZ012",Pexels.raw("\"Authorization: AbCXyZ012\""));
+        assertEquals("AbCXyZ012",Pexels.raw(" \u200bAbCXyZ012\n"));
+    }
+    @Test public void galleryTypes()throws Exception{
+        assertEquals("illustration",Stock.pixabayType(1));
+        assertEquals("vector",Stock.pixabayType(2));
+        assertEquals("https://api.giphy.com/v1/gifs/search?q=a+%26+b&limit=20&offset=20&rating=g",GifSearch.query("a & b",2));
+        assertFalse(Stock.trusted("https://media.giphy.com.evil.example/f.mp4"));
+        Stock.Hit gif=GifSearch.gif(new JSONObject("{username:'artist',images:{fixed_height:{mp4:'https://media2.giphy.com/a.mp4'},original:{mp4:'https://media.giphy.com/b.mp4'},fixed_width_still:{url:'https://media.giphy.com/p.gif'}}}"));
+        assertTrue(gif.preview.endsWith("a.mp4"));assertTrue(gif.src.endsWith("b.mp4"));
+        assertEquals("@artist",gif.author);assertTrue(gif.thumb.endsWith("p.gif"));
+    }
     @Test public void rawKeyAndFailures(){
         assertEquals("abcd",Stock.normalize(" Authorization: Bearer ab\ncd "));
         assertEquals("ABC",Stock.normalize("Token ABC"));

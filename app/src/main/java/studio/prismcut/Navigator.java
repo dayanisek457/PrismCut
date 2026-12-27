@@ -28,7 +28,7 @@ final class Navigator {
         search.setTextColor(TEXT);search.setSingleLine();search.setTextSize(16);
         e.add(head,search,0,48,1);e.button(head,"Close",dialog::dismiss,BUTTON,0);
         ScrollView scroll=new ScrollView(e);list=e.box(false,BG);scroll.addView(list);e.add(shell,scroll,-1,0,1);
-        route("MEDIA","Stock","pexels pixabay video photo",Mark.PHOTO,()->new Stock(e,false).show());
+        route("MEDIA","Stock","pexels pixabay giphy gif illustration vector video photo",Mark.PHOTO,()->new Stock(e,false).show());
         route("MEDIA","Sounds","freesound music songs mp3",Mark.AUDIO,()->new Freesound(e).show());
         route("MEDIA","Media pool","files footage",Mark.MEDIA,()->{e.poolOpen=true;e.showInspector=e.studioTools=false;e.gotoPage(0);});
         route("EDIT","Captions","subtitles transcribe",Mark.TEXT,()->{e.type.captions=true;e.type.tab=0;page(7);});

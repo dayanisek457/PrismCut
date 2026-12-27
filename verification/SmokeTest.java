@@ -10,6 +10,18 @@ import android.graphics.*;
 public class SmokeTest {
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void addDestinations()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);e.p.bin.add(e.p.current().copy());e.p.seek(2000);
+  AddMedia add=new AddMedia(e,false);add.draw(1);measure(add.body,360,360);screen(add.body,"add26");
+  Assert.assertEquals(7,add.body.getChildCount());add.dialog.dismiss();
+  e.acceptMedia(e.p.current().copy(),false,true);Assert.assertEquals(2,e.p.cuts.size());
+  Stock s=new Stock(e,false);s.show();s.provider=1;s.imageType=2;s.controls();
+  Assert.assertTrue(((android.widget.TextView)s.filters.getChildAt(1)).getText().toString().contains("Vectors"));
+  s.provider=2;s.controls();Assert.assertEquals(2,s.filters.getChildCount());s.dialog.dismiss();
+  Pexels.setup(e,()->{});org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().dismiss();
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
  public void discoverMedia()throws Exception{
   Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
   Navigator nav=new Navigator(e);
