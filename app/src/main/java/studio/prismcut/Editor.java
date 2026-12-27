@@ -1896,7 +1896,7 @@ public final class Editor extends Activity {
     void render(Uri to,Project source,Runnable done,int bus){render(to,source,done,bus,null);}
     void render(Uri to,Project source,Runnable done,int bus,String batchName){
         boolean linked=GifSearch.linked(source);
-        if(linked||AudioLane.needed(source)||AudioLane.photoMix(source)){
+        if(linked||AudioLane.needed(source)||AudioLane.photoMix(source)||bus==-1&&PhotoAudio.supports(source)){
             release();preparingExport=true;showBusy(linked?"Connecting to GIPHY…":"Preparing audio…");
             String json=source.save();long ticket=generation;
             progress.setCancelable(true);progress.setCanceledOnTouchOutside(false);
@@ -1904,21 +1904,22 @@ public final class Editor extends Activity {
             io.execute(()->{
                 try{
                     Project graph=linked?GifSearch.resolve(this,json):Project.load(json);
-                    audioCache.prepare(this,graph,ticket);
                     if(bus==-1&&PhotoAudio.supports(graph)){
                         File audio=File.createTempFile("photo-mix-",".mp4",getCacheDir());
                         try{
-                            PhotoAudio.encode(graph,audio,()->generation!=ticket,n->ui.post(()->{
+                            boolean hasAudio=PhotoAudio.encode(this,graph,audio,()->generation!=ticket,n->ui.post(()->{
                                 if(ticket==generation&&progress!=null)progress.setMessage("Mixing narration and music · "+n+"%");
                             }));
                             ui.post(()->{
                                 if(isDestroyed()||generation!=ticket){audio.delete();return;}
-                                preparingExport=false;hideBusy();retry=new SplitExport();retry.audio=audio;
+                                preparingExport=false;hideBusy();
+                                if(hasAudio){retry=new SplitExport();retry.audio=audio;}else audio.delete();
                                 renderPass(to,graph,done,bus,batchName,Render.PICTURE_ONLY);
                             });
                             return;
                         }catch(Exception failed){audio.delete();throw failed;}
                     }
+                    audioCache.prepare(this,graph,ticket);
                     ui.post(()->{if(!isDestroyed()&&ticket==generation){preparingExport=false;hideBusy();renderReady(to,graph,done,bus,batchName);}});
                 }catch(Exception ex){ui.post(()->{if(!isDestroyed()&&ticket==generation){
                     preparingExport=false;hideBusy();error(linked?"Could not prepare linked media":"Could not prepare the audio mix",ex);preview();
@@ -1947,10 +1948,6 @@ public final class Editor extends Activity {
                 .addListener(new Transformer.Listener(){
                     public void onCompleted(Composition graph,ExportResult result){
                         if(encoder!=handle[0]||isDestroyed())return;
-                        if(retry!=null&&pass==4){
-                            retry.audio=temp;encoder=null;hideBusy();
-                            renderPass(to,source,done,bus,batchName,Render.PICTURE_ONLY);return;
-                        }
                         SplitExport split=retry;retry=null;
                         if(split!=null)split.video=temp;
                         encoder=null;progress.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
@@ -1975,14 +1972,10 @@ public final class Editor extends Activity {
                     }
                     public void onError(Composition graph,ExportResult result,ExportException ex){
                         if(encoder!=handle[0]||isDestroyed())return;
-                        if(ex.errorCode==ExportException.ERROR_CODE_MUXING_TIMEOUT&&bus==-1&&retry==null&&!source.hdr
-                            &&(source.music!=null||!source.audio.isEmpty()||source.cuts.stream().anyMatch(c->!c.still()))){
-                            encoder=null;temp.delete();hideBusy();
-                            retry=new SplitExport();renderPass(to,source,done,bus,batchName,4);
-                        }else failed(ex);
+                        failed(ex);
                     }
                 }).build();
-            String stage=retry==null?(batchName==null?"Rendering":batchName):pass==4?"Recovery 1/2 · Audio":"Encoding picture";
+            String stage=pass==Render.PICTURE_ONLY?"Encoding picture":batchName==null?"Rendering":batchName;
             showBusy(stage+"…");
             Transformer current=encoder;
             encoder.start(Render.graph(this,source,false,false,pass),temp.getAbsolutePath());

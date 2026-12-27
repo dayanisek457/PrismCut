@@ -148,10 +148,17 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 1. Place an eight-second photo on V1. Add stereo audio of three seconds. Drag its start from zero to 2 s. With the cursor unchanged, press Play during preparation. Repeat at 1.99, 2 and 2.01 s. Listen for gaps, drift and channel changes through the end. Repeat with a trimmed WAV, AAC, narration and a second overlapping track.
 2. Tap V1 then A1 next to a cut. Check Clip tools and selection. Replace from the picker, bin, stock and camera. Check the original is restored by Undo. Lock V1 and verify replacement is refused.
 3. Apply a color preset to a disabled node and a creative filter to the same still. Compare no effect, preview, export and reopened project. Test a screenshot, a night scene, and a backlit portrait. Run python3 verification/grade.py with Mesa EGL and GLES available.
-4. Export the same project in SDR and check the whole last second with audio. On a timeout check the recovery messages and verify the combined MP4, including channel placement, orientation, duration and the final frame. Cancel each pass separately and check temporary files are removed.
+4. Export the same project in SDR and check the whole last second with audio. Verify the combined MP4, including channel placement, orientation, duration and the final frame. Cancel each pass separately and check temporary files are removed.
 
 ## 0.29 · Photo export and automatic color
 
 - Use the same portrait photo three times, four seconds each. Add two titles and a short Piper take at 4.2 seconds. Play across the start and end of speech. Export SDR, check the last frame at 12 seconds and verify silence outside the take. Test cancellation while mixing and encoding.
 - Apply auto enhance on the middle shot. Compare it with both neighbours. Repeat the command and check the node count stays constant. Save, reopen and undo. Compare the rendered result with the preview.
-- Change to a processed audio clip, mixed video timeline or HDR export. Verify the normal renderer handles the project and does not discard audio effects.
+- Change to a processed audio clip, mixed video timeline or HDR export. Verify that the exported track retains the audio effects.
+
+## 0.30 · Independent audio export
+
+- Reopen the three-photo project without playing it. Pan the Piper recording to the right, enable voice enhancement, add a second sound and trim the timeline so the second sound falls outside it. Export in SDR. Expect mixing, picture encoding and MP4 assembly. Check that the first sound stays on the right, starts at 4.2 seconds and ends at 5.3 seconds.
+- Repeat with a normal-speed video between the photos. Test both a silent video and one with sound. Check that the main track and speech are mixed together. Cancel during audio preparation and retry.
+- Use a disposable project with an unavailable sound. Confirm the error names the sound and its start time. Confirm the application never retries through the old audio-only Transformer pass.
+- HDR, audible speed changes and supported live submix sessions retain the integrated encoder. Test these separately on hardware.

@@ -8,6 +8,42 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test public void exportWithoutPreviewCache()throws Exception{
+    Editor e=Robolectric.buildActivity(Editor.class).create().get();
+    Project p=new Project();
+    Project.Clip pic=new Project.Clip();pic.mime="image/webp";pic.uri="file:///test.webp";pic.out=pic.length=4000;
+    for(int i=0;i<3;i++)p.append(pic);
+    java.io.File file=java.io.File.createTempFile("piper",".wav",e.getFilesDir());
+    java.util.List<PhotoAudio.Input> inputs=new java.util.ArrayList<>();
+    try{
+       try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(file,"rw")){
+           new AudioLane.Writer(f,0,1100,0,1100).header(22050,1);
+           byte[] bytes=new byte[48510];java.util.Arrays.fill(bytes,(byte)10);f.write(bytes);
+       }
+       Project.Clip sound=new Project.Clip();sound.uri=android.net.Uri.fromFile(file).toString();
+       sound.name="Piper";sound.mime="audio/wav";sound.out=sound.length=1100;sound.pan=100;
+       p.audio.add(new Bed(sound,4200));p.audio.add(new Bed(sound.copy(),13000));
+       p=Project.load(p.save());
+       Assert.assertTrue(PhotoAudio.supports(p));
+       for(Bed b:p.audio)PhotoAudio.add(e,inputs,p,b.clip,b.at,0,100,false,()->false);
+       Assert.assertEquals(1,inputs.size());
+       long heard=0;
+       for(int at=0;at<576000;at+=1024){
+          float[] block=new float[2048];inputs.get(0).mix(block,at,Math.min(1024,576000-at));
+          for(int i=0;i<1024;i++){
+             Assert.assertEquals(0,block[i*2],0);
+             if(block[i*2+1]!=0){Assert.assertTrue(at+i>=201600&&at+i<254400);heard++;}
+          }
+       }
+       Assert.assertEquals(52800,heard);
+       file.delete();
+       try{PhotoAudio.add(e,inputs,p,sound,4200,0,100,false,()->false);Assert.fail();}
+       catch(java.io.IOException expected){Assert.assertTrue(expected.getMessage().contains("Piper at 4200 ms"));}
+    }finally{
+       file.delete();
+       for(PhotoAudio.Input input:inputs){input.file.close();input.temp.delete();}
+    }
+ }
  @Test public void photoNarrationExport()throws Exception{
     Editor e=Robolectric.buildActivity(Editor.class).create().get();
     Project p=new Project();
@@ -19,7 +55,7 @@ public class SmokeTest {
     Assert.assertEquals(1,seq.size());
     var items=seq.get(0).editedMediaItems;Assert.assertEquals(3,items.size());
     Assert.assertNotEquals(items.get(0).mediaItem.mediaId,items.get(1).mediaItem.mediaId);
-    song.stem=1;Assert.assertFalse(PhotoAudio.supports(p));
+    song.stem=1;Assert.assertTrue(PhotoAudio.supports(p));
  }
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  public void selectStillAndReplace(){

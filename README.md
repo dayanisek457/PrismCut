@@ -2,7 +2,7 @@
 <h1 align="center">PrismCut</h1>
 <p align="center">A multitrack video editor for Android phones and tablets.</p>
 <p align="center">
-  <a href="https://github.com/dayanisek457/PrismCut/releases/tag/v0.29.0"><strong>Download 0.29.0 for Android</strong></a> ·
+  <a href="https://github.com/dayanisek457/PrismCut/releases/tag/v0.30.0"><strong>Download 0.30.0 for Android</strong></a> ·
   <a href="docs/BUILD.md">Build from source</a> ·
   <a href="docs/PRIVACY.md">Privacy</a>
 </p>
