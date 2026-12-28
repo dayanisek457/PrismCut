@@ -15,7 +15,7 @@ final class Project {
     int stem=0,rx=0,ry=0,rw=12,rh=12,ex=0,ey=0;
         String lut="";int amount=100,endRate;long rampIn,rampOut;
         long length, in, out;
-        final int[] strip=new int[5];
+        final int[] strip=new int[5];final Lens lens=new Lens();
         static final String[] styles={"None","Indigo & peach","Poster print","Negative","CRT lines","Sepia","Mirror","Water ripple","Neon edges","Bleach bypass","Thermal"};
         int style,intensity=100,subject,backdrop,threshold=50;
         int skin,noise,motionMode,soundFade,blur,grain,sharpen,glow,pixel,fringe;
@@ -66,7 +66,7 @@ final class Project {
                 throw new JSONException("Invalid subject mask");
             style=Math.max(0,Math.min(styles.length-1,j.optInt("style")));
             intensity=Math.max(0,Math.min(100,j.optInt("intensity",100)));
-            skin=j.optInt("skin");noise=j.optInt("noise");motionMode=j.optInt("motionMode");soundFade=j.optInt("soundFade");blur=j.optInt("blur");grain=j.optInt("grain");
+            lens.read(j.optJSONArray("lens"));skin=j.optInt("skin");noise=j.optInt("noise");motionMode=j.optInt("motionMode");soundFade=j.optInt("soundFade");blur=j.optInt("blur");grain=j.optInt("grain");
             sharpen=j.optInt("sharpen");glow=j.optInt("glow");pixel=j.optInt("pixel");fringe=j.optInt("fringe");
             bus=j.optInt("bus");pan=j.optInt("pan");mapping=j.optInt("mapping");child=j.optString("child");
             if(bus<0||bus>3||Math.abs((long)pan)>100||mapping<0||mapping>5)throw new JSONException("Invalid audio route");
@@ -100,7 +100,7 @@ final class Project {
             for(int[] values:nodes){JSONArray a=new JSONArray();for(int v:values)a.put(v);chain.put(a);}
             JSONArray settings=new JSONArray();for(int n:strip)settings.put(n);
             JSONArray subtitles=new JSONArray();for(Cue cue:cues)subtitles.put(cue.json());
-            return new JSONObject().put("bus",bus).put("mapping",mapping).put("pan",pan).put("child",child).put("cues",subtitles).put("voice",voice)
+            return new JSONObject().put("lens",lens.save()).put("bus",bus).put("mapping",mapping).put("pan",pan).put("child",child).put("cues",subtitles).put("voice",voice)
             .put("stem",stem).put("rx",rx).put("ry",ry).put("rw",rw).put("rh",rh).put("ex",ex).put("ey",ey).put("strip",settings).put("subject",subject).put("backdrop",backdrop).put("threshold",threshold).put("style",style).put("intensity",intensity).put("skin",skin).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
                 .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
                 .put("length",length).put("in",in).put("out",out).put("speed",speed).put("endRate",endRate).put("rampIn",rampIn).put("rampOut",rampOut).put("lut",lut).put("amount",amount)

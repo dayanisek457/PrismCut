@@ -101,6 +101,7 @@ final class Render {
                 fx.add(SingleColorLut.createFromBitmap(Bitmap.createBitmap(rgb,n,n*n,Bitmap.Config.ARGB_8888)));
             }catch(java.io.IOException e){throw new IllegalStateException("Remove or reimport missing LUT",e);}
             if(c.subject!=0)fx.add(new Cutout(c));
+            if(c.lens.active())fx.add(c.lens.snapshot(false));
             if(c.turn!=0)fx.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
             fx.add(Presentation.createForWidthAndHeight(w,h,c.fill?Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP:Presentation.LAYOUT_SCALE_TO_FIT));
             if(c.flipX||c.flipY||!c.animated()&&(c.zoom!=100||c.panX!=0||c.panY!=0)){

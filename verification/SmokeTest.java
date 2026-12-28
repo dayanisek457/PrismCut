@@ -8,6 +8,32 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void overlayOrderMaskAndRelight()throws Exception{
+    Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+    Layer a=new Layer(e.p.current(),0),b=new Layer(e.p.current(),0);b.track=1;
+    e.p.layers.add(a);e.p.layers.add(b);e.editing=a;e.gotoPage(5);
+    Looks.order(e,a,1);Assert.assertEquals(1,e.lane);
+    measure(e.root,360,740);screen(e.root,"order31");
+    CreativeHub hub=new CreativeHub(e,"Masks");hub.filter("circle");hub.shown.get(0).action.run();
+    Assert.assertEquals(1,a.clip.lens.shape);Assert.assertFalse(e.p.current().lens.active());
+    measure(e.root,360,740);screen(e.root,"mask31");
+    int saves=e.undo.size();
+    for(int action:new int[]{0,2,1}){
+        MotionEvent ev=MotionEvent.obtain(10,20,action,action==0?60:110,75,0);
+        e.monitor.dispatchTouchEvent(ev);ev.recycle();
+    }
+    Assert.assertTrue(a.clip.lens.x>50);Assert.assertEquals(saves+1,e.undo.size());
+    LensPacks.apply(e,2,LensPacks.lights[0]::apply);
+    Assert.assertEquals(48,a.clip.lens.light);
+    for(boolean preview:new boolean[]{true,false}){
+        var graph=Render.graph(e,e.p,false,preview);
+        Assert.assertTrue(graph.sequences.get(0).editedMediaItems.get(0).effects.videoEffects.stream().anyMatch(f->f instanceof Lens));
+    }
+    Looks.open(e,3);measure(e.root,360,740);screen(e.root,"motion31");
+    e.history(e.undo,e.redo);Assert.assertEquals(0,e.p.layers.get(0).clip.lens.light);
+ }
  @Test public void exportWithoutPreviewCache()throws Exception{
     Editor e=Robolectric.buildActivity(Editor.class).create().get();
     Project p=new Project();
@@ -597,7 +623,8 @@ public class SmokeTest {
   measure(body,360,700);screen(body,"library22");
   java.util.HashSet<String> ids=new java.util.HashSet<>();
   for(CreativeHub.Card item:h.all)Assert.assertTrue(item.id,ids.add(item.id));
-  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(306,ids.size());
+  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(351,ids.size());
+  h.select(15);measure(body,360,700);screen(body,"libraryMasks31");h.select(0);
   h.query.setText("remove background");Assert.assertEquals(1,h.shown.size());
   h.favorite(h.shown.get(0));h.query.setText("");h.select(1);Assert.assertEquals("Background remover",h.shown.get(0).name);
   h.select(4);measure(body,360,700);screen(body,"templates22");

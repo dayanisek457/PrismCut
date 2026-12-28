@@ -16,7 +16,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 
 /** Local tools and explicit online search destinations. Cards execute the editor's undoable operations. */
 final class CreativeHub {
-    static final String[] groups={"All","Saved","Tools","Presets","Templates","Effects","Stickers","Transitions","Animations","Sounds","Color","B-roll","Formats","Captions","Social"};
+    static final String[] groups={"All","Saved","Tools","Presets","Templates","Effects","Stickers","Transitions","Animations","Sounds","Color","B-roll","Formats","Captions","Social","Masks","Lighting"};
     static final String[] grades={"Monochrome","Warm print","Cool shadows","Soft light","Golden hour","Alpine","Dusk","High key"};
     static final int[][] recipes={{0,12,-100},{3,14,7,30,4,-14,0,9,24},{0,16,-10,-14,0,-12,3,7,20,-28,28,0,0,20,-10},
         {9,-14,-8,8,2,12},{5,12,16,24,5,-8,0,6,12},{3,20,7,-24,-4,-8,2,4,8},{-15,16,-6,-16,13,-12,1,3,32},{18,-7,4,3,0,10,5}};
@@ -41,6 +41,7 @@ final class CreativeHub {
     HorizontalScrollView rail;
     final class Card {
         String group,name,terms,glyph="",id;
+        LensPacks.Light light;int mask;
         Mark mark;
         Runnable action;
         int callout=-1,roll=-1,format=-1,subtitle=-1,style=-1,badge=-1,pair=-1,camera=-1,transition=-2,motion=-1;
@@ -61,6 +62,7 @@ final class CreativeHub {
     }
     void populate(){
         add("Sounds","Freesound","online music songs sound effects mp3",Mark.AUDIO,()->new Freesound(e).show());
+        LensPacks.catalog(this);
         new Creator(e).catalog(this);
         new StudioPacks(e).catalog(this);
         tool("Background remover","cutout remove background key green screen person",Mark.LAYERS,()->LocalTools.background(e));
@@ -173,9 +175,18 @@ final class CreativeHub {
             for(String part:parts)if(!card.terms.contains(part))continue outer;
             shown.add(card);
         }
+        // Interleave categories so the first screen is not filled by one pack.
+        if(group==0&&s.trim().isEmpty()){
+            Map<String,ArrayDeque<Card>> rows=new LinkedHashMap<>();
+            for(String g:new String[]{"Masks","Lighting","Templates","Effects","Animations","B-roll","Tools","Color","Captions","Stickers"})
+                rows.put(g,new ArrayDeque<>());
+            for(Card card:shown)rows.computeIfAbsent(card.group,k->new ArrayDeque<>()).add(card);
+            int size=shown.size();shown.clear();
+            while(shown.size()<size)for(ArrayDeque<Card> row:rows.values())if(!row.isEmpty())shown.add(row.remove());
+        }
         if(grid!=null){
-            count.setText(shown.isEmpty()?(group==1?"Hold a card to save it":"No matches · Try All or clear the search"):
-                shown.size()+" items   ·   Hold to "+(group==1?"unsave":"save"));
+            count.setText(shown.isEmpty()?(group==0?"No results · Try a different keyword":group==1&&s.isEmpty()?"Hold a card to save it":"No matches · Tap here to search all"):
+                groups[group]+"   ·   "+shown.size()+" items   ·   Hold to "+(group==1?"unsave":"save"));
             ((BaseAdapter)grid.getAdapter()).notifyDataSetChanged();grid.setSelection(0);
         }
     }
@@ -209,7 +220,9 @@ final class CreativeHub {
         dialog=new Dialog(e,android.R.style.Theme_Material_NoActionBar);
         LinearLayout body=e.box(false,BG);int pad=e.dp(12);body.setPadding(pad,pad/2,pad,pad);
         LinearLayout head=e.row(body);
-        e.add(head,e.label("Library",20,TEXT),0,44,1);
+        e.button(head,"Browse ▾",()->e.type.pick("Library categories",groups,k->{
+            query.setText("");select(k);
+        }),BUTTON,1);
         e.button(head,"Stock",()->{Stock stock=new Stock(e,false);stock.onInsert=dialog::dismiss;stock.show();},PANEL,0);
         e.button(head,"Sounds",()->{Freesound sounds=new Freesound(e);sounds.onInsert=dialog::dismiss;sounds.show();},PANEL,0);
         e.button(head,"Done",dialog::dismiss,ACTIVE,0);
@@ -219,13 +232,11 @@ final class CreativeHub {
         e.add(body,query,MATCH_PARENT,44,0);
         rail=new HorizontalScrollView(e);tabs=e.box(true,BG);rail.addView(tabs);
         e.add(body,rail,MATCH_PARENT,50,0);
-        for(int i=0;i<groups.length;i++){
-            int k=i;e.button(tabs,groups[i],()->select(k),PANEL,0);
-        }
-        for(int i=groups.length-1;i>=11;i--){
-            View v=tabs.getChildAt(tabs.getChildCount()-1);tabs.removeView(v);tabs.addView(v,2);
-        }
-        count=e.label("",12,MUTED);e.add(body,count,MATCH_PARENT,24,0);
+        LinkedHashSet<String> order=new LinkedHashSet<>(Arrays.asList("All","Saved","Masks","Lighting","Effects","Templates","Animations","Transitions","Stickers","Color"));
+        order.addAll(Arrays.asList(groups));
+        for(String name:order)e.button(tabs,name,()->{query.setText("");select(Arrays.asList(groups).indexOf(name));},PANEL,0);
+        count=e.label("",12,MUTED);e.add(body,count,MATCH_PARENT,30,0);
+        count.setOnClickListener(v->{if(shown.isEmpty()&&group!=0)select(0);});
         grid=new GridView(e);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(e.dp(128));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(e.dp(8));grid.setVerticalSpacing(e.dp(8));
         grid.setAdapter(new BaseAdapter(){
@@ -313,6 +324,8 @@ final class CreativeHub {
                 return;
             }
             paint.setStyle(Paint.Style.FILL);paint.setColor(TEXT);paint.setTextAlign(Paint.Align.CENTER);
+            if(card.mask!=0){LensPacks.silhouette(canvas,paint,w,h,card.mask);return;}
+            if(card.light!=null){card.light.draw(canvas,paint,w,h);return;}
             if(!card.glyph.isEmpty()){paint.setTextSize(e.dp(27));canvas.drawText(card.glyph,w/2f,h*.8f,paint);return;}
             if(card.roll>=0){
                 canvas.save();canvas.translate(w*.5f-h,h*.19f);canvas.scale(h,h);

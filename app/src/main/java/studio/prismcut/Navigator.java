@@ -31,6 +31,14 @@ final class Navigator {
         route("MEDIA","Stock","pexels pixabay giphy gif illustration vector video photo",Mark.PHOTO,()->new Stock(e,false).show());
         route("MEDIA","Sounds","freesound music songs mp3",Mark.AUDIO,()->new Freesound(e).show());
         route("MEDIA","Media pool","files footage",Mark.MEDIA,()->{e.poolOpen=true;e.showInspector=e.studioTools=false;e.gotoPage(0);});
+        route("EDIT","Mask","shape feather circle overlay",Mark.LAYERS,()->{
+            if(Looks.selected(e)!=null){e.panels[5]=2;page(5);}else Looks.open(e,1);
+        });
+        route("EDIT","Retouch","skin opacity noise smoothing",Mark.PHOTO,()->Looks.open(e,0));
+        route("EDIT","Relight","light shadow warmth",Mark.FX,()->Looks.open(e,2));
+        route("EDIT","Motion","motion blur stabilize stabilization camera tracking auto reframe",Mark.KEY,()->Looks.open(e,3));
+        route("EDIT","Order","layer overlay bring forward backward",Mark.LAYERS,()->{e.panels[5]=0;page(5);});
+        route("EDIT","Fit","zoom timeline",Mark.OUT,()->e.timeline.zoomBy(1/e.timeline.zoom));
         route("EDIT","Captions","subtitles transcribe",Mark.TEXT,()->{e.type.captions=true;e.type.tab=0;page(7);});
         route("EDIT","Color","grade grading wheels lut",Mark.COLOR,()->page(1));
         route("EDIT","Photo","image editor",Mark.PHOTO,()->page(4));

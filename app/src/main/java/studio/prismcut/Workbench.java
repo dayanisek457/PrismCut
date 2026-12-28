@@ -146,7 +146,7 @@ final class Workbench {
         if(c.out-c.in>60000){e.toast("Split to one minute or less");return;}
         run("Tracking",(stop,progress)->{
             MediaMetadataRetriever m=new MediaMetadataRetriever();TreeMap<Long,int[]> keys=new TreeMap<>();
-            int x=new int[]{64,43,85,64,64}[region],y=new int[]{64,64,64,43,85}[region],a=x,b=y;
+            int x=new int[]{64,43,85,64,64,43,85,43,85}[region],y=new int[]{64,64,64,43,85,43,43,85,85}[region],a=x,b=y;
             int[] old=null;Motion motion=new Motion();
             try{
                 m.setDataSource(e,Uri.parse(c.uri));

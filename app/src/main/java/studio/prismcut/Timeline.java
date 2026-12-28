@@ -220,6 +220,10 @@ final class Timeline extends View {
                 long at=l==sliding?proposed:l.at;float a=x(at),b=x(Math.min(at+l.clip.duration(),p.total()));
                 canvas.save();canvas.clipRect(a,top,b,top+24*d);
                 rect(canvas,p.hideLayers?0xff393939:l==host.editing?0xff8247af:0xff574079,a,top,b-d,top+24*d);
+                if(host.page==5&&l==host.editing){
+                    brush.setColor(Editor.ACCENT);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
+                    canvas.drawRect(a+d,top+d,b-2*d,top+23*d,brush);brush.setStyle(Paint.Style.FILL);
+                }
                 label(canvas,(l.motion?"◆  ":"")+l.clip.name,Math.max(a,start)+5*d,top+16*d,Color.WHITE);
                 if(l.motion)for(long t:l.keys.keySet())if(t<l.clip.duration())
                     label(canvas,"◆",x(at+t)-5*d,top+22*d,0xffffbf63);
@@ -290,7 +294,7 @@ final class Timeline extends View {
             label(canvas,c.still()?"Still":c.gain==0?"Muted":c.gain+"%   ·   "+c.speed+"%",Math.max(start,l)+7*d,video+15*d,0xff89dfc4);
             if(!c.keys.points.isEmpty())for(long key:c.keys.points.subMap(c.in,true,c.out,false).keySet())
                 label(canvas,"◆",x(position-c.duration()+new Ramp(c).duration(c.in,key))-4*d,top+15*d,0xffffda75);
-            if(i==p.selected){
+            if(i==p.selected&&(host.page!=5||host.editing==null)){
                 brush.setColor(Editor.ACCENT);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
                 canvas.drawRect(l+d,top+d,r-2*d,audio-d,brush);brush.setStyle(Paint.Style.FILL);
             }
@@ -443,7 +447,7 @@ final class Timeline extends View {
         }
         host.seek(t);
         if(event.getActionMasked()==MotionEvent.ACTION_UP&&videoHit>=0&&host.p.layerAt(t,videoHit)!=null){
-            host.lane=videoHit;host.editing=host.p.layerAt(t,host.lane);host.gotoPage(5);
+            host.panels[5]=0;host.selectedKey=-1;host.lane=videoHit;host.editing=host.p.layerAt(t,host.lane);host.gotoPage(5);
         }
         return true;
     }

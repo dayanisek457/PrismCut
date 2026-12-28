@@ -108,3 +108,28 @@ for mode in range(1,11):
  if mode==3:assert all(abs(a+b-255)<2 for a,b in zip(result[:3],base[:3]))
  if mode not in [6,7]:assert result!=base,(mode,base,result)
 print('Creative filters and zero strength OK')
+
+program=program_for('Lens','FRAG')
+g.glUniform1i(loc('frame'),0)
+def vec(name,*v): g.glUniform4fv(loc(name),1,floats(*v))
+vec('box',.25,.75,.32,.32)
+vec('spot',.25,.75,.6,0)
+vec('trail',0,0,1,1)
+vec('settings',.5,0,1,0)
+for k in range(1,10):
+ for sign in [1,-1]:
+  vec('matte',k,1,0,.001*sign)
+  draw()
+  out=(c.c_ubyte*16)();g.glReadPixels(0,0,2,2,0x1908,0x1401,out)
+  expected=64 if k==3 else 128 if sign>0 else 0
+  assert abs(out[3]-expected)<=1,(k,sign,out[3])
+vec('settings',1,0,0,0)
+vec('matte',1,1,0,-.001)
+assert draw()==[0,0,0]
+vec('matte',0,1,0,.001)
+vec('spot',.25,.75,.6,1)
+assert draw()[0]>250
+vec('spot',.25,.75,.6,0)
+vec('trail',.1,0,1,1)
+assert abs(draw()[0]-128)<=1
+print('Shape masks, opacity, inversion, relighting and uniform blur OK')

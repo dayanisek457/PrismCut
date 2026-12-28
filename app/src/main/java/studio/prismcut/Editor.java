@@ -136,6 +136,7 @@ public final class Editor extends Activity {
         button(empty,"＋  Add media",this::sources,ACCENT,0);
         monitor.addView(empty,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
         monitor.setOnClickListener(v->{if(p.current()!=null)toggle();});
+        monitor.setOnTouchListener(new MaskGesture(this));
         status=label("",12,0xffffb398);status.setBackgroundColor(0xc0191c22);status.setVisibility(View.GONE);
         monitor.addView(status,new FrameLayout.LayoutParams(MATCH_PARENT,dp(32),Gravity.BOTTOM));
         transport=box(true,BG);transport.setGravity(Gravity.CENTER);add(viewer,transport,MATCH_PARENT,46,0);
@@ -299,7 +300,7 @@ public final class Editor extends Activity {
             new Icon(this,bottom,marks[k],pages[k],()->{
                 if(k==6){library("All");return;}
                 if(page==k){home();return;}poolOpen=false;showInspector=false;studioTools=false;gotoPage(k);
-            },page==k?ACTIVE:0,true);
+            },(page==6?0:page)==k?ACTIVE:0,true);
         }
         new Icon(this,bottom,Mark.MORE,"More",this::moreTools,page==8||page==4||page==3||page==1&&width<540?ACTIVE:0,true);
     }
@@ -353,7 +354,7 @@ public final class Editor extends Activity {
             shortcut(Mark.SPLIT,"Split",()->cut(0));
             shortcut(Mark.PANEL,"Adjust",()->{poolOpen=false;showInspector=!showInspector;gotoPage(0);});
             shortcut(Mark.COMPARE,"Transition",this::transition);
-            shortcut(Mark.OUT,"Fit",()->timeline.zoomBy(1/timeline.zoom));
+            shortcut(Mark.FX,"Effects",()->Looks.open(this,0));
             shortcut(Mark.MORE,"Clip",this::clipMenu);
             return;
         }
@@ -911,7 +912,7 @@ public final class Editor extends Activity {
         String before=p.save();
         if(!p.place(next,p.cursor)){toast("Choose a longer range");return;}
         undo.push(before);if(undo.size()>50)undo.removeLast();redo.clear();if(imported)p.bin.add(source);
-        p.hideLayers=false;lane=next.track;editing=next;selectedKey=-1;page=5;expanded=false;applyEdit();
+        panels[5]=0;p.hideLayers=false;lane=next.track;editing=next;selectedKey=-1;page=5;expanded=false;applyEdit();
     }
     void addLayer(){
         if(p.current()==null){toast("Add the main footage first");return;}
@@ -1033,12 +1034,37 @@ public final class Editor extends Activity {
         if(v[0]==4)slider("Saturation (%)",0,200,v[2],x->v[2]=x);
         if(v[0]==5)slider("Blur",1,100,v[2],x->v[2]=x);
     }
+    void chooseOverlay(){
+        ArrayList<Layer> items=new ArrayList<>(p.layers);
+        items.sort(Comparator.comparingInt((Layer l)->l.track).reversed().thenComparingLong(l->l.at));
+        type.pick("Overlays · front to back",items.stream().map(a->Tracks.video(a.track)+"   "+Timeline.time(a.at)+"   "+a.clip.name).toArray(String[]::new),k->{
+            editing=items.get(k);lane=editing.track;selectedKey=-1;seek(editing.at);gotoPage(5);
+        });
+    }
     void layersPanel(){
-        int group=tabs("Track","Place","Cutout");
+        int group=tabs("Layer","Place","Mask","Look");
         lane=Math.min(lane,p.highest()+1);
-        if(group==0||p.layers.isEmpty()){
-
-        if(!phone()||section("Track options")){
+        if(p.layers.isEmpty()){
+            full(side,"Add overlay",this::quickLayer,ACTIVE);
+            hint(side,"Place a photo or video over your main clip, then tap it to adjust its mask and position.");
+            return;
+        }
+        if(!p.layers.contains(editing)||editing.track!=lane){
+            editing=null;for(Layer l:p.layers)if(l.track==lane){editing=l;break;}
+        }
+        if(editing==null){full(side,"Place from pool on V"+(lane+2),this::addLayer,ACTIVE);full(side,"Choose overlay",this::chooseOverlay,BUTTON);return;}
+        Layer l=editing;
+        full(side,"V"+(lane+2)+"   ·   "+l.clip.name+"   ▾",this::chooseOverlay,ACTIVE);
+        if(group==0){
+        LinearLayout order=row(side);
+        button(order,"Backward",()->Looks.order(this,l,-1),BUTTON,1);
+        button(order,"Forward",()->Looks.order(this,l,1),BUTTON,1);
+        button(order,"Order ▾",()->type.pick("Layer order",new String[]{"Bring to front","Send to back"},i->Looks.order(this,l,i==0?2:-2)),BUTTON,1);
+        slider(l.motion?"Start opacity (%)":"Opacity (%)",0,100,l.opacity,v->l.opacity=v);
+        LinearLayout row=row(side);
+        button(row,"Full frame",()->change(()->{l.size=100;l.x=l.y=0;l.clip.fill=true;l.motion=false;}),BUTTON,1);
+        button(row,"Inset",()->change(()->{l.size=38;l.x=54;l.y=-54;l.clip.fill=false;l.motion=false;}),BUTTON,1);
+        if(section("Timing & track options")){
         full(side,"Track   V"+(lane+2)+"    ▾",()->{
             String[] tracks=new String[p.highest()+2];
             for(int i=0;i<tracks.length;i++)tracks[i]="V"+(i+2)+(i==tracks.length-1?"    ＋ New":"");
@@ -1047,38 +1073,30 @@ public final class Editor extends Activity {
             }).show();
         },BUTTON);
         full(side,"Place from pool on this track",this::addLayer,ACTIVE);
-        }
-        if(p.layers.isEmpty()){hint(side,"Tap + Add beside the timeline ruler to place an overlay here.");return;}
         full(side,p.hideLayers?"Enable overlays":"Disable overlays",()->change(()->p.hideLayers=!p.hideLayers),BUTTON);
-        }
-        if(!p.layers.contains(editing)||editing.track!=lane){
-            editing=null;for(Layer l:p.layers)if(l.track==lane){editing=l;break;}
-        }
-        if(editing==null){hint(side,"Empty track. Place a clip at the playhead.");return;}
-        Layer l=editing;
-        ArrayList<Layer> items=new ArrayList<>();
-        for(Layer item:p.layers)if(item.track==lane)items.add(item);
-        full(side,"V"+(lane+2)+"   ·   "+l.clip.name+"   ▾",()->type.pick("Select overlay",
-            items.stream().map(a->Timeline.time(a.at)+"   "+a.clip.name).toArray(String[]::new),k->{
-                editing=items.get(k);selectedKey=-1;seek(editing.at);inspector(false);
-            }),ACTIVE);
-        if(group==0){
-        LinearLayout row=row(side);
-        button(row,"Full frame",()->change(()->{l.size=100;l.x=l.y=0;l.clip.fill=true;l.motion=false;}),BUTTON,1);
-        button(row,"Inset",()->change(()->{l.size=38;l.x=54;l.y=-54;l.clip.fill=false;l.motion=false;}),BUTTON,1);
         full(side,"Move to playhead",()->change(()->{if(!p.place(l,p.cursor))toast("Track is occupied or too short");}),BUTTON);
         full(side,"Trim end here",()->change(()->{
             if(p.cursor>l.at+80&&p.cursor<=l.end())l.clip.out=l.clip.in+p.cursor-l.at;
             else toast("Seek inside this layer");
         }),BUTTON);
+        }
         full(side,"Remove layer",()->change(()->p.layers.remove(l)),BUTTON);
         return;
         }
         if(group==2){
+        Looks.mask(this,l.clip.lens,true);
+        if(section("Background & chroma key")){
         full(side,"Cutout  ·  "+Cutout.names[l.keyMode],()->new AlertDialog.Builder(this).setTitle("Keep subject or key out color").setItems(Cutout.names,(d,i)->change(()->l.keyMode=i)).show(),l.keyMode==0?BUTTON:ACTIVE);
         if(l.keyMode!=0)slider("Threshold",0,100,l.edge,v->l.edge=v);
         if(l.keyMode>=3)hint(side,"Local AI runs on every frame. Playback may be slow. All subjects in this category are kept.");
-        if(section("Mask & node graph")){suite.mask(l);stack(l);}
+        }
+        if(section("Custom mask & nodes")){suite.mask(l);stack(l);}
+        return;
+        }
+        if(group==3){
+            slider("Retouch skin",0,100,l.clip.skin,v->l.clip.skin=v);
+            if(section("Relight"))Looks.lighting(this,l.clip.lens);
+            if(section("Motion blur"))Looks.blur(this,l.clip.lens);
         return;
         }
         slider("Size (%)",5,160,l.size,v->l.size=v);
@@ -1119,16 +1137,22 @@ public final class Editor extends Activity {
         }
     }
     void fxPanel(Clip c){
+        int tab=tabs("Retouch","Mask","Light","Motion");
+        if(tab==1){Looks.mask(this,c.lens,false);return;}
+        if(tab==2){Looks.lighting(this,c.lens);return;}
+        if(tab==3){Looks.motion(this,c);return;}
+        slider("Opacity over black (%)",0,100,c.lens.opacity,v->c.lens.opacity=v);
+        slider("Skin-tone smoothing",0,100,c.skin,v->c.skin=v);
+        slider("Noise reduction",0,100,c.noise,v->c.noise=v);
+
         full(side,"Library  ·  "+(c.style==0?"Effects":Clip.styles[c.style]),()->library("Effects"),ACTIVE);
         if(c.subject!=0){
             full(side,"Background  ·  "+Cutout.names[c.subject],()->LocalTools.mask(this,null),BUTTON);
             slider("Threshold",0,100,c.threshold,v->c.threshold=v);
         }
         if(c.style!=0)slider("Look strength",0,100,c.intensity,v->c.intensity=v);
-        if(!section("Retouch & cleanup")){texture(c);return;}
-        full(side,"Reset effects",()->change(()->{c.style=c.subject=0;c.intensity=100;c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
-        slider("Skin-tone smoothing",0,100,c.skin,v->c.skin=v);
-        slider("Noise reduction",0,100,c.noise,v->c.noise=v);
+        if(!section("More effects")){texture(c);return;}
+        full(side,"Reset effects",()->change(()->{c.lens.resetLight();c.lens.preset(0);c.lens.blur=0;c.lens.opacity=100;c.style=c.subject=0;c.intensity=100;c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
         if(!c.still()){
             String[] modes={"Off","Stabilize","Track center"};
             full(side,"Motion  ·  "+modes[c.motionMode],()->new AlertDialog.Builder(this).setTitle("Translation correction").setItems(modes,(d,i)->change(()->c.motionMode=i)).show(),BUTTON);
@@ -1332,6 +1356,10 @@ public final class Editor extends Activity {
             slider("Vertical position",5,95,c.textY,v->c.textY=v);
         }
         }else if(group==0){
+        LinearLayout looks=row(side);
+        button(looks,"Retouch",()->Looks.open(this,0),BUTTON,1);
+        button(looks,"Mask",()->Looks.open(this,1),BUTTON,1);
+        button(looks,"Relight",()->Looks.open(this,2),BUTTON,1);
         LinearLayout r=row(side);
         button(r,c.fill?"Fill":"Fit",()->change(()->c.fill=!c.fill),c.fill?ACTIVE:BUTTON,1);
         button(r,"Rotate 90°",()->change(()->c.turn=(c.turn+90)%360),BUTTON,1);
@@ -1346,6 +1374,7 @@ public final class Editor extends Activity {
         full(side,c.motion?"Pan and zoom  ·  On":"＋  Animate frame",()->change(()->{
             c.motion=!c.motion;if(c.motion){c.endZoom=Math.min(300,c.zoom+20);c.endPanX=c.panX;c.endPanY=c.panY;}
         }),c.motion?ACTIVE:BUTTON);
+        full(side,c.still()?"Motion blur & animations":"Stabilize, track & reframe",()->Looks.open(this,3),ACTIVE);
         if(c.motion)hint(side,"Moves the composite, including overlays. Text layers stay fixed.");
         slider("Zoom (%)",100,300,c.zoom,v->c.zoom=v);
         slider("Position X",-100,100,c.panX,v->c.panX=v);slider("Position Y",-100,100,c.panY,v->c.panY=v);

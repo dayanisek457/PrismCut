@@ -162,3 +162,11 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 - Repeat with a normal-speed video between the photos. Test both a silent video and one with sound. Check that the main track and speech are mixed together. Cancel during audio preparation and retry.
 - Use a disposable project with an unavailable sound. Confirm the error names the sound and its start time. Confirm the application never retries through the old audio-only Transformer pass.
 - HDR, audible speed changes and supported live submix sessions retain the integrated encoder. Test these separately on hardware.
+
+## 0.31 · Overlay order, masks and effects
+
+1. Overlap three clips. Move the lowest one forward once, to the front and back again. Check the preview and the MP4 at the overlap. Undo, redo, reopen and check dates and trim ranges. Repeat with an occupied lane containing a later clip and with a locked middle lane.
+2. Open **Mask** on an overlay. Invert a circle, feather its edge and reposition it with a drag. Pinch to resize. Cancel a drag and verify that nothing changes. Check a rotated split and a star. Confirm only the overlay changes. On the main shot, confirm that the removed region appears black.
+3. Apply a lighting preset to an overlay, then adjust warmth and position. Verify a separate main-track setting survives. Compare directional blur on vertical and horizontal edges. Skin smoothing should preserve the surrounding overlay transparency.
+4. Choose **Effects → Motion** on a short SDR video. Test stabilization from the beginning, then separately test subject framing and point tracking. Review the keys and exported picture through occlusions.
+5. On a phone, use **Library → Browse** to find masks. Save a card, clear search and reopen Saved. Confirm thumbnails, overlay opacity and track labels remain readable.
