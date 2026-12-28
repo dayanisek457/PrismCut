@@ -202,7 +202,7 @@ final class TypePanel {
         ArrayAdapter<String> fonts=new ArrayAdapter<String>(e,android.R.layout.simple_list_item_1,Title.fonts){
             public View getView(int i,View recycled,ViewGroup parent){
                 TextView name=(TextView)super.getView(i,recycled,parent);
-                name.setTypeface(Typeface.create(Title.faces[i],0));name.setTextSize(21);return name;
+                name.setTypeface(Typeface.create(Title.faces[i],Typeface.NORMAL));name.setTextSize(21);return name;
             }
         };
         new AlertDialog.Builder(e).setTitle("Device fonts").setAdapter(fonts,(d,i)->amend(()->{t.font=i;t.file="";})).show();

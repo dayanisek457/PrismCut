@@ -23,7 +23,7 @@ final class Layer {
     boolean custom,bridge;
     int output;
     boolean motion=false;
-    Layer(Project.Clip source,long start){clip=source.copy();at=start;clip.speed=100;}
+    Layer(Project.Clip source,long start){clip=source.copy();at=start;clip.speed=100;clip.endRate=0;}
     long end(){return at+clip.duration();}
     // Interior keys use milliseconds relative to this overlay, so moving preserves timing.
     final TreeMap<Long,int[]> keys=new TreeMap<>();
@@ -78,6 +78,8 @@ final class Layer {
         mode=j.optInt("mode");mix=j.optInt("mix",100);
         read(j.optJSONArray("passes"),passes);read(j.optJSONArray("branch"),branch);read(j.optJSONArray("post"),post);
         keyMode=j.optInt("keyMode");edge=j.optInt("edge",50);track=j.optInt("track");interpolation=j.optInt("interpolation");
+        if(track<0||track>4095||mode<0||mode>=Fork.modes.length||keyMode<0||keyMode>=Cutout.names.length)
+            throw new JSONException("Invalid overlay settings");
         JSONArray stops=j.optJSONArray("keys");
         if(stops!=null)for(int i=0;i<stops.length();i++){
             JSONArray arr=stops.getJSONArray(i);

@@ -2,7 +2,7 @@
 <h1 align="center">PrismCut</h1>
 <p align="center">A multitrack video editor for Android phones and tablets.</p>
 <p align="center">
-  <a href="https://github.com/dayanisek457/PrismCut/releases/tag/v0.31.0"><strong>Download 0.31.0 for Android</strong></a> ·
+  <a href="https://github.com/dayanisek457/PrismCut/releases/tag/v0.32.0"><strong>Download 0.32.0 for Android</strong></a> ·
   <a href="docs/BUILD.md">Build from source</a> ·
   <a href="docs/PRIVACY.md">Privacy</a>
 </p>
@@ -23,7 +23,8 @@ PrismCut puts footage, titles, overlays and sound on a touch timeline. Edit loca
 - **Layer order** — Tap an overlay in the timeline. Use **Forward** or **Backward** for one step, or **Order** to move it to the front or back. The top video lane renders first. Text remains above video.
 - **Mask** — Select a clip or overlay and tap **Mask**. Pick a shape, drag in the preview to move it, or pinch to resize. Release to apply. An overlay reveals the clip below, while the main clip reveals black.
 - **Motion** — Open **Effects → Motion** to stabilize video, reframe around a subject or follow a point. Tracking and reframing replace existing framing keys and accept clips up to one minute.
-- **Library** — Use **Browse** to jump to a category. Hold a card to save it. Masks, lighting and directional blur presets target the selected overlay when the Layers panel is open.
+- **Library** — Browse 483 entries in 15 categories, including tools and online search shortcuts. Hold a card to save it. In Layers, presets, effects, masks and lighting apply to the selected overlay. Color and transitions affect the main clip.
+- **More** — Search by task, such as “replace clip” or “lock track”. Use the Library search button under the results for individual assets.
 
 ## Editing tools
 

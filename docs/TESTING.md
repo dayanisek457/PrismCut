@@ -170,3 +170,13 @@ On the Oppo Pad 3 Pro, use a short disposable project for the following checks.
 3. Apply a lighting preset to an overlay, then adjust warmth and position. Verify a separate main-track setting survives. Compare directional blur on vertical and horizontal edges. Skin smoothing should preserve the surrounding overlay transparency.
 4. Choose **Effects → Motion** on a short SDR video. Test stabilization from the beginning, then separately test subject framing and point tracking. Review the keys and exported picture through occlusions.
 5. On a phone, use **Library → Browse** to find masks. Save a card, clear search and reopen Saved. Confirm thumbnails, overlay opacity and track labels remain readable.
+
+## Timeline and export regressions
+
+Run `bash verification/device-export.sh` with a fresh emulator selected by `ANDROID_SERIAL` and the standard Android debug signing setup. The script installs a debug editor and a separate instrumentation APK. It exports three one-second stills, a zoom transition, overlapping titles and a half-second WAV at 1.2 seconds. It reopens the MP4 and requires audio and video tracks within 120 ms of three seconds. This checks muxing and duration. Listen separately for timing and inspect rendered pixels.
+
+- Drag a title, then pinch before releasing. Confirm the title returns to its original position and redo remains available. Lock titles and repeat.
+- Nudge an overlay by less than 5 dp. It should stay put. Tap near the end of the overlay and check that its controls open.
+- Apply **Big pixels**, **Diagonal band** and **Candle pool** to the overlay. Confirm the main clip stays unchanged, then undo, redo and reopen the project.
+- Import mixed uppercase PNG, JPEG, WebP and MP4 files. Scroll the media pool while thumbnails load, relink a file and leave the project before the next thumbnail finishes.
+- Cancel during encoding and start another export. Verify that late callbacks do not close the new progress dialog.

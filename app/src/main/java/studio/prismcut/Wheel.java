@@ -10,12 +10,17 @@ final class Wheel extends View {
     }
     int startX,startY;boolean tracking;
     float radius(){return Math.max(1,Math.min(getWidth(),getHeight())*.43f);}
+    Shader hues,neutral;
+    @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+        super.onSizeChanged(w,h,oldW,oldH);
+        float x=w*.5f,y=h*.5f;
+        hues=new SweepGradient(x,y,new int[]{0xffee6464,0xffdc68df,0xff6578f6,0xff60d3d5,0xff71d97d,0xfff0d969,0xffee6464},null);
+        neutral=new RadialGradient(x,y,radius(),0xff838994,0x40838994,Shader.TileMode.CLAMP);
+    }
     protected void onDraw(Canvas c){
         float r=radius(),x=getWidth()*.5f,y=getHeight()*.5f;
-        pen.setShader(new SweepGradient(x,y,new int[]{0xffee6464,0xffdc68df,0xff6578f6,0xff60d3d5,0xff71d97d,0xfff0d969,0xffee6464},null));
-        c.drawCircle(x,y,r,pen);
-        pen.setShader(new RadialGradient(x,y,r,0xff838994,0x40838994,Shader.TileMode.CLAMP));
-        c.drawCircle(x,y,r,pen);pen.setShader(null);
+        pen.setShader(hues);c.drawCircle(x,y,r,pen);
+        pen.setShader(neutral);c.drawCircle(x,y,r,pen);pen.setShader(null);
         float px=x+r*values[slot]/100,py=y+r*values[slot+1]/100;
         pen.setColor(Color.BLACK);c.drawCircle(px,py,host.dp(5),pen);
         pen.setColor(Color.WHITE);c.drawCircle(px,py,host.dp(3),pen);

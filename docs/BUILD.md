@@ -4,7 +4,7 @@ Use Linux with JDK 17, Android SDK Platform 36, Build Tools 35.0.0, Bash, curl, 
 
 ```sh
 python3 verification/release.py
-./gradlew testDebugUnitTest assembleDebug
+./gradlew lintDebug testDebugUnitTest assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease
 python3 verification/native24.py app/build/outputs/apk/release/app-release-unsigned.apk

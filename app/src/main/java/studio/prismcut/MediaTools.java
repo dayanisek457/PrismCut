@@ -53,14 +53,16 @@ final class MediaTools {
     void fail(Throwable ex){
         e.ui.post(()->{if(!e.isDestroyed()){e.hideBusy();e.preview();e.error("Media operation failed",ex);}});
     }
-    static final String[] sounds={"Pop","Two-tone chime","Whoosh","Bass hit","Click","Riser"};
+    static final String[] sounds={"Pop","Two-tone chime","Whoosh","Bass hit","Click","Riser",
+        "Bubble","Air brake","Flash","Lock snap","Radar ping","Tape stop","Reverse hit","Power on","Key tap","Low rumble"};
     void sounds(){e.library("Sounds");}
     void sound(int i){
+            if(!LocalTools.editable(e,Tracks.AUDIO))return;
             long at=Math.min(e.p.cursor,e.p.total()-1);
             e.showBusy("Creating sound…");
             e.io.execute(()->{
                 try{
-                    int n=new int[]{4000,16000,10800,12800,1200,24000}[i];Random noise=new Random(1);
+                    int n=new int[]{4000,16000,10800,12800,1200,24000,3000,16400,6200,3800,15600,9200,11400,5400,1750,26400}[i];Random noise=new Random(1);
                     File file=File.createTempFile("effect",".wav",e.getFilesDir());
                     try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){
                         out.write(Speakers.header(n*2));double lp=0;
@@ -73,6 +75,16 @@ final class MediaTools {
                                 case 2->lp*Math.sin(x*Math.PI);
                                 case 3->Math.sin(phase*55+6*(1-Math.exp(-60*x)))*Math.exp(-6*x);
                                 case 4->lp*Math.exp(-14*x);
+                                case 6->Math.sin(phase*(220+580*x*x))*Math.sin(Math.PI*x)*.68;
+                                case 7->lp*Math.exp(-3*x)*(1+.2*Math.sin(phase*13));
+                                case 8->(lp*.5+Math.sin(phase*3200)*.25)*Math.exp(-9*x);
+                                case 9->lp*(Math.exp(-46*x)+Math.exp(-52*Math.abs(x-.42)));
+                                case 10->Math.sin(phase*1320)*Math.exp(-5*x)*.58;
+                                case 11->Math.sin(phase*(490-230*x))*(1-x)*.64;
+                                case 12->(Math.sin(phase*82)*.54+lp*.46)*x*x*x;
+                                case 13->Math.sin(phase*(270+800*x))*Math.sin(x*Math.PI)*.52;
+                                case 14->(.58*lp+.42*Math.sin(phase*275))*Math.exp(-19*x);
+                                case 15->(Math.sin(phase*44)*.35+Math.sin(phase*51)*.28+lp*.15)*Math.sin(Math.PI*x);
                                 default->Math.sin(phase*(120+240*x))*x*.6;
                             };
                             int v=(int)(22000*sample*Math.min(1,Math.min(j,n-j)/64.0));out.write(v);out.write(v>>8);

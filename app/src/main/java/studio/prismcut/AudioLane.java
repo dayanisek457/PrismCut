@@ -119,9 +119,54 @@ final class AudioLane {
              .putShort((short)stride).putShort((short)16).putInt(0x61746164).putInt((int)bytes);
             out.write(h.array());out.setLength(44+bytes);
         }
+        int inputRate,inputChannels,accumulated;
+        long nextSource;
+        float left,right;
+
+        // Average consecutive samples for 88.2/96/176.4/192 kHz sources. Keep partial
+        // frames across decoder buffers, and realign on timestamp discontinuities.
+        void convert(ByteBuffer pcm,int hz,int ch,boolean fp,long timeUs,int step)throws IOException{
+            int stride=ch*(fp?4:2);
+            long first=Math.round((timeUs-in*1000)*hz/1000000.0);
+            long skip=Math.max(0,-first);
+            int n=(int)Math.min(pcm.remaining()/stride-skip,frames(len)*step-Math.max(0,first));
+            if(n<=0)return;
+            pcm.position(pcm.position()+(int)skip*stride);
+            first+=skip;
+            if(first!=nextSource){accumulated=0;left=right=0;}
+            nextSource=first+n;
+            ByteBuffer data=ByteBuffer.allocate((n/step+1)*channels*2).order(ByteOrder.LITTLE_ENDIAN);
+            for(int i=0;i<n;i++){
+                // Conventional Android channel order. Omit LFE and share center across L/R.
+                for(int k=0;k<ch;k++){
+                    float v=fp?pcm.getFloat()*32768:pcm.getShort();
+                    if(k==0)left+=v;
+                    else if(k==1)right+=v;
+                    else if(k==2&&ch!=4){left+=v*.7071f;right+=v*.7071f;}
+                    else if(k>=4||ch==4){
+                        if((k&1)==0)left+=v*.5f;else right+=v*.5f;
+                    }
+                }
+                accumulated++;
+                if((first+i+1)%step==0){
+                    float gain=1f/(accumulated*(ch<=2?1f:ch==4?1.5f:1.7071f+(ch>=5?.5f:0)+(ch>=7?.5f:0)));
+                    data.putShort(sample(left*gain));
+                    if(channels==2)data.putShort(sample(right*gain));
+                    accumulated=0;left=right=0;
+                }
+            }
+            if(data.position()==0)return;
+            out.seek(44+(frames(start)+first/step)*channels*2);
+            out.write(data.array(),0,data.position());written=true;
+        }
+        static short sample(float v){return (short)Math.round(Math.max(-32768,Math.min(32767,v)));}
         public void add(ByteBuffer pcm,int hz,int ch,boolean fp,long timeUs)throws IOException{
-            if(rate==0)header(hz,ch);
-            if(rate!=hz||channels!=ch)throw new IOException();
+            if(hz<8000||hz>192000||ch<1||ch>8)throw new IOException("Unsupported audio layout "+hz+" Hz, "+ch+" channels");
+            int step=hz>96000?4:hz>48000?2:1;
+            if(hz%step!=0)throw new IOException("Unsupported sample rate "+hz);
+            if(rate==0){inputRate=hz;inputChannels=ch;header(hz/step,Math.min(2,ch));}
+            if(inputRate!=hz||inputChannels!=ch)throw new IOException("Audio format changed during decode");
+            if(ch>2||step>1){convert(pcm,hz,ch,fp,timeUs,step);return;}
             int stride=ch*(fp?4:2);
             long first=Math.round((timeUs-in*1000)*rate/1000000.0);
             long skip=Math.max(0,-first),offset=Math.max(0,first);
@@ -131,7 +176,7 @@ final class AudioLane {
             byte[] data=new byte[(int)n*ch*2];
             if(fp){
                 ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
-                while(b.hasRemaining())b.putShort((short)Math.round(Math.max(-32768,Math.min(32767,pcm.getFloat()*32768))));
+                while(b.hasRemaining())b.putShort(sample(pcm.getFloat()*32768));
             }else pcm.get(data);
             out.seek(44+(frames(start)+offset)*ch*2);out.write(data);written=true;
         }

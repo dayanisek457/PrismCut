@@ -55,12 +55,12 @@ final class Captions extends CanvasOverlay {
         }
         if(alpha<=0)return;
         TextPaint p=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
-        Typeface base=Typeface.create(Title.faces[t.font],0);
+        Typeface base=Typeface.create(Title.faces[t.font],Typeface.NORMAL);
         if(!t.file.isEmpty()){
             if(!faces.containsKey(t.file))try{faces.put(t.file,Typeface.createFromFile(t.file));}catch(RuntimeException e){faces.put(t.file,base);}
             base=faces.get(t.file);
         }
-        p.setTypeface(Typeface.create(base,(t.bold?1:0)|(t.italic?2:0)));p.setUnderlineText(t.under);
+        p.setTypeface(Typeface.create(base,t.bold?(t.italic?Typeface.BOLD_ITALIC:Typeface.BOLD):(t.italic?Typeface.ITALIC:Typeface.NORMAL)));p.setUnderlineText(t.under);
         p.setLetterSpacing(t.spacing*.01f);p.setTextSize(em);
         Layout.Alignment alignment=t.align==0?Layout.Alignment.ALIGN_NORMAL:t.align==2?Layout.Alignment.ALIGN_OPPOSITE:Layout.Alignment.ALIGN_CENTER;
         int width=Math.max(1,Math.round(w*t.width*.01f));
@@ -94,7 +94,7 @@ final class Captions extends CanvasOverlay {
             }
         }
         StaticLayout layout=StaticLayout.Builder.obtain(display,0,display.length(),p,width).setIncludePad(false)
-            .setLineSpacing(0,1+t.leading*.01f).setAlignment(alignment).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build();
+            .setLineSpacing(0,1+t.leading*.01f).setAlignment(alignment).build();
         float left=width,right=0;
         for(int n=0;n<layout.getLineCount();n++){left=Math.min(left,layout.getLineLeft(n));right=Math.max(right,layout.getLineRight(n));}
         float pad=em*.24f,hh=layout.getHeight();

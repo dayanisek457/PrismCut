@@ -206,6 +206,12 @@ final class Render {
                         case 9 -> { /* Horizontal scale applied after pose. */ }
                         case 10 -> {frame[3]-=18*delta;x+=delta;}
                         case 11 -> {x+=2*delta;y-=2*delta;}
+                        case 13 -> {x+=2*delta;y+=2*delta;}
+                        case 14 -> {x-=2*delta;y-=2*delta;}
+                        case 15 -> {frame[3]-=160*delta;z*=1-.88f*Math.abs(delta);}
+                        case 16 -> x+=2*delta+.18f*(float)Math.sin(12*delta);
+                        case 17 -> {frame[3]+=34*delta;z*=1+1.6f*Math.abs(delta);}
+                        case 18 -> {squeeze=1-.95f*Math.abs(delta);x+=delta;}
                         case 12 -> z*=1+.35f*(float)Math.sin(5*Math.abs(delta));
                         default -> z*=1+.6f*Math.abs(delta);
                     }
@@ -219,7 +225,7 @@ final class Render {
                 int k=Arrays.binarySearch(starts,us);
                 int i=Math.max(0,Math.min(fades.length-1,k<0?-k-2:k));
                 float a=fades[i]==0?1:Math.min(1f,Math.max(0f,(float)Math.min(us-starts[i],starts[i+1]-us)/fades[i]));
-                if(shots[i].transition==2||shots[i].transition==3||shots[i].transition==5||shots[i].transition==6||shots[i].transition==11)a=1;
+                if(shots[i].transition==2||shots[i].transition==3||shots[i].transition==5||shots[i].transition==6||shots[i].transition==11||shots[i].transition==13||shots[i].transition==14||shots[i].transition==16)a=1;
                 float white=shots[i].transition==1?1-a:0;
                 if(!shots[i].keys.points.isEmpty()){
                     float[] key=shots[i].pose(us-starts[i]);

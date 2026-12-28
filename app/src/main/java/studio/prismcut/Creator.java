@@ -10,27 +10,44 @@ import studio.prismcut.Icon.Mark;
 final class Creator {
     final Editor e;
     Creator(Editor host){e=host;}
-    static final String[] cuts={"Quick cuts","Classic cutaways","Slow details","Punch in","Pull away","Pan across","Corner demo","Upper inset","Lower inset","Soft dissolve","Caption cues","Marker cuts"};
-    static final int[] lengths={800,2000,4000,1600,2000,2400,3500,3500,3500,2200,2400,4000};
-    static final String[] formats={"Shorts · 9:16","Square post · 1:1","Feed · 4:5","Wide · 16:9"};
-    static final int[] shapes={1,2,3,0};
-    static final String[] names={"Product launch","Interview teaser","App walkthrough","Before and after","Three quick tips","Travel diary","Unboxing","Customer story","Event recap","Mini tutorial","Flash sale","Podcast clip","Recipe steps","Day in my life","Feature demo","Course preview"};
+    static final String[] cuts={"Quick cuts","Classic cutaways","Slow details","Punch in","Pull away","Pan across","Corner demo","Upper inset","Lower inset","Soft dissolve","Caption cues","Marker cuts",
+        "Flash inserts","Lingering shot","Lower left demo","Lower right demo","Slide in left","Slide in right","Scale reveal","Reverse pan"};
+    static final int[] lengths={800,2000,4000,1600,2000,2400,3500,3500,3500,2200,2400,4000,
+        450,6000,4200,4200,2400,2400,2900,3200};
+    static final String[] formats={"Shorts · 9:16","Square post · 1:1","Feed · 4:5","Wide · 16:9",
+        "Classic · 4:3","Photo · 3:2"};
+    static final int[] shapes={1,2,3,0,
+        4,5};
+    static final String[] names={"Product launch","Interview teaser","App walkthrough","Before and after","Three quick tips","Travel diary","Unboxing","Customer story","Event recap","Mini tutorial","Flash sale","Podcast clip","Recipe steps","Day in my life","Feature demo","Course preview",
+        "Myth vs fact","City guide","Gear review","Meet the team","Quick comparison","Behind the shoot","Weekly roundup","Case study"};
     static final String[] prompts={
         "Meet the product|What makes it different|See it in action","The big question|The answer|Watch the full interview",
         "Start here|Try this shortcut|See the result","Before|What changed|After","Tip 01|Tip 02|Tip 03",
         "The journey|My favorite stop|Until next time","First look|Inside the box|My verdict","The challenge|How we helped|The result",
         "The opening|The moment|See you next time","What you need|How it works|Try it yourself","Just dropped|Your offer|Shop now",
         "The hot take|Why it matters|Hear the episode","Ingredients|Method|Serve","Morning|Afternoon|Evening",
-        "The problem|One simple feature|Get started","Today you will learn|Try this example|Next lesson"};
+        "The problem|One simple feature|Get started","Today you will learn|Try this example|Next lesson",
+        "The myth|What really happens|The takeaway","First stop|A hidden gem|Where to eat","What is inside|The field test|My verdict","Meet the team|What we do|Come say hello","Side by side|One key difference|Which one wins?","The setup|The process|The final shot","This week|Top story|Coming up","The challenge|Our approach|The result"};
     static final int[][] pace={{1500,3000,1800},{2500,6000,2500},{3000,5000,3500},{1800,1200,2400},
         {2200,2200,2200},{2000,3000,2500},{1200,2500,2200},{2500,3500,3500}};
-    static final String[] styles={"Pop captions","Clean lower captions","Mint subtitles","Karaoke yellow","Type on captions","High contrast","Soft white","Single word","News captions","Kinetic coral","Film subtitle","Blue highlight"};
+    static final String[] styles={"Pop captions","Clean lower captions","Mint subtitles","Karaoke yellow","Type on captions","High contrast","Soft white","Single word","News captions","Kinetic coral","Film subtitle","Blue highlight",
+        "Lemon stripe","Midnight pill","Coral type","Ice outline","Paper label","Violet bounce","Amber drop","Quiet serif"};
     static Title style(int k){
-        Title t=new Title().preset(new int[]{1,5,11,5,9,7,0,1,2,7,3,5}[k]);
+        Title t=new Title().preset(new int[]{1,5,11,5,9,7,0,1,2,7,3,5,7,5,1,0,7,11,1,3}[k]);
         t.x=50;t.y=76;t.width=84;t.align=1;t.size=k==7?10:5;t.ms=165;t.outMs=130;
-        t.enter=new int[]{4,1,10,0,5,3,1,4,3,8,1,0}[k];t.exit=1;
+        t.enter=new int[]{4,1,10,0,5,3,1,4,3,8,1,0,3,2,5,1,0,6,9,11}[k];t.exit=1;
         if(k==3||k==11)t.highlight=k==3?0xffffda36:0xff69ceff;
         if(k==9)t.box=0xffff866a;
+        switch(k){
+            case 12->{t.box=0xffffdf54;t.ink=0xff12141a;t.shade=100;t.round=3;}
+            case 13->{t.box=0xff11132c;t.shade=92;t.round=80;}
+            case 14->{t.ink=0xffff9380;t.ms=360;}
+            case 15->{t.edge=0xff09224c;t.outline=7;t.ink=0xffbcf5ff;}
+            case 16->{t.box=0xfffff9e8;t.shade=98;t.ink=0xff35220a;t.round=0;}
+            case 17->{t.ink=0xffdec5ff;t.ms=270;t.outline=5;}
+            case 18->{t.ink=0xffffbb45;t.ms=240;}
+            case 19->{t.italic=true;t.ms=320;t.upper=false;}
+        }
         return t;
     }
     static List<Layer> plan(Project p,List<Clip> sources,int k){
@@ -40,10 +57,10 @@ final class Creator {
         if(k==11)points.addAll(p.markers.tailSet(p.cursor));
         long at=p.cursor,limit=p.total();
         for(Clip c:sources){
-            if(k>=10){if(points.isEmpty())break;at=points.pollFirst();}
+            if(k==10||k==11){if(points.isEmpty())break;at=points.pollFirst();}
             if(limit-at<80)break;
             long len=Math.min(limit-at,lengths[k]);
-            if(k>=10&&!points.isEmpty())len=Math.min(len,points.first()-at);
+            if((k==10||k==11)&&!points.isEmpty())len=Math.min(len,points.first()-at);
             if(!c.still())len=Math.min(len,c.out-c.in);
             if(len<80)continue;
             Layer l=new Layer(c,at);l.clip.endRate=0;l.clip.fill=true;l.clip.out=l.clip.in+len;
@@ -55,6 +72,13 @@ final class Creator {
             }
             if(k>=6&&k<=8){l.size=l.endSize=k==6?36:48;l.x=l.endX=k==6?56:0;l.y=l.endY=k==8?-46:46;l.clip.fill=false;}
             if(k==9)l.fade=(int)Math.min(250,len/3);
+            if(k==14||k==15){
+                l.clip.fill=false;l.size=l.endSize=38;l.x=l.endX=k==14?-54:54;l.y=l.endY=-52;
+                l.fade=(int)Math.min(140,len/3);
+            }
+            if(k==16||k==17){l.motion=true;l.x=k==16?-125:125;l.size=l.endSize=72;}
+            if(k==18){l.motion=true;l.size=44;l.fade=(int)Math.min(280,len/3);}
+            if(k==19){l.motion=true;l.size=l.endSize=132;l.x=26;l.endX=-26;}
             result.add(l);at+=len;
         }
         outer:for(int track=0;!result.isEmpty();track++){
@@ -195,6 +219,20 @@ final class Creator {
             int k=i;h.add("Social",formats[i],"aspect ratio canvas shorts reels",Mark.COMPARE,()->e.type.pick(formats[k],new String[]{"Fit all shots","Crop all shots to fill"},n->{
                 if(LocalTools.editable(e,Tracks.MAIN))e.change(()->{e.p.shape=shapes[k];for(Clip c:e.p.cuts)c.fill=n==1;});
             }));
+        }
+        int[][] delivery={{1,720,30},{1,1080,30},{2,1080,30},{0,1080,24},{0,1080,60},{3,1080,30}};
+        String[] exports={"Vertical draft","Vertical full HD","Square 1080","Wide 24 fps","Wide 60 fps","Feed 1080"};
+        for(int i=0;i<delivery.length;i++){
+            int[] d=delivery[i];String preset=exports[i];
+            h.add("Social",preset,"export format resolution canvas "+d[1]+"p "+d[2]+"fps",Mark.EXPORT,()->{
+                if(!LocalTools.editable(e,Tracks.MAIN))return;
+                e.type.pick(preset+" · "+d[1]+"p · "+d[2]+" fps",
+                    new String[]{"Fit all shots","Crop all shots to fill"},n->e.change(()->{
+                        e.p.shape=d[0];e.p.resolution=d[1];e.p.fps=d[2];
+                        for(Clip c:e.p.cuts)c.fill=n==1;
+                        e.panels[3]=0;e.page=3;
+                    }));
+            });
         }
         h.add("Social","Find highlights","repurpose long video",Mark.CUT,()->h.video(()->e.type.pick("Active, well-lit sections",new String[]{"10 seconds","20 seconds","30 seconds"},i->e.scan(e.p.current(),.39f,5*(i+1)))));
         h.add("Social","Review fillers","remove words interview",Mark.TEXT,()->{

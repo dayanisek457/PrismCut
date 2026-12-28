@@ -31,7 +31,7 @@ final class AudioRecorder {
         e.type.pick("Saved audio",names,i->review(files[i]));
     }
     void prepare(){
-        if(e.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0){
+        if(e.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             e.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},55);return;
         }
         new AlertDialog.Builder(e).setTitle("Record microphone").setMessage("48 kHz mono AAC · 192 kbps\nRecord independently of the timeline. Leaving PrismCut stops and saves the take.")

@@ -8,6 +8,7 @@ final class Handles extends View {
     final Bitmap source;
     final int[] points;
     final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path path=new Path();
     final RectF area=new RectF();
     int selected=-1;
     Handles(Editor e,int[] p,Bitmap b,boolean bezier){
@@ -23,7 +24,7 @@ final class Handles extends View {
         if(source!=null)c.drawBitmap(source,null,area,ink);
         ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2);ink.setColor(0x66ffffff);
         for(int i=0;i<=4;i++){c.drawLine(l+i*w/4,t,l+i*w/4,t+h,ink);c.drawLine(l,t+i*h/4,l+w,t+i*h/4,ink);}
-        Path path=new Path();
+        path.rewind();
         if(curve){
             c.drawLine(l,t+h,x(0),y(0),ink);c.drawLine(l+w,t,x(2),y(2),ink);
             path.moveTo(l,t+h);path.cubicTo(x(0),y(0),x(2),y(2),l+w,t);

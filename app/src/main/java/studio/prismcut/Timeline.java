@@ -35,6 +35,7 @@ final class Timeline extends View {
         }
         if(sliding==null)return false;
         if(action==MotionEvent.ACTION_MOVE){
+            if(proposed==originalAt&&Math.abs(px-initialX)<5*d)return true;
             long min=0,len=sliding.clip.duration(),max=host.p.total()-len;
             for(Layer other:host.p.layers)if(other!=sliding&&other.track==sliding.track){
                 if(other.at<originalAt)min=Math.max(min,other.end());else max=Math.min(max,other.at-len);
@@ -52,7 +53,7 @@ final class Timeline extends View {
                 if(proposed!=originalAt){
                     host.snapshot();item.at=proposed;host.p.layers.sort(java.util.Comparator.comparingLong(l->l.at));
                     host.p.seek(proposed);host.applyEdit();
-                }else{host.seek(timeAt(px));host.inspector(false);}
+                }else{host.seek(Math.max(item.at,Math.min(item.end()-1,timeAt(px))));host.inspector(false);}
             }
         }
         if(action==MotionEvent.ACTION_CANCEL){sliding=null;invalidate();}
@@ -91,10 +92,13 @@ final class Timeline extends View {
             }
         });
         detector.setQuickScaleEnabled(false);
-        setContentDescription("Timeline. Drag the ruler to seek. Pinch or double tap to zoom. Flick to pan. Hold for clip actions.");
+        setClickable(true);setFocusable(true);
+        setContentDescription("Timeline. Tap to open clip tools. Drag the ruler to seek. Pinch or double tap to zoom. Flick to pan. Hold for clip actions.");
     }
     float viewWidth(){return Math.max(1,getWidth()-60*d);}
-    float scale(){return viewWidth()*zoom/Math.max(1,host.p.total());}
+    final RectF tile=new RectF();
+    long drawDuration=-1;
+    float scale(){return viewWidth()*zoom/Math.max(1,drawDuration<0?host.p.total():drawDuration);}
     float x(long time){return 52*d+time*scale()-scroll;}
     void zoomBy(float factor){
         zoom=Math.min(128,Math.max(1,zoom*factor));scroll=host.p.cursor*scale()-viewWidth()/2;clamp();invalidate();
@@ -207,6 +211,11 @@ final class Timeline extends View {
         return String.format(Locale.US,"%02d:%02d:%02d.%02d",ms/3600000,ms/60000%60,ms/1000%60,ms%1000/10);
     }
     @Override public void onDraw(Canvas canvas){
+        // Traversing every cut once per x coordinate makes a long edit quadratic.
+        drawDuration=host.p.total();
+        try{drawTracks(canvas);}finally{drawDuration=-1;}
+    }
+    void drawTracks(Canvas canvas){
         Project p=host.p;
         int w=getWidth(), h=getHeight();
         canvas.drawColor(0xff191919);
@@ -217,7 +226,7 @@ final class Timeline extends View {
             label(canvas,"V"+(track+2),10*d,top+17*d,0xffd9b2ef);
             canvas.save();canvas.clipRect(start,top,w-7*d,top+25*d);
             for(Layer l:p.layers)if(l.track==track){
-                long at=l==sliding?proposed:l.at;float a=x(at),b=x(Math.min(at+l.clip.duration(),p.total()));
+                long at=l==sliding?proposed:l.at;float a=x(at),b=x(Math.min(at+l.clip.duration(),drawDuration));
                 canvas.save();canvas.clipRect(a,top,b,top+24*d);
                 rect(canvas,p.hideLayers?0xff393939:l==host.editing?0xff8247af:0xff574079,a,top,b-d,top+24*d);
                 if(host.page==5&&l==host.editing){
@@ -236,8 +245,8 @@ final class Timeline extends View {
             if(top+28*d<43*d||top>h){top+=28*d;continue;}
             label(canvas,"T"+(i+1),10*d,top+18*d,0xffffda95);
             canvas.save();canvas.clipRect(start,top,w-7*d,top+27*d);
-            if(t.start<p.total()&&x(t.end)>=start&&x(t.start)<w){
-                float a=x(t.start),b=x(Math.min(p.total(),t.end));
+            if(t.start<drawDuration&&x(t.end)>=start&&x(t.start)<w){
+                float a=x(t.start),b=x(Math.min(drawDuration,t.end));
 
                 boolean active=host.page==7&&!host.type.captions&&host.type.index==i;
                 canvas.save();canvas.clipRect(a,top,b,top+26*d);
@@ -251,12 +260,15 @@ final class Timeline extends View {
             }
             canvas.restore();top+=28*d;
         }
-        for(float line:new float[]{top,video,audio})rect(canvas,0xff393939,0,line,w,line+d);
+        rect(canvas,0xff393939,0,top,w,top+d);
+        rect(canvas,0xff393939,0,video,w,video+d);
+        rect(canvas,0xff393939,0,audio,w,audio+d);
         label(canvas,"V1",14*d,(top+video)/2+4*d,0xffa0c4ff);
         label(canvas,"A1",14*d,video+15*d,0xff89dfc4);
         for(int row=0;row<rows();row++){
             int lane=firstLane()+row;
             float y=bottom+30*d*row;
+            if(y+30*d<43*d||y>h)continue;
             if(lane==activeLane())rect(canvas,Editor.ACTIVE,0,y,51*d,y+29*d);
             label(canvas,"A"+(lane+3)+(p.audio.size()>rows()?" ▾":""),8*d,y+19*d,0xff86eedf);
         }
@@ -266,7 +278,7 @@ final class Timeline extends View {
         long position=0;
         for(int i=0;i<p.cuts.size();i++){
             Clip c=p.cuts.get(i);long end=position+c.duration();
-            float l=x(position),r=x(end),mini=start+viewWidth()*position/p.total();
+            float l=x(position),r=x(end);
 
             position=end;
             if(r<start||l>w)continue;
@@ -285,7 +297,7 @@ final class Timeline extends View {
                         int idx=Math.min(strip.length-1,Math.max(0,(int)(time*strip.length/c.length)));
                         if(strip[idx]!=null)still=strip[idx];
                     }
-                    canvas.drawBitmap(still,null,new RectF(left,top,left+wide,video-d),null);
+                    tile.set(left,top,left+wide,video-d);canvas.drawBitmap(still,null,tile,null);
                 }
             }
             rect(canvas,0xa510131b,l,video-19*d,r-d,video);
@@ -293,7 +305,7 @@ final class Timeline extends View {
             rect(canvas,c.still()?0xff202732:0xff14554c,l,video+d,r-d,audio-d);
             label(canvas,c.still()?"Still":c.gain==0?"Muted":c.gain+"%   ·   "+c.speed+"%",Math.max(start,l)+7*d,video+15*d,0xff89dfc4);
             if(!c.keys.points.isEmpty())for(long key:c.keys.points.subMap(c.in,true,c.out,false).keySet())
-                label(canvas,"◆",x(position-c.duration()+new Ramp(c).duration(c.in,key))-4*d,top+15*d,0xffffda75);
+                label(canvas,"◆",x(position-c.duration()+c.timelineOffset(key))-4*d,top+15*d,0xffffda75);
             if(i==p.selected&&(host.page!=5||host.editing==null)){
                 brush.setColor(Editor.ACCENT);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
                 canvas.drawRect(l+d,top+d,r-2*d,audio-d,brush);brush.setStyle(Paint.Style.FILL);
@@ -304,8 +316,8 @@ final class Timeline extends View {
             int lane=firstLane()+row;
             Bed sound=p.audio.get(lane);
             long at=sound==dragging?proposed:sound.at;
-            float a=x(at),b=x(Math.min(p.total(),at+sound.clip.out-sound.clip.in)),y=bottom+30*d*row;
-            if(at>=p.total()||b<start)continue;
+            float a=x(at),b=x(Math.min(drawDuration,at+sound.clip.out-sound.clip.in)),y=bottom+30*d*row;
+            if(at>=drawDuration||b<start||a>w||y+30*d<43*d||y>h)continue;
             float right=Math.max(a+7*d,b);
             canvas.save();canvas.clipRect(a,y+d,right,y+29*d);
             rect(canvas,lane==activeLane()?0xff16786d:0xff254746,a,y+d,right,y+29*d);
@@ -314,7 +326,7 @@ final class Timeline extends View {
             canvas.restore();
         }
         if(p.music!=null){
-            float l=x(p.musicStart),r=x(Math.min(p.total(),p.musicStart+p.music.out-p.music.in));
+            float l=x(p.musicStart),r=x(Math.min(drawDuration,p.musicStart+p.music.out-p.music.in));
             canvas.save();canvas.clipRect(l,audio,r,bottom);
             rect(canvas,0xff4c376d,l,audio+d,r,bottom);
             label(canvas,p.music.name+"   ·   "+p.musicGain+"%",Math.max(start,l)+7*d,audio+16*d,0xffe6d9ff);
@@ -335,7 +347,7 @@ final class Timeline extends View {
         canvas.save();canvas.clipRect(start,0,w-7*d,h);
         long step=100;
         while(step*scale()<75*d)step*=2;
-        for(long t=(long)(scroll/scale()/step)*step;t<=p.total()&&x(t)<w;t+=step){
+        for(long t=(long)(scroll/scale()/step)*step;t<=drawDuration&&x(t)<w;t+=step){
             float xx=x(t);
             rect(canvas,0xff454b55,xx,29*d,xx+d,42*d);
             label(canvas,String.format(Locale.US,"%d:%02d.%d",t/60000,t/1000%60,t/100%10),xx+4*d,37*d,Editor.MUTED);
@@ -343,14 +355,14 @@ final class Timeline extends View {
         position=0;
         for(int i=0;i<p.cuts.size();i++){
             long end=position+p.cuts.get(i).duration();
-            rect(canvas,i==p.selected?Editor.ACCENT:0xff426389,start+viewWidth()*position/p.total(),5*d,start+viewWidth()*end/p.total()-d,19*d);
+            rect(canvas,i==p.selected?Editor.ACCENT:0xff426389,start+viewWidth()*position/drawDuration,5*d,start+viewWidth()*end/drawDuration-d,19*d);
             position=end;
         }
-        for(long t:p.markers)if(t<=p.total())rect(canvas,0xffffbf58,x(t)-2*d,21*d,x(t)+2*d,32*d);
+        for(long t:p.markers)if(t<=drawDuration)rect(canvas,0xffffbf58,x(t)-2*d,21*d,x(t)+2*d,32*d);
         float head=x(p.cursor);
         rect(canvas,0xffff6b66,head-d,22*d,head+d,h);
         rect(canvas,0xffff6b66,head-5*d,21*d,head+5*d,26*d);
-        float mini=start+viewWidth()*p.cursor/p.total();
+        float mini=start+viewWidth()*p.cursor/drawDuration;
         rect(canvas,Color.WHITE,mini-d,4*d,mini+d,20*d);
         canvas.restore();
     }
@@ -377,8 +389,8 @@ final class Timeline extends View {
             }
         }
         if(moving==null||!p.titles.contains(moving))return false;
-        if(action==MotionEvent.ACTION_MOVE&&(moved||Math.abs(px-initialX)>3*d)){
-            if(!moved){host.snapshot();moved=true;}
+        if(action==MotionEvent.ACTION_MOVE&&!p.tracks.locks.contains(Tracks.TEXT)&&(moved||Math.abs(px-initialX)>5*d)){
+            moved=true;
             long delta=Math.round((px-initialX)/scale());
             if(edge<0)moving.start=Math.max(0,Math.min(end-1,begin+delta));
             else if(edge>0)moving.end=Math.min(p.total(),Math.max(begin+1,end+delta));
@@ -388,10 +400,19 @@ final class Timeline extends View {
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
             Title chosen=moving;moving=null;
             if(action==MotionEvent.ACTION_CANCEL){chosen.start=begin;chosen.end=end;invalidate();host.type.glass.invalidate();return true;}
-            host.persist();
+            if(chosen.start!=begin||chosen.end!=end){
+                long newStart=chosen.start,newEnd=chosen.end;
+                chosen.start=begin;chosen.end=end;host.snapshot();
+                chosen.start=newStart;chosen.end=newEnd;host.persist();
+            }
             long at=moved?chosen.start+Math.min(chosen.duration()/2,chosen.ms):(long)((px-52*d+scroll)/scale());
             host.seek(at);host.gotoPage(7);
         }
+        return true;
+    }
+    @Override public boolean performClick(){
+        super.performClick();
+        if(host.p.current()==null)host.sources();else host.openClipTools();
         return true;
     }
     @Override public boolean onTouchEvent(MotionEvent event){
@@ -435,10 +456,10 @@ final class Timeline extends View {
         if(clipGesture&&action==MotionEvent.ACTION_UP){
             // A tap selects the actual clip under the finger, even beside a cut.
             host.seek(Math.max(0,Math.min(t,host.p.total()-1)));
-            host.openClipTools();
+            performClick();
             return true;
         }
-        if(host.pro.snap&&!overview){
+        if(host.pro.snap&&!overview&&videoHit<0){
             long nearest=t,dist=(long)(9*d/scale());
             long at=0;
             for(Clip c:host.p.cuts){if(Math.abs(at-t)<dist){nearest=at;dist=Math.abs(at-t);}at+=c.duration();}

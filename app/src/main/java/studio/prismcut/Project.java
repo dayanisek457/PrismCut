@@ -20,7 +20,8 @@ final class Project {
         int style,intensity=100,subject,backdrop,threshold=50;
         int skin,noise,motionMode,soundFade,blur,grain,sharpen,glow,pixel,fringe;
         int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
-        static final String[] transitions={"Dip to black","Dip to white","Slide left","Slide up","Zoom fade","Slide right","Slide down","Whirl","Pull back","Squeeze","Tilt","Diagonal drift","Bounce zoom"};
+        static final String[] transitions={"Dip to black","Dip to white","Slide left","Slide up","Zoom fade","Slide right","Slide down","Whirl","Pull back","Squeeze","Tilt","Diagonal drift","Bounce zoom",
+        "Diagonal rise","Reverse drift","Spin out","Elastic slide","Zoom twist","Side fold"};
         boolean flipX,flipY,motion;
         int endZoom=120,endPanX,endPanY,transition;
         final Keys keys=new Keys();
@@ -55,7 +56,10 @@ final class Project {
             disabled=from.disabled;selectNode(from.activeNode);
         }
         boolean still(){ return mime.startsWith("image/"); }
-        long duration(){return endRate==0?Math.round((out-in)*100.0/speed):new Ramp(this).duration(in,out);}
+        long duration(){return Math.max(1,timelineOffset(out));}
+        long timelineOffset(long source){
+            return endRate==0?Math.round((source-in)*100.0/speed):new Ramp(this).duration(in,source);
+        }
         long sourceAt(long offset){return endRate==0?in+Math.round(offset*speed/100.0):new Ramp(this).source(in,out,offset);}
         Clip(){}
         Clip(JSONObject j) throws JSONException {
@@ -92,7 +96,10 @@ final class Project {
                 for(int i=0;i<COUNT;i++)values[i]=a.optInt(i);
                 nodes.add(values);
             }
-            disabled=j.optInt("disabled");selectNode(j.optInt("activeNode"));
+            if(nodes.isEmpty())nodes.add(new int[COUNT]);
+            disabled=j.optInt("disabled");selectNode(Math.max(0,Math.min(nodes.size()-1,j.optInt("activeNode"))));
+            if(transition<0||transition>=transitions.length)transition=0;
+            if(endRate!=0&&(endRate<25||endRate>400))throw new JSONException("Invalid ramp speed");
             if(in<0||out>length||out<=in||speed<25||speed>400) throw new JSONException("Invalid clip range");
         }
         JSONObject json() throws JSONException {
@@ -212,6 +219,7 @@ final class Project {
     static Project load(String s) throws JSONException {
         JSONObject j=new JSONObject(s); Project p=new Project();
         p.tracks.read(j);p.studio.read(j.optJSONObject("studio"));p.name=j.getString("name");p.mbps=j.optInt("mbps");p.codec=j.optInt("codec");p.fps=j.optInt("fps"); p.shape=j.getInt("shape");p.resolution=j.getInt("resolution");
+        if(p.shape<0||p.shape>5||p.resolution<=0||p.resolution>8192)throw new JSONException("Invalid canvas size");
         JSONArray b=j.getJSONArray("bin"),t=j.getJSONArray("cuts"),m=j.getJSONArray("marks");
         for(int i=0;i<b.length();i++)p.bin.add(new Clip(b.getJSONObject(i)));
         for(int i=0;i<t.length();i++)p.cuts.add(new Clip(t.getJSONObject(i)));

@@ -31,6 +31,10 @@ final class Title {
         endX=a.optInt(i++);endY=a.optInt(i++);endSize=a.optInt(i++);
         bold=a.optBoolean(i++);italic=a.optBoolean(i++);under=a.optBoolean(i++);upper=a.optBoolean(i++);
         animate=a.optBoolean(i++);hidden=a.optBoolean(i);
+        if(font<0||font>=faces.length)font=0;
+        if(align<0||align>2)align=1;
+        if(enter<0||enter>=moves.length)enter=0;
+        if(exit<0||exit>=moves.length)exit=0;
     }
     JSONObject json(){
         try{

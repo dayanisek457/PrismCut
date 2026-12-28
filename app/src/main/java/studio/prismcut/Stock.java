@@ -107,8 +107,7 @@ final class Stock {
             chip("Powered by GIPHY",()->link(e,"https://giphy.com/"));return;
         }
         if(provider==1)chip(types[video?3:imageType]+" ▾",()->e.type.pick("Media type",types,i->{video=i==3;imageType=video?0:i;refresh();}));
-        else
-        chip(video?"Videos":"Photos",()->{video=!video;refresh();});
+        else chip(video?"Videos":"Photos",()->{video=!video;refresh();});
         chip(shapes[shape],()->e.type.pick("Orientation",shapes,i->{shape=i;refresh();}));
         if(video)chip(lengths[length],()->e.type.pick("Duration",lengths,i->{length=i;refresh();}));
     }

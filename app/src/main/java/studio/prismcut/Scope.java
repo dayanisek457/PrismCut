@@ -11,6 +11,8 @@ final class Scope extends View {
     final float[][] points=new float[3][pixels.length*2];
     final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     final int[] colors={0x99ff6865,0x994ce59d,0x99779cff};
+    final Path path=new Path();
+    static final float[] RINGS={.22f,.44f};
     int mode;
     boolean working,ready;
     Scope(Editor host,int mode){super(host);this.mode=mode;setContentDescription("Video scopes");}
@@ -32,14 +34,14 @@ final class Scope extends View {
         for(int j=1;j<8;j++){c.drawLine(w*j/8,0,w*j/8,h,paint);c.drawLine(0,h*j/8,w,h*j/8,paint);}
         if(mode==3){
             paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff626262);
-            for(float ratio:new float[]{.22f,.44f})c.drawCircle(w/2,h/2,Math.min(w,h)*ratio,paint);
+            for(float ratio:RINGS)c.drawCircle(w/2,h/2,Math.min(w,h)*ratio,paint);
             paint.setStyle(Paint.Style.FILL);
         }
         if(!ready)return;
         if(mode==0){
             int max=1;for(int[] b:bins)for(int v:b)max=Math.max(max,v);
             for(int i=0;i<3;i++){
-                paint.setColor(colors[i]);Path path=new Path();path.moveTo(0,h);
+                paint.setColor(colors[i]);path.rewind();path.moveTo(0,h);
                 for(int j=0;j<64;j++)path.lineTo(j*w/63,h-h*.97f*(float)Math.sqrt((double)bins[i][j]/max));
                 path.lineTo(w,h);path.close();c.drawPath(path,paint);
             }

@@ -71,7 +71,7 @@ final class Icon extends View {
         lp.setMargins(e.dp(1),0,e.dp(1),0);row.addView(this,lp);
         paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setColor(bg==ACTIVE?ACCENT:bg==ACCENT?BG:TEXT);
-        paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif-medium",0));
+        paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
     }
     @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
     @Override protected void onDraw(Canvas c){

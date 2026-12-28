@@ -37,7 +37,8 @@ final class Composite implements VideoCompositorSettings {
                 if(c.turn!=0)effects.add(new ScaleAndRotateTransformation.Builder().setRotationDegrees(-c.turn).build());
             }
             if(l.keyMode!=0)effects.add(new Cutout(l));
-            if(c.skin>0){Project.Clip skinOnly=new Project.Clip();skinOnly.skin=c.skin;effects.add(new Filters(skinOnly));}
+            if(c.blur>0)effects.add(new GaussianBlur(c.blur*.5f));
+            if(c.style+c.skin+c.grain+c.sharpen+c.glow+c.fringe+c.pixel>0)effects.add(new Filters(c));
             if(c.lens.active())effects.add(c.lens.snapshot(true));
             if(l.custom||l.mode!=0)effects.add(new Fork(l));
             if(!l.custom)for(int[] pass:(l.mode==0?l.passes:l.post))if(pass[1]==0){

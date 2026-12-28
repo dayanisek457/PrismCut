@@ -22,7 +22,11 @@ final class LensPacks {
         new Light("Desk lamp",77,28,62,45,68),new Light("Icy rim",90,100,50,44,-90),
         new Light("Lift shadows below",30,50,100,90,0),new Light("Skylight",38,50,0,85,-20),
         new Light("Darken sky", -68,50,0,88,0),new Light("Darken foreground",-58,50,96,80,0),
-        new Light("Left shadow",-80,0,52,84,0),new Light("Right shadow",-80,100,52,84,0)};
+        new Light("Left shadow",-80,0,52,84,0),new Light("Right shadow",-80,100,52,84,0),
+        new Light("Candle pool",63,45,77,27,90),new Light("Cloud cover",24,49,32,115,-12),
+        new Light("Stage right",87,79,43,29,12),new Light("Projector",61,51,54,51,-37),
+        new Light("Cold floor",52,54,91,69,-78),new Light("Sun flare",96,98,8,50,80),
+        new Light("Shade the center",-42,50,50,47,0),new Light("Warm rim",76,1,44,34,72)};
     static void apply(Editor e,int tab,Consumer<Lens> edit){
         Layer l=Looks.selected(e);
         if(!LocalTools.editable(e,l==null?Tracks.MAIN:Tracks.video(l.track)))return;
@@ -76,6 +80,10 @@ final class LensPacks {
                 p.setShader(new RadialGradient(0,0,1.4f,0xffffb38c,0x00ffb38c,Shader.TileMode.CLAMP));
                 c.drawCircle(0,0,1.4f,p);p.setShader(null);
             }
+            case 18,19->c.drawCircle(shape==18?-1.19f:1.19f,-.37f,.48f,p);
+            case 20,21->{c.rotate(shape==20?30:-30);c.drawRect(-3,-.25f,3,.25f,p);}
+            case 22->{c.drawRect(-2,-1,2,1,p);p.setColor(0xff424052);c.drawCircle(0,0,.7f,p);}
+            case 23->c.drawRoundRect(-1.36f,.42f,1.36f,.94f,.1f,.1f,p);
             case 17->c.drawOval(-.57f,-.98f,.57f,.98f,p);
         }
         c.restore();
@@ -87,7 +95,8 @@ final class LensPacks {
             hub.add("Masks",Lens.shapes[k],"mask shape crop cutout",Mark.LAYERS,
                 ()->apply(e,1,m->m.preset(k))).mask=k;
         }
-        String[] names={"Left half","Right half","Top half","Bottom half","Diagonal split","Wide cinema","Soft spotlight","Portrait oval"};
+        String[] names={"Left half","Right half","Top half","Bottom half","Diagonal split","Wide cinema","Soft spotlight","Portrait oval",
+            "Top left bubble","Top right bubble","Diagonal band","Reverse band","Circle cutout","Lower third window"};
         for(int i=0;i<names.length;i++){
             int k=i;
             hub.add("Masks",names[k],"mask split screen crop",Mark.LAYERS,()->apply(e,1,m->{
@@ -96,6 +105,10 @@ final class LensPacks {
                 if(k==5){m.height=58;m.feather=0;}
                 if(k==6){m.width=m.height=86;m.feather=75;}
                 if(k==7){m.width=65;m.height=110;}
+                if(k==8||k==9){m.preset(1);m.width=m.height=30;m.y=22;m.x=k==8?20:80;}
+                if(k==10||k==11){m.preset(4);m.angle=k==10?30:-30;m.height=25;}
+                if(k==12){m.preset(1);m.inverse=true;}
+                if(k==13){m.preset(8);m.width=78;m.height=24;m.y=80;}
             })).mask=k+10;
         }
         for(Light light:lights)hub.add("Lighting",light.name,"relight light studio exposure",Mark.FX,

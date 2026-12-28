@@ -294,6 +294,10 @@ public class SmokeTest {
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  public void stockAndTimeline() throws Exception {
   Editor e=Robolectric.buildActivity(Editor.class).create().get();
+  Assert.assertEquals("image/png",Editor.mediaType("Sample.PNG","application/octet-stream",false));
+  Assert.assertEquals("image/webp",Editor.mediaType("sample.webp",null,false));
+  Assert.assertEquals("video/mp4",Editor.mediaType("wrong.jpg","Video/MP4; extra",false));
+  Assert.assertEquals("audio/wav",Editor.mediaType("take.wav",null,true));
   Stock s=new Stock(e,false);s.show();s.query.setText("Paris");s.search(1);s.filters.getChildAt(1).performClick();
   Assert.assertTrue(s.video);Assert.assertEquals(4,s.filters.getChildCount());s.dialog.dismiss();
   java.io.File photo=new java.io.File(e.getFilesDir(),"stock.jpg");
@@ -623,7 +627,15 @@ public class SmokeTest {
   measure(body,360,700);screen(body,"library22");
   java.util.HashSet<String> ids=new java.util.HashSet<>();
   for(CreativeHub.Card item:h.all)Assert.assertTrue(item.id,ids.add(item.id));
-  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(351,ids.size());
+  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(483,ids.size());
+  for(int i=2;i<CreativeHub.groups.length;i++){
+    h.select(i);Assert.assertTrue(CreativeHub.groups[i],h.shown.size()>=12);
+    for(CreativeHub.Card item:h.shown){
+      Assert.assertEquals(CreativeHub.groups[i],item.group);Assert.assertNotNull(item.action);
+    }
+  }
+  h.select(0);
+  h.query.setText("díagonal-band");Assert.assertEquals("Diagonal band",h.shown.get(0).name);h.query.setText("");
   h.select(15);measure(body,360,700);screen(body,"libraryMasks31");h.select(0);
   h.query.setText("remove background");Assert.assertEquals(1,h.shown.size());
   h.favorite(h.shown.get(0));h.query.setText("");h.select(1);Assert.assertEquals("Background remover",h.shown.get(0).name);
@@ -640,5 +652,23 @@ public class SmokeTest {
   Assert.assertEquals(0,c.gain);Assert.assertEquals(1,e.p.audio.size());Assert.assertTrue(e.timeline.isShown()||e.compact.getVisibility()==View.VISIBLE);
   Assert.assertTrue(e.timeline.getWidth()>120);e.history(e.undo,e.redo);
   Assert.assertEquals(100,e.p.current().gain);Assert.assertTrue(e.p.audio.isEmpty());
+ }
+
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ public void overlayEditsAndCatalogRoundTrip()throws Exception{
+  Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+  Layer layer=new Layer(e.p.current(),0);e.p.layers.add(layer);e.editing=layer;e.page=5;
+  CreativeHub hub=new CreativeHub(e,"All");
+  for(String id:new String[]{"Effects/Big pixels","Masks/Diagonal band","Lighting/Candle pool"}){
+   hub.all.stream().filter(k->k.id.equals(id)).findFirst().get().action.run();
+  }
+  Project p=Project.load(e.p.save());
+  Assert.assertEquals(0,p.current().pixel);
+  Assert.assertEquals(46,p.layers.get(0).clip.pixel);
+  Assert.assertEquals(4,p.layers.get(0).clip.lens.shape);
+  Assert.assertEquals(63,p.layers.get(0).clip.lens.light);
+  Assert.assertEquals(2,Render.graph(e,p,false,false).sequences.size());
+  e.history(e.undo,e.redo);Assert.assertEquals(0,e.p.layers.get(0).clip.lens.light);
+  e.history(e.redo,e.undo);Assert.assertEquals(63,e.p.layers.get(0).clip.lens.light);
  }
 }

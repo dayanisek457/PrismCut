@@ -51,14 +51,14 @@ public final class Recorder extends Activity implements SurfaceHolder.Callback {
         }else prompt.setVisibility(View.GONE);
         if(!allowed())requestPermissions(withMic?new String[]{"android.permission.CAMERA","android.permission.RECORD_AUDIO"}:new String[]{"android.permission.CAMERA"},1);
     }
-    boolean allowed(){return checkSelfPermission("android.permission.CAMERA")==0&&(!withMic||checkSelfPermission("android.permission.RECORD_AUDIO")==0);}
+    boolean allowed(){return checkSelfPermission("android.permission.CAMERA")==android.content.pm.PackageManager.PERMISSION_GRANTED&&(!withMic||checkSelfPermission("android.permission.RECORD_AUDIO")==android.content.pm.PackageManager.PERMISSION_GRANTED);}
     public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
         if(!allowed()){message(withMic?"Allow camera and microphone access":"Allow camera access");finish();}else open();
     }
     void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     void script(){
-        LinearLayout box=new LinearLayout(this);box.setOrientation(1);
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         EditText text=new EditText(this);text.setMinLines(2);text.setMaxLines(5);text.setText(words.getText());text.setHint("Paste or write your script");box.addView(text);
         TextView label=new TextView(this);label.setText("   Slow                                     Fast");box.addView(label);
         SeekBar rate=new SeekBar(this);rate.setMax(90);rate.setProgress(speed-10);box.addView(rate);

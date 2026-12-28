@@ -21,8 +21,9 @@ public class CreatorFlowTest {
   assertEquals(800,shots.get(0).at);assertEquals(12000,shots.get(1).end());
  }
  @Test public void cutawaysAreBounded()throws Exception{
-  for(int k=0;k<10;k++){
-   Project p=new Project();Clip c=video();p.append(c);p.seek(10000);p.layers.addAll(Creator.plan(p,List.of(c,c,c),k));
+  for(int k=0;k<Creator.cuts.length;k++){
+   if(k==10||k==11)continue;
+   Project p=new Project();Clip c=video();p.append(c);p.seek(10000);p.layers.addAll(Creator.plan(p,Collections.nCopies(6,c),k));
    long end=10000;
    for(Layer l:Project.load(p.save()).layers){assertEquals(end,l.at);assertTrue(l.end()<=12000);end=l.end();}
    assertEquals(12000,end);
@@ -30,7 +31,7 @@ public class CreatorFlowTest {
  }
  @Test public void allFormats()throws Exception{
   Clip c=video(),still=video();still.mime="image/jpeg";
-  for(int k=0;k<Creator.names.length;k++)for(int f=0;f<4;f++){
+  for(int k=0;k<Creator.names.length;k++)for(int f=0;f<Creator.formats.length;f++){
    Project p=Project.load(Creator.assemble(List.of(c,still),k,f,Creator.prompts[k].split("[|]")).save());
    assertEquals(3,p.titles.size());assertEquals(3,p.markers.size());assertEquals(Creator.shapes[f],p.shape);assertEquals(p.total(),p.titles.get(2).end);
    assertEquals(12000,c.out);

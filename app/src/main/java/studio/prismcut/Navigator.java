@@ -37,7 +37,7 @@ final class Navigator {
         route("EDIT","Retouch","skin opacity noise smoothing",Mark.PHOTO,()->Looks.open(e,0));
         route("EDIT","Relight","light shadow warmth",Mark.FX,()->Looks.open(e,2));
         route("EDIT","Motion","motion blur stabilize stabilization camera tracking auto reframe",Mark.KEY,()->Looks.open(e,3));
-        route("EDIT","Order","layer overlay bring forward backward",Mark.LAYERS,()->{e.panels[5]=0;page(5);});
+        route("EDIT","Order","layer overlay bring forward backward front back reorder",Mark.LAYERS,()->{e.panels[5]=0;page(5);});
         route("EDIT","Fit","zoom timeline",Mark.OUT,()->e.timeline.zoomBy(1/e.timeline.zoom));
         route("EDIT","Captions","subtitles transcribe",Mark.TEXT,()->{e.type.captions=true;e.type.tab=0;page(7);});
         route("EDIT","Color","grade grading wheels lut",Mark.COLOR,()->page(1));
@@ -45,6 +45,9 @@ final class Navigator {
         route("EDIT","Effects","filters library",Mark.FX,()->e.library("Effects"));
         route("EDIT","Transitions","library fade",Mark.COMPARE,()->e.library("Transitions"));
         route("EDIT","B-roll","cutaway overlay",Mark.LAYERS,()->e.library("B-roll"));
+        route("EDIT","Replace","swap entire main clip media",Mark.MEDIA,()->{if(e.p.current()!=null&&LocalTools.editable(e,Tracks.MAIN))e.pick(44);else if(e.p.current()==null)e.toast("Choose a clip first");});
+        route("EDIT","Tracks","lock unlock ripple video audio titles",Mark.LAYERS,()->e.p.tracks.panel(e));
+        route("EDIT","Subtitles","import srt captions",Mark.TEXT,()->{if(e.p.current()!=null)e.pick(20);else e.toast("Add a clip first");});
         route("PROJECT","Home","projects history restore autosave",Mark.HOME,e::projects);
         route("PROJECT","Settings","keys preferences",Mark.PANEL,()->new PreferencesPanel(e).show());
         route("PROJECT","Drive","desktop cloud backup",Mark.EXPORT,()->new Portable(e).menu());
@@ -63,10 +66,12 @@ final class Navigator {
         w.setLayout(Math.min(m.widthPixels,e.dp(560)),Math.min(e.dp(504),(int)(m.heightPixels*.88)));
     }
     void filter(String s){
-        list.removeAllViews();String previous="",q=s.trim().toLowerCase(Locale.ROOT);
+        list.removeAllViews();String previous="",q=CreativeHub.normalize(s);
+        String[] parts=q.split("\\s+");
         LinearLayout row=null;
-        for(Route r:routes){
-            if(!(r.category+" "+r.name+" "+r.tags).toLowerCase(Locale.ROOT).contains(q))continue;
+        outer:for(Route r:routes){
+            String keywords=CreativeHub.normalize(r.category+" "+r.name+" "+r.tags);
+            for(String part:parts)if(!keywords.contains(part))continue outer;
             if(!previous.equals(r.category)){
                 e.header(list,r.category);previous=r.category;row=null;
             }

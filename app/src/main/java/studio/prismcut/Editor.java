@@ -28,6 +28,24 @@ public final class Editor extends Activity {
         MUTED=0xffaaaaaa, ACCENT=0xffff824a, ACTIVE=0xff3a302c;
     static final int IMPORT=10, MUSIC=11, SAVE=12, PHOTO=13;
     final Handler ui=new Handler(Looper.getMainLooper());
+    final ExecutorService artwork=Executors.newSingleThreadExecutor();
+    volatile int artworkRevision;
+    void resetArtwork(){
+        artworkRevision++;thumbs.clear();strips.clear();requested.clear();
+    }
+    void bindThumbnail(ImageView image,String uri){
+        image.setTag(uri);image.setImageBitmap(thumbs.get(uri));image.setBackgroundColor(BG);
+    }
+    // Preserve scroll position and in-flight touches when an image finishes loading.
+    void updateThumbnail(ViewGroup rows,String uri,Bitmap bitmap){
+        for(int i=0;i<rows.getChildCount();i++){
+            View row=rows.getChildAt(i);
+            if(row instanceof LinearLayout && ((LinearLayout)row).getChildAt(0) instanceof ImageView){
+                ImageView image=(ImageView)((LinearLayout)row).getChildAt(0);
+                if(uri.equals(image.getTag()))image.setImageBitmap(bitmap);
+            }
+        }
+    }
     final ExecutorService io=Executors.newSingleThreadExecutor();
     final Map<String,Bitmap> thumbs=new HashMap<>();
     final Map<String,Bitmap[]> strips=new HashMap<>();
@@ -82,7 +100,7 @@ public final class Editor extends Activity {
     }
     TextView button(LinearLayout row,String name,Runnable action,int bg,float weight){
         TextView v=label(name,13,bg==ACCENT?BG:bg==ACTIVE?ACCENT:TEXT);
-        v.setHorizontallyScrolling(false);v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.create("sans-serif-medium",0));
+        v.setHorizontallyScrolling(false);v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         GradientDrawable shape=new GradientDrawable();shape.setColor(bg);shape.setCornerRadius(dp(7));
         v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ff824a),shape,null));
         v.setOnClickListener(x->action.run());v.setFocusable(true);v.setMinWidth(dp(40));
@@ -311,7 +329,7 @@ public final class Editor extends Activity {
         for(int i=0;i<p.cuts.size();i++){
             int index=i;Clip c=p.cuts.get(i);
             LinearLayout card=box(false,i==p.selected?0xffff5d4d:0xff141414);card.setPadding(dp(2),dp(2),dp(2),dp(2));
-            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(thumbs.get(c.uri));image.setBackgroundColor(BG);
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);bindThumbnail(image,c.uri);
             add(card,image,96,48,0);TextView text=label((i+1)+"  "+c.name,10,TEXT);text.setBackgroundColor(PANEL);add(card,text,96,18,0);
             card.setOnClickListener(v->seek(p.start(index)));add(film,card,100,70,0);
         }
@@ -405,7 +423,9 @@ public final class Editor extends Activity {
     void snapshot(){cursorBeforeEdit=p.cursor;undo.push(p.save());if(undo.size()>50)undo.removeLast();redo.clear();}
     void history(ArrayDeque<String> from,ArrayDeque<String> to){
         if(from.isEmpty()){toast("No more edits");return;}
-        try{pause();to.push(p.save());p=Project.load(from.pop());restoring=true;try{applyEdit();}finally{restoring=false;}}catch(Exception e){error("History unavailable",e);}
+        try{Project next=Project.load(from.peek());pause();to.push(p.save());from.pop();p=next;
+            editing=null;selectedKey=-1;audioLane=timeline.activeLane();type.index=Math.max(0,Math.min(type.index,p.titles.size()-1));
+            restoring=true;try{applyEdit();}finally{restoring=false;}}catch(Exception e){error("History unavailable",e);}
     }
     void change(Runnable task){if(p.current()==null)return;pause();snapshot();task.run();applyEdit();}
     void cut(int dir){
@@ -448,7 +468,10 @@ public final class Editor extends Activity {
         if(p.current()==null)return;
         if(uiPending){ui.removeCallbacks(redraw);redraw.run();}
         if(resolving){queuedPlay=!queuedPlay;updateTime();return;}
-        if(player==null)return;
+        if(player==null||player.getPlayerError()!=null){
+            release();preview();if(resolving)queuedPlay=true;
+            if(player==null)return;
+        }
         if(shuttleRate!=0||player.getPlayWhenReady())pause();
         else{if(p.cursor>=p.total()-1||player.getPlaybackState()==Player.STATE_ENDED)seek(0);player.play();updateTime();}
     }
@@ -483,7 +506,7 @@ public final class Editor extends Activity {
                     });
                 }catch(Exception ex){ui.post(()->{
                     if(ticket!=generation||isDestroyed())return;
-                    release();status.setText(!linked?"Audio unavailable · Tap to retry":"GIF unavailable · Check connection and GIPHY key · Tap to retry");
+                    release();status.setVisibility(View.VISIBLE);status.setText(!linked?"Audio unavailable · Tap to retry":"GIF unavailable · Check connection and GIPHY key · Tap to retry");
                     status.setOnClickListener(v->preview());
                 });}
             });return;
@@ -508,7 +531,7 @@ public final class Editor extends Activity {
                     public void onPlayerError(PlaybackException ex){
                         if(watched!=player)return;
                         Diagnostics.record(Editor.this,"failure.txt","Preview",ex);
-                        android.util.Log.e("PrismCut","Preview",ex);status.setText("Preview failed  ·  "+ex.getErrorCodeName());status.setVisibility(View.VISIBLE);
+                        android.util.Log.e("PrismCut","Preview",ex);status.setText("Preview failed · Tap to retry");status.setOnClickListener(v->{release();preview();});status.setVisibility(View.VISIBLE);
                     }
                     public void onPlaybackStateChanged(int state){
                         if(watched==player&&state==Player.STATE_ENDED){pause();p.seek(p.total());timeline.follow();updateTime();}
@@ -549,7 +572,8 @@ public final class Editor extends Activity {
         if(director!=null)director.stop();
         media.close();
         if(enlarging!=null)enlarging.set(true);
-        if(encoder!=null){encoder.cancel();if(temp!=null)temp.delete();clearRetry();}
+        if(encoder!=null)cancelEncoder();
+        hideBusy();artworkRevision++;artwork.shutdownNow();
         io.execute(audioCache::clear);io.shutdown();ui.removeCallbacksAndMessages(null);super.onDestroy();
     }
     @Override public boolean onKeyDown(int k,KeyEvent e){
@@ -589,7 +613,8 @@ public final class Editor extends Activity {
     }
     void projects(){dashboard.show();}
     void open(String id,Project go){
-        release();lane=type.index=type.tab=0;audioLane=Math.max(0,go.audio.size()-1);type.captions=false;type.faces.clear();key=id;p=go;page=0;timeline.vertical=0;undo.clear();redo.clear();thumbs.clear();strips.clear();requested.clear();timeline.zoomBy(.001f);applyEdit();
+        release();lane=type.index=type.tab=0;audioLane=Math.max(0,go.audio.size()-1);type.captions=false;type.faces.clear();key=id;p=go;page=0;timeline.vertical=0;undo.clear();redo.clear();resetArtwork();editing=null;selectedKey=-1;selectedPass=bank=0;
+        Arrays.fill(panels,0);sections.clear();expanded=false;timeline.zoomBy(.001f);applyEdit();
     }
     void pick(int kind){
         pause();
@@ -602,18 +627,39 @@ public final class Editor extends Activity {
         else intent.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/*","image/*"}).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         startActivityForResult(intent,kind);
     }
+    static String mediaType(String name,String mime,boolean song){
+        if(mime!=null)mime=mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+        if(mime==null||mime.endsWith("/*")||mime.isEmpty()||mime.equals("application/octet-stream")){
+            String ext=name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
+            String inferred=switch(ext){
+                case "jpg","jpeg","jpe"->"image/jpeg";
+                case "png","webp","avif","heif","heic","bmp","gif"->"image/"+ext;
+                case "mp4","m4v"->"video/mp4";
+                case "wav"->"audio/wav";
+                case "m4a"->"audio/mp4";
+                case "mp3"->"audio/mpeg";
+                default->android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            };
+            if(inferred!=null)return inferred;
+            if(mime==null||!mime.startsWith("image/"))return song?"audio/*":"video/*";
+        }
+        return mime;
+    }
     Clip read(Uri uri,boolean song) throws Exception{
         ContentResolver cr=getContentResolver();
         Clip c=new Clip(); c.uri=uri.toString();c.name=song?"Soundtrack":"Shot";
         if("file".equals(uri.getScheme())){
-            c.name=uri.getLastPathSegment();c.mime=song?"audio/mp4":c.name.endsWith(".jpg")?"image/jpeg":"video/mp4";
+            c.name=uri.getLastPathSegment();c.mime=null;
         }else{
         try{cr.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
-        c.mime=cr.getType(uri); if(c.mime==null)c.mime=song?"audio/*":"video/*";
+        c.mime=cr.getType(uri);
         try(Cursor cur=cr.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
             if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))c.name=cur.getString(0);
         }
         }
+        if(c.name==null)throw new IOException("Missing media name");
+        c.mime=mediaType(c.name,c.mime,song);
+        if(c.still()&&song)throw new IOException("Choose a sound file");
         if(c.still())c.length=4000;
         else{
             MediaMetadataRetriever r=new MediaMetadataRetriever();
@@ -626,7 +672,8 @@ public final class Editor extends Activity {
         if(c.length<=0)throw new IOException("Duration unavailable");
         c.out=c.length;return c;
     }
-    void decodeStrip(Clip c,String projectId){
+    void decodeStrip(Clip c,int revision){
+        if(revision!=artworkRevision)return;
         if(c.still()||c.length<500)return;
         Bitmap[] result=new Bitmap[6];
         MediaMetadataRetriever m=new MediaMetadataRetriever();
@@ -634,14 +681,15 @@ public final class Editor extends Activity {
             m.setDataSource(this,Uri.parse(c.uri));
             for(int i=0;i<result.length;i++)result[i]=m.getScaledFrameAtTime(c.length*1000*(2*i+1)/(2*result.length),
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC,130,80);
-            ui.post(()->{if(!isDestroyed()&&key.equals(projectId)){strips.put(c.uri,result);timeline.invalidate();}});
-        }catch(Exception ignored){}finally{try{m.release();}catch(Exception ignored){}}
+            ui.post(()->{if(!isDestroyed()&&revision==artworkRevision){strips.put(c.uri,result);timeline.invalidate();}});
+        }catch(Exception|OutOfMemoryError ignored){}finally{try{m.release();}catch(Exception ignored){}}
     }
     void thumbnail(Clip media){
         if(GifSearch.linked(media))return;
         if(!requested.add(media.uri))return;
-        String id=key;
-        io.execute(()->{
+        int revision=artworkRevision;
+        artwork.execute(()->{
+            if(revision!=artworkRevision)return;
             try{
                 Uri uri=Uri.parse(media.uri); Bitmap bitmap;
                 if(media.still()){
@@ -654,8 +702,13 @@ public final class Editor extends Activity {
                     MediaMetadataRetriever m=new MediaMetadataRetriever();
                     try{m.setDataSource(this,uri);bitmap=m.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,180,112);}finally{m.release();}
                 }
-                if(bitmap!=null)ui.post(()->{if(!isDestroyed()&&key.equals(id)){thumbs.put(media.uri,bitmap);pool();timeline.invalidate();if(colorPage())filmstrip();if(p.bin.size()<=64)io.execute(()->decodeStrip(media,id));}});
-            }catch(Exception ignored){}
+                if(bitmap!=null)ui.post(()->{
+                    if(isDestroyed()||revision!=artworkRevision)return;
+                    thumbs.put(media.uri,bitmap);timeline.invalidate();
+                    updateThumbnail(bin,media.uri,bitmap);updateThumbnail(film,media.uri,bitmap);
+                    if(p.bin.size()<=64)artwork.execute(()->decodeStrip(media,revision));
+                });
+            }catch(Exception|OutOfMemoryError ignored){}
         });
     }
     void source(Clip asset){
@@ -719,7 +772,7 @@ public final class Editor extends Activity {
         else hint(bin,"Tap a shot to set source in and out.");
         for(Clip c:p.bin){
             thumbnail(c);LinearLayout r=row(bin);r.setPadding(dp(3),dp(5),dp(3),dp(5));
-            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(thumbs.get(c.uri));image.setBackgroundColor(BG);
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);bindThumbnail(image,c.uri);
             add(r,image,58,46,0);LinearLayout meta=box(false,0);add(r,meta,0,WRAP_CONTENT,1);
             add(meta,label(c.name,12,TEXT),MATCH_PARENT,23,0);
             add(meta,label(c.still()?"Photo":Timeline.time(c.length).substring(3),11,MUTED),MATCH_PARENT,20,0);
@@ -729,8 +782,15 @@ public final class Editor extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null){if(request==PHOTO)discardPng();return;}
+        if(data.getData()==null&&data.getClipData()!=null&&data.getClipData().getItemCount()>0){
+            Uri first=data.getClipData().getItemAt(0).getUri();
+            if(first!=null)data.setData(first);
+        }
+        if(data.getData()==null&&request!=39&&request!=40&&request!=43&&request!=45){
+            if(request==PHOTO)discardPng();toast("No file returned");return;
+        }
         if(request>=151&&request<=153){new Portable(this).result(request,data.getData());return;}
-        if(request>=100&&request<=111||request==150||request>=200&&request<=216){new Creator(this).picked(request,data);return;}
+        if(request>=100&&request<100+Creator.cuts.length||request==150||request>=200&&request<=200+Creator.names.length){new Creator(this).picked(request,data);return;}
         if(request==41){audioRecorder.save(data.getData());return;}
         if(request==39||request==40||request==43||request==45){
             String name=data.getStringExtra("take");
@@ -756,7 +816,7 @@ public final class Editor extends Activity {
                 return ()->{
                     try{
                         Project next=Project.load(p.save());Batch.relink(next,old,replacement);
-                        snapshot();p=next;thumbs.clear();strips.clear();applyEdit();
+                        snapshot();p=next;resetArtwork();editing=null;selectedKey=-1;applyEdit();
                     }catch(Exception ex){error("Cannot relink source",ex);}
                 };
             });return;
@@ -776,7 +836,7 @@ public final class Editor extends Activity {
             if(data.getData()!=null){if(request==PHOTO)saveFrame(data.getData());else render(data.getData());}return;
         }
         ArrayList<Uri> uris=new ArrayList<>();
-        if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());
+        if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++){Uri item=data.getClipData().getItemAt(i).getUri();if(item!=null&&!uris.contains(item))uris.add(item);}
         else if(data.getData()!=null)uris.add(data.getData());
         if(uris.isEmpty())return;
         showBusy("Reading "+uris.size()+" file(s)…");
@@ -1893,7 +1953,7 @@ public final class Editor extends Activity {
         busy=true;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("PrismCut").setMessage(message).setCancelable(false);
         if(encoder!=null)builder.setNegativeButton("Cancel render",(d,i)->{
-            if(encoder!=null){encoder.cancel();encoder=null;temp.delete();clearRetry();hideBusy();preview();toast("Render cancelled");}
+            if(encoder!=null){cancelEncoder();hideBusy();preview();toast("Render cancelled");}
         });
         progress=builder.create();progress.show();
     }
@@ -2012,14 +2072,21 @@ public final class Editor extends Activity {
                 public void run(){
                     if(encoder!=current||isDestroyed())return;
                     ProgressHolder state=new ProgressHolder();
-                    if(encoder.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE)progress.setMessage(state.progress>=100?stage+" · Finishing…":stage+"   "+state.progress+"%");
+                    try{if(current.getProgress(state)==Transformer.PROGRESS_STATE_AVAILABLE&&encoder==current&&progress!=null)progress.setMessage(state.progress>=100?stage+" · Finishing…":stage+"   "+state.progress+"%");}
+                    catch(IllegalStateException ex){if(encoder==current)failed(ex);return;}
                     ui.postDelayed(this,450);
                 }
             },450);
         }catch(Exception e){failed(e);}
     }
+    void cancelEncoder(){
+        Transformer activeEncoder=encoder;encoder=null;
+        try{if(activeEncoder!=null)activeEncoder.cancel();}
+        catch(RuntimeException ex){android.util.Log.w("PrismCut","Stopping encoder",ex);}
+        finally{if(temp!=null)temp.delete();temp=null;clearRetry();}
+    }
     void failed(Exception e){
         if(isDestroyed())return;
-        if(encoder!=null)encoder.cancel();encoder=null;if(temp!=null)temp.delete();clearRetry();hideBusy();preview();error("Export stopped · "+Diagnostics.operation,e);
+        cancelEncoder();hideBusy();preview();error("Export stopped · "+Diagnostics.operation,e);
     }
 }
