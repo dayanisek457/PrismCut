@@ -303,7 +303,7 @@ final class Timeline extends View {
             rect(canvas,0xa510131b,l,video-19*d,r-d,video);
             label(canvas,(c.title.isEmpty()?"":"T  •  ")+c.name,Math.max(start,l)+7*d,video-6*d,Color.WHITE);
             rect(canvas,c.still()?0xff202732:0xff14554c,l,video+d,r-d,audio-d);
-            label(canvas,c.still()?"Still":c.gain==0?"Muted":c.gain+"%   ·   "+c.speed+"%",Math.max(start,l)+7*d,video+15*d,0xff89dfc4);
+            label(canvas,c.still()?"Photo":c.gain==0?"Muted":c.gain+"%   ·   "+c.speed+"%",Math.max(start,l)+7*d,video+15*d,0xff89dfc4);
             if(!c.keys.points.isEmpty())for(long key:c.keys.points.subMap(c.in,true,c.out,false).keySet())
                 label(canvas,"◆",x(position-c.duration()+c.timelineOffset(key))-4*d,top+15*d,0xffffda75);
             if(i==p.selected&&(host.page!=5||host.editing==null)){

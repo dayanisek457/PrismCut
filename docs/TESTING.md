@@ -180,3 +180,10 @@ Run `bash verification/device-export.sh` with a fresh emulator selected by `ANDR
 - Apply **Big pixels**, **Diagonal band** and **Candle pool** to the overlay. Confirm the main clip stays unchanged, then undo, redo and reopen the project.
 - Import mixed uppercase PNG, JPEG, WebP and MP4 files. Scroll the media pool while thumbnails load, relink a file and leave the project before the next thumbnail finishes.
 - Cancel during encoding and start another export. Verify that late callbacks do not close the new progress dialog.
+
+## 0.33 · Photo and navigation
+
+- Tap a split photo between two videos. Compare **Fit** and **Fill**, rotate once, and undo. Check that the other half and the original media stay unchanged. Set duration to 1.25 seconds, cancel and repeat with Apply. Check the playhead stays inside the same photo and the start trim survives undo, redo and reopening.
+- Repeat with V1 locked and with ripple enabled. A locked edit should leave the timeline alone. With ripple enabled, unlocked items after the changed photo should move by the duration difference.
+- From Color, enable bypass and return to Photo. Check the grade is visible again and the timeline returns in portrait. Scrub onto a video and confirm that photo duration is unavailable. Try a keyframed still and verify that the zoom shortcut opens keyframes.
+- Rotate between phone portrait and landscape with the panel open. Test More with a hardware or onscreen keyboard. Find track locks from Edit, clear the query and verify that the previous category returns.

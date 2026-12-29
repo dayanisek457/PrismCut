@@ -209,24 +209,17 @@ final class TypePanel {
     }
     void style(Title t){
         LinearLayout l=e.side,r;
-        if(e.phone()){
-            r=e.row(l);
-            e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":new File(t.file).getName()+"  ▾",()->pick("Font",new String[]{"Search Google Fonts","Device fonts","Import TTF or OTF"},i->{
-                if(i==0)new FontShelf(e,t).show();
-                else if(i==1)deviceFonts(t);
-                else e.pick(19);
-            }),ACTIVE,1);
-            e.button(r,"Templates",()->e.library("Templates"),BUTTON,1);
-        }else{
-        e.full(e.side,t.file.contains("/GoogleFonts/")?"Google Fonts  ·  "+new File(t.file).getName().replace(".ttf",""):"Search Google Fonts",()->new FontShelf(e,t).show(),ACTIVE);
         r=e.row(l);
+        String font=t.file.isEmpty()?Title.fonts[t.font]:new File(t.file).getName().replaceFirst("(?i)\\.(otf|ttf)$","");
+        e.button(r,font+"  ▾",()->pick("Choose font",new String[]{"Search Google Fonts","Device fonts","Import TTF or OTF"},i->{
+            if(i==0)new FontShelf(e,t).show();
+            else if(i==1)deviceFonts(t);
+            else e.pick(19);
+        }),ACTIVE,1).setContentDescription("Choose font, "+font);
         e.button(r,"Templates",()->e.library("Templates"),BUTTON,1);
-        e.button(r,t.file.isEmpty()?Title.fonts[t.font]+"  ▾":"Custom  ▾",()->deviceFonts(t),BUTTON,1);
-        e.icon(r,Mark.PLUS,"Import TTF or OTF",()->e.pick(19));
-        }
-        slide("Size (% of frame height)",2,32,t.size,v->t.size=v);
+        slide("Text size (%)",2,32,t.size,v->t.size=v);
         color("Fill",t.ink,v->t.ink=v);
-        if(!e.phone()||e.section("Formatting")){
+        if(e.section("Formatting")){
         r=e.row(l);
         e.button(r,"B",()->amend(()->t.bold=!t.bold),t.bold?ACTIVE:BUTTON,1).setTypeface(Typeface.DEFAULT_BOLD);
         e.button(r,"I",()->amend(()->t.italic=!t.italic),t.italic?ACTIVE:BUTTON,1).setTypeface(Typeface.DEFAULT,Typeface.ITALIC);

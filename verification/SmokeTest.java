@@ -8,6 +8,79 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ static View control(View v,String name){
+    if(name.contentEquals(String.valueOf(v.getContentDescription())))return v;
+    if(v instanceof android.widget.TextView&&((android.widget.TextView)v).getText().toString().startsWith(name))return v;
+    if(v instanceof ViewGroup){
+        ViewGroup group=(ViewGroup)v;
+        for(int i=0;i<group.getChildCount();i++){
+            View found=control(group.getChildAt(i),name);
+            if(found!=null)return found;
+        }
+    }
+    return null;
+ }
+ static Editor photo(){
+    Editor e=Robolectric.buildActivity(Editor.class).create().get();shot(e);
+    Project.Clip video=e.p.current().copy();
+    Project.Clip c=video.copy();c.mime="image/jpeg";c.name="Sunrise";c.in=1500;c.out=c.length=5500;
+    e.p.append(c);e.p.append(video);e.p.seek(122000);e.refresh();e.openClipTools();return e;
+ }
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void photoControlsAndSelection()throws Exception{
+    Editor e=photo();
+    measure(e.root,360,740);screen(e.root,"photo33");
+    Assert.assertEquals(View.VISIBLE,e.timeline.getVisibility());
+    Assert.assertTrue(e.side.getHeight()<=e.sideScroll.getHeight());
+    Assert.assertNull(control(e.side,"Nodes"));
+    Project.Clip c=e.p.current();
+    control(e.side,"Fit").performClick();Assert.assertTrue(e.undo.isEmpty());
+    control(e.side,"Fill").performClick();Assert.assertTrue(c.fill);
+    control(e.side,"Rotate 90 degrees").performClick();Assert.assertEquals(90,c.turn);
+    Assert.assertEquals(122000,e.p.cursor);
+    control(e.side,"Tools").performClick();measure(e.root,360,740);screen(e.root,"photoTools33");
+    control(e.side,"Color").performClick();Assert.assertTrue(e.colorPage());e.bypass=true;
+    e.gotoPage(4);Assert.assertFalse(e.bypass);Assert.assertFalse(e.colorPage());
+    Assert.assertNotNull(control(e.side,"Duration"));
+    Assert.assertEquals(View.GONE,e.dock.getVisibility());
+    View stale=control(e.side,"Rotate 90 degrees");
+    e.seek(124000);stale.performClick();
+    Assert.assertEquals(90,c.turn);Assert.assertEquals(0,e.p.current().turn);
+    Assert.assertNull(control(e.side,"Duration"));
+    Assert.assertNotNull(control(e.side,"Edit video"));
+ }
+ @Test public void photoTimingUndoAndRipple()throws Exception{
+    Editor e=photo();e.p.tracks.ripple=true;e.p.markers.add(125000L);e.persist();
+    Project.Clip c=e.p.current();
+    ClipPanel.duration(e,c);
+    android.app.AlertDialog d=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    d.getButton(-2).performClick();
+    Assert.assertTrue(e.undo.isEmpty());Assert.assertEquals(4000,c.duration());
+    ClipPanel.resize(e,c,1250);
+    Assert.assertEquals(1500,c.in);Assert.assertEquals(2750,c.out);Assert.assertEquals(5500,c.length);
+    Assert.assertEquals(121249,e.p.cursor);Assert.assertSame(c,e.p.current());
+    Assert.assertTrue(e.p.markers.contains(122250L));Assert.assertEquals(1,e.undo.size());
+    e.history(e.undo,e.redo);Assert.assertEquals(4000,e.p.current().duration());
+    Assert.assertTrue(e.p.markers.contains(125000L));
+    e.p.tracks.locks.add(Tracks.MAIN);ClipPanel.resize(e,e.p.current(),3000);
+    Assert.assertEquals(4000,e.p.current().duration());Assert.assertTrue(e.undo.isEmpty());
+    e.p.tracks.locks.clear();ClipPanel.resize(e,e.p.current(),8250);
+    Project after=Project.load(e.p.save());Assert.assertEquals(9750,after.cuts.get(1).length);
+    Assert.assertEquals(8250,after.cuts.get(1).duration());
+ }
+ @Test public void allToolsRemainReachable(){
+    Editor e=photo();Navigator n=new Navigator(e);
+    java.util.Set<String> visible=new java.util.HashSet<>();
+    for(String section:Navigator.groups){
+        control(n.tabs,section).performClick();
+        for(Navigator.Route r:n.routes)if(control(n.list,r.name())!=null)visible.add(r.name());
+    }
+    Assert.assertEquals(24,visible.size());Assert.assertEquals(n.routes.size(),visible.size());
+    n.search.setText("rotate");Assert.assertNotNull(control(n.list,"Photo"));
+    n.search.setText("track lock");Assert.assertNotNull(control(n.list,"Track locks"));
+    n.search.setText("");Assert.assertNotNull(control(n.list,"Settings"));n.dialog.dismiss();
+ }
  @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
  public void overlayOrderMaskAndRelight()throws Exception{

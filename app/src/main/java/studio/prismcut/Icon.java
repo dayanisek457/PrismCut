@@ -8,6 +8,14 @@ import static studio.prismcut.Editor.*;
 /** Monoline glyphs drawn on a 24 unit grid. Each button also carries a spoken name. */
 final class Icon extends View {
     enum Mark {
+        FIT("2 5 22 5 22 19 2 19 2 5/7 5 7 19/17 5 17 19"),
+        ROTATE("3 10 5 6 9 3 14 3 18 5 21 9 21 14 18 19 14 21 9 21 5 18/3 4 3 10 9 10"),
+        FLIP("12 2 12 6/12 10 12 14/12 18 12 22/8 5 2 18 8 18 8 5/16 5 22 18 16 18 16 5"),
+        ADJUST("3 7 6 7/10 7 21 7/3 17 14 17/18 17 21 17",8,7,2,16,17,2),
+        MASK("3 3 17 3 17 8/3 3 3 17 8 17",15,15,7),
+        LIGHT("12 2 12 4/12 20 12 22/2 12 4 12/20 12 22 12/5 5 6 6/18 18 19 19/5 19 6 18/18 6 19 5",12,12,5),
+        MIC("5 10 5 12 7 16 12 18 17 16 19 12 19 10/12 18 12 22/9 22 15 22/9 5 10 3 14 3 15 5 15 12 14 14 10 14 9 12 9 5"),
+        SPEECH("3 4 21 4 21 17 11 17 6 21 6 17 3 17 3 4/7 8 17 8/7 12 14 12"),
         HOME("3 10 12 3 21 10 21 21 14 21 14 14 10 14 10 21 3 21 3 10"),
         AGENT("10 4 12.5 10 19 13 12.5 15.5 10 22 7.5 15.5 1 13 7.5 10 10 4/19 1 19 7/16 4 22 4"),
         PRECISION("4 3 4 21/20 3 20 21/7 12 17 12/10 9 7 12 10 15/14 9 17 12 14 15"),
@@ -78,9 +86,15 @@ final class Icon extends View {
         float d=getResources().getDisplayMetrics().density;
         float size=22*d;
         boolean caption=label!=null&&getWidth()>46*d;
-        c.save();c.translate((getWidth()-size)/2,caption?5*d:(getHeight()-size)/2);c.scale(size/24,size/24);
+        float inset=(getHeight()-48*d)/2;
+        c.save();c.translate((getWidth()-size)/2,caption?inset+5*d:(getHeight()-size)/2);c.scale(size/24,size/24);
         paint.setStyle(mark==Mark.PLAY?Paint.Style.FILL:Paint.Style.STROKE);
         paint.setStrokeWidth(mark==Mark.PAUSE?4:1.9f);c.drawPath(mark.path,paint);c.restore();
-        if(caption){paint.setTextSize(10*d);paint.setStyle(Paint.Style.FILL);c.drawText(label,getWidth()/2f,40*d,paint);}
+        if(caption){
+            paint.setTextSize(11*d);paint.setStyle(Paint.Style.FILL);
+            float width=getWidth()-4*d,measured=paint.measureText(label);
+            if(measured>width)paint.setTextSize(Math.max(9*d,11*d*width/measured));
+            c.drawText(label,getWidth()/2f,inset+40*d,paint);
+        }
     }
 }
