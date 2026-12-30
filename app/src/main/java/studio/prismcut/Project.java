@@ -17,6 +17,7 @@ final class Project {
         long length, in, out;
         final int[] strip=new int[5];final Lens lens=new Lens();
         static final String[] styles={"None","Indigo & peach","Poster print","Negative","CRT lines","Sepia","Mirror","Water ripple","Neon edges","Bleach bypass","Thermal"};
+        final SubjectMask mask=new SubjectMask();
         int style,intensity=100,subject,backdrop,threshold=50;
         int skin,noise,motionMode,soundFade,blur,grain,sharpen,glow,pixel,fringe;
         int speed=100, gain=100, turn, zoom=100, fade, textY=78, textSize=6, panX, panY;
@@ -65,8 +66,9 @@ final class Project {
         Clip(JSONObject j) throws JSONException {
             JSONArray settings=j.optJSONArray("strip");
             if(settings!=null)for(int i=0;i<strip.length;i++)strip[i]=settings.optInt(i);
+            mask.read(j.optJSONObject("subjectMask"));
             subject=j.optInt("subject");backdrop=j.optInt("backdrop");threshold=j.optInt("threshold",50);
-            if(subject<0||subject>=Cutout.names.length||backdrop<0||backdrop>3||threshold<0||threshold>100)
+            if(subject<0||subject>=Cutout.names.length||backdrop<0||backdrop>=SubjectMask.looks.length||threshold<0||threshold>100)
                 throw new JSONException("Invalid subject mask");
             style=Math.max(0,Math.min(styles.length-1,j.optInt("style")));
             intensity=Math.max(0,Math.min(100,j.optInt("intensity",100)));
@@ -108,7 +110,7 @@ final class Project {
             JSONArray settings=new JSONArray();for(int n:strip)settings.put(n);
             JSONArray subtitles=new JSONArray();for(Cue cue:cues)subtitles.put(cue.json());
             return new JSONObject().put("lens",lens.save()).put("bus",bus).put("mapping",mapping).put("pan",pan).put("child",child).put("cues",subtitles).put("voice",voice)
-            .put("stem",stem).put("rx",rx).put("ry",ry).put("rw",rw).put("rh",rh).put("ex",ex).put("ey",ey).put("strip",settings).put("subject",subject).put("backdrop",backdrop).put("threshold",threshold).put("style",style).put("intensity",intensity).put("skin",skin).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
+            .put("stem",stem).put("rx",rx).put("ry",ry).put("rw",rw).put("rh",rh).put("ex",ex).put("ey",ey).put("strip",settings).put("subjectMask",mask.json()).put("subject",subject).put("backdrop",backdrop).put("threshold",threshold).put("style",style).put("intensity",intensity).put("skin",skin).put("noise",noise).put("motionMode",motionMode).put("soundFade",soundFade).put("blur",blur).put("grain",grain)
                 .put("sharpen",sharpen).put("glow",glow).put("pixel",pixel).put("fringe",fringe).put("uri",uri).put("name",name).put("mime",mime)
                 .put("length",length).put("in",in).put("out",out).put("speed",speed).put("endRate",endRate).put("rampIn",rampIn).put("rampOut",rampOut).put("lut",lut).put("amount",amount)
                 .put("gain",gain).put("turn",turn).put("zoom",zoom).put("flow",flow).put("ai",ai).put("repair",repair).put("gan",gan).put("stability",stability).put("fill",fill)

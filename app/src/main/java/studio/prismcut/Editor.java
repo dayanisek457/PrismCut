@@ -5,7 +5,7 @@ import studio.prismcut.Icon.Mark;
 import android.content.*;
 import android.database.Cursor;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
+
 import android.media.*;
 import android.net.Uri;
 import android.os.*;
@@ -24,8 +24,8 @@ import static studio.prismcut.Project.*;
 import static android.view.ViewGroup.LayoutParams.*;
 
 public final class Editor extends Activity {
-    static final int PANEL=0xff242424, BG=0xff151515, BUTTON=0xff323232, TEXT=0xffeeeeee,
-        MUTED=0xffaaaaaa, ACCENT=0xffff824a, ACTIVE=0xff3a302c;
+    static final int PANEL=0xff1a1e29, BG=0xff0f121a, BUTTON=0xff272d3b, TEXT=0xfff2f5fc,
+        MUTED=0xffa4afc4, ACCENT=0xffff9369, ACTIVE=0xff433027;
     static final int IMPORT=10, MUSIC=11, SAVE=12, PHOTO=13;
     final Handler ui=new Handler(Looper.getMainLooper());
     final ExecutorService artwork=Executors.newSingleThreadExecutor();
@@ -55,6 +55,7 @@ public final class Editor extends Activity {
     String key;
     SharedPreferences prefs;
     int page=0, palette=0, scopeMode=1;
+    final Workspace workspace=new Workspace(this);
     boolean poolOpen=false, studioTools=false, showInspector=false;
     LinearLayout dock, bottom, film;
     HorizontalScrollView reel, strip;
@@ -94,26 +95,27 @@ public final class Editor extends Activity {
         parent.addView(view,new LinearLayout.LayoutParams(dim(w),dim(h),weight));
     }
     TextView label(String t,int size,int color){
-        TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);
+        if(color==ACCENT)color=workspace.accent();
+        TextView v=new TextView(this);v.setText(t);v.setTextSize(phone()?Math.max(10,size-1):size);v.setTextColor(color);
         v.setGravity(Gravity.CENTER_VERTICAL);v.setSingleLine();v.setEllipsize(TextUtils.TruncateAt.END);
-        v.setPadding(dp(9),0,dp(9),0);return v;
+        int inset=dp(phone()?6:9);v.setPadding(inset,0,inset,0);return v;
     }
     TextView button(LinearLayout row,String name,Runnable action,int bg,float weight){
         TextView v=label(name,13,bg==ACCENT?BG:bg==ACTIVE?ACCENT:TEXT);
         v.setHorizontallyScrolling(false);v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        GradientDrawable shape=new GradientDrawable();shape.setColor(bg);shape.setCornerRadius(dp(7));
-        v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ff824a),shape,null));
+        v.setBackground(workspace.surface(bg));
+        v.setSelected(bg==ACTIVE);
         v.setOnClickListener(x->action.run());v.setFocusable(true);v.setMinWidth(dp(40));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(weight>0?0:WRAP_CONTENT,dp(38),weight);
-        lp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(v,lp);return v;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(weight>0?0:WRAP_CONTENT,dp(phone()?34:38),weight);
+        int gap=dp(phone()?1:2);lp.setMargins(gap,gap,gap,gap);row.addView(v,lp);return v;
     }
     TextView btn(LinearLayout row,String text,Runnable action){return button(row,text,action,BUTTON,0);}
     void fill(LinearLayout l){add(l,new View(this),0,1,1);}
-    void header(LinearLayout l,String text){TextView v=label(text,11,MUTED);v.setLetterSpacing(.09f);add(l,v,MATCH_PARENT,34,0);}
+    void header(LinearLayout l,String text){TextView v=label(text,11,MUTED);v.setLetterSpacing(.09f);add(l,v,MATCH_PARENT,phone()?28:34,0);}
     LinearLayout row(LinearLayout l){LinearLayout r=box(true,0);add(l,r,MATCH_PARENT,WRAP_CONTENT,0);return r;}
     void full(LinearLayout l,String text,Runnable action,int bg){button(row(l),text,action,bg,1);}
     void hint(LinearLayout l,String text){
-        TextView v=label(text,13,MUTED);v.setSingleLine(false);v.setPadding(dp(10),dp(8),dp(10),dp(8));add(l,v,MATCH_PARENT,WRAP_CONTENT,0);
+        TextView v=label(text,13,MUTED);v.setSingleLine(false);int pad=dp(phone()?6:8);v.setPadding(dp(9),pad,dp(9),pad);add(l,v,MATCH_PARENT,WRAP_CONTENT,0);
     }
     void toast(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
     void error(String title,Throwable ex){
@@ -138,8 +140,9 @@ public final class Editor extends Activity {
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
         });
         setContentView(root);
-        top=box(true,PANEL);top.setPadding(dp(6),0,dp(6),0);add(root,top,MATCH_PARENT,44,0);
+        top=box(true,PANEL);top.setPadding(dp(6),0,dp(6),0);add(root,top,MATCH_PARENT,phone()?40:44,0);
         center=box(true,BG);add(root,center,MATCH_PARENT,0,1);
+        workspace.setup();
         binScroll=new ScrollView(this);bin=box(false,PANEL);binScroll.addView(bin);binScroll.setBackgroundColor(PANEL);
         sideScroll=new ScrollView(this);side=box(false,PANEL);sideScroll.addView(side);sideScroll.setBackgroundColor(PANEL);
         int width=getResources().getConfiguration().screenWidthDp;
@@ -157,17 +160,11 @@ public final class Editor extends Activity {
         monitor.setOnTouchListener(new MaskGesture(this));
         status=label("",12,0xffffb398);status.setBackgroundColor(0xc0191c22);status.setVisibility(View.GONE);
         monitor.addView(status,new FrameLayout.LayoutParams(MATCH_PARENT,dp(32),Gravity.BOTTOM));
-        transport=box(true,BG);transport.setGravity(Gravity.CENTER);add(viewer,transport,MATCH_PARENT,46,0);
-        clock=label("",12,ACCENT);clock.setTypeface(Typeface.MONOSPACE);
-        add(transport,clock,WRAP_CONTENT,40,0);
-        icon(transport,Mark.START,"Go to start",()->seek(0));
-        icon(transport,Mark.BACK,"Previous frame",()->seek(p.cursor-Math.round(1000f/(p.fps>0?p.fps:30))));
-        play=new Icon(this,transport,Mark.PLAY,"Play or pause",this::toggle,ACCENT,false);
-        icon(transport,Mark.FORWARD,"Next frame",()->seek(p.cursor+Math.round(1000f/(p.fps>0?p.fps:30))));
-        icon(transport,Mark.FULL,"Toggle panels",()->{expanded=!expanded;layoutPanels();navigation();inspector(false);});
+        transport=box(true,BG);transport.setGravity(Gravity.CENTER);add(viewer,transport,MATCH_PARENT,phone()?40:46,0);
+        workspace.transport();
         side.setPadding(dp(6),0,dp(6),dp(12));bin.setPadding(dp(5),0,dp(5),dp(12));
         add(center,sideScroll,Math.min(328,Math.max(232,width/4)),MATCH_PARENT,0);
-        reel=new HorizontalScrollView(this);film=box(true,0xff121212);reel.addView(film);
+        reel=new HorizontalScrollView(this);film=box(true,0xff11151f);reel.addView(film);
         add(root,reel,MATCH_PARENT,75,0);
         dock=box(true,PANEL);int sh=getResources().getConfiguration().screenHeightDp;
         add(root,dock,MATCH_PARENT,Math.max(168,Math.min(286,(int)(sh*.34f))),0);
@@ -176,17 +173,21 @@ public final class Editor extends Activity {
         timeline=new Timeline(this);stripHeight=Math.max(126,Math.min(234,(int)(sh*.28f)));
         add(root,timeline,MATCH_PARENT,stripHeight,0);
         compact=box(false,BG);compact.setGravity(Gravity.CENTER_VERTICAL);add(center,compact,0,MATCH_PARENT,1);
-        bottom=box(true,0xff121212);add(root,bottom,MATCH_PARENT,50,0);
+        bottom=box(true,BG);add(root,bottom,MATCH_PARENT,50,0);
         refresh();persist();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration config){
         super.onConfigurationChanged(config);
-        if(root!=null)root.post(()->{layoutPanels();navigation();toolbar();inspector(false);timeline.post(()->{timeline.follow();fit();});});
+        if(root!=null)root.post(()->{workspace.transport();layoutPanels();navigation();toolbar();inspector(false);timeline.post(()->{timeline.follow();fit();});});
     }
     boolean phone(){return getResources().getConfiguration().smallestScreenWidthDp<540;}
     boolean narrowHeight(){
         android.content.res.Configuration cfg=getResources().getConfiguration();
         return cfg.screenHeightDp<500&&cfg.screenWidthDp>cfg.screenHeightDp;
+    }
+    float panelWeight(int height){
+        if(!phone())return workspace.lite()?.65f:.85f;
+        return height>=680&&(page==0||page==4)?.70f:.85f;
     }
     void layoutPanels(){
         int width=getResources().getConfiguration().screenWidthDp,h=getResources().getConfiguration().screenHeightDp;
@@ -197,7 +198,7 @@ public final class Editor extends Activity {
         binScroll.setLayoutParams(new LinearLayout.LayoutParams(portrait?MATCH_PARENT:dp(Math.min(326,Math.max(180,width/4))),portrait?0:MATCH_PARENT,portrait?.85f:0));
         int sideWidth=page==1?Math.max(240,(int)(width*.34f)):page>=7?Math.min(372,Math.max(276,width/3)):Math.min(326,Math.max(232,width/4));
         if(narrowHeight())sideWidth=Math.min(410,width/2);
-        sideScroll.setLayoutParams(new LinearLayout.LayoutParams(portrait?MATCH_PARENT:dp(sideWidth),portrait?0:MATCH_PARENT,portrait&&phone()&&h>=680&&(page==0||page==4)?.70f:portrait?.85f:0));
+        sideScroll.setLayoutParams(new LinearLayout.LayoutParams(portrait?MATCH_PARENT:dp(sideWidth),portrait?0:MATCH_PARENT,portrait?panelWeight(h):0));
         binScroll.setVisibility(pool?View.VISIBLE:View.GONE);
         boolean panel=!expanded&&(showInspector||page!=0)&&!(pool&&(portrait||width<1000));
         sideScroll.setVisibility(panel?View.VISIBLE:View.GONE);
@@ -218,11 +219,13 @@ public final class Editor extends Activity {
         if(h<500&&!portrait&&!panel&&!pool&&!expanded){
             base=121;
         }
+        if(workspace.studio()&&!shortScreen&&h>=700)base+=24;
+        if(!shortScreen)base=Math.max(126,base-(workspace.lite()?22:phone()?10:0));
         timeline.getLayoutParams().height=dp(base+(p.layers.isEmpty()?0:26)+(p.titles.isEmpty()?0:28)+timeline.extraHeight());
         timeline.requestLayout();
         timeline.setVisibility(expanded||grade||page==3||h<500&&(panel||pool)?View.GONE:View.VISIBLE);
-        strip.getLayoutParams().height=dp(52);
-        strip.setVisibility(p.current()==null||expanded||page!=0||!studioTools&&(pool||panel)&&h<800?View.GONE:View.VISIBLE);
+        strip.getLayoutParams().height=dp(phone()?(workspace.lite()?48:44):workspace.lite()?60:52);
+        strip.setVisibility(p.current()==null||expanded||page!=0||workspace.singleRow()&&!workspace.precision()||(pool||panel)&&(h<800||!workspace.precision()&&width<540)?View.GONE:View.VISIBLE);
     }
     void fit(){
         int w=monitor.getWidth(),h=monitor.getHeight();if(w*h==0)return;
@@ -236,9 +239,10 @@ public final class Editor extends Activity {
         if(k!=1)bypass=false;
         if(p.monitor&&k!=3)p.monitor=p.patches=false;
         if(k==4){poolOpen=studioTools=false;panels[4]=0;}
-        page=k;
+        int previous=page;page=k;
         if(restart)preview();
         expanded=false;toolbar();layoutPanels();navigation();inspector(true);timeline.follow();timeline.focusTrack();
+        if(previous!=page)workspace.enter(sideScroll.getVisibility()==View.VISIBLE?sideScroll:strip);
     }
     final Suite suite=new Suite(this);
     final AudioRecorder audioRecorder=new AudioRecorder(this);
@@ -264,8 +268,8 @@ public final class Editor extends Activity {
         LinearLayout row=row(side);
         for(int i=0;i<names.length;i++){
             int k=i;
-            TextView v=button(row,names[k],()->{panels[target]=k;inspector(true);},panels[target]==k?ACTIVE:PANEL,1);
-            v.setPadding(0,0,0,0);v.setTextSize(12);
+            TextView v=button(row,names[k],()->{panels[target]=k;inspector(true);workspace.enter(side);},panels[target]==k?ACTIVE:PANEL,1);
+            v.setPadding(0,0,0,0);v.setTextSize(phone()?11:12);
         }
         return panels[target];
     }
@@ -302,7 +306,7 @@ public final class Editor extends Activity {
         int width=getResources().getConfiguration().screenWidthDp;
         Icon logo=icon(top,Mark.HOME,"Projects",this::projects);
         logo.setOnLongClickListener(v->{diagnostics();return true;});
-        if(width>=520&&(page==0||page==4))new Icon(this,top,Mark.MEDIA,"Media pool",()->{
+        if(!workspace.lite()&&width>=520&&(page==0||page==4))new Icon(this,top,Mark.MEDIA,"Media pool",()->{
             poolOpen=!poolOpen;if(poolOpen&&width<1000&&page==0)showInspector=false;
             expanded=false;layoutPanels();navigation();
         },binScroll.getVisibility()==View.VISIBLE?ACTIVE:0,false);
@@ -316,19 +320,14 @@ public final class Editor extends Activity {
         },page==0&&showInspector?ACTIVE:0,false);
         if(colorPage())new Icon(this,top,Mark.COMPARE,"Bypass grade",()->{pause();bypass=!bypass;preview();navigation();},bypass?ACTIVE:0,false);
         if(width>=900)add(top,label(p.width()+" × "+p.height(),12,MUTED),WRAP_CONTENT,40,0);
-        icon(top,Mark.AGENT,"Edit with Gemini",this::agent);
+        if(width>=720)button(top,Workspace.names[workspace.mode]+"  ▾",this::settings,ACTIVE,0);
+        if(workspace.lite()&&width<720)icon(top,Mark.ADJUST,"Settings",this::settings);
+        else new Icon(this,top,Mark.BOLT,"Quick actions",this::quick,ACTIVE,false);
         new Icon(this,top,Mark.EXPORT,"Export movie",this::export,ACCENT,false);
-        String[] pages={"Edit","Color","Audio","Deliver","Photo","Layers","Library","Text"};
-        Mark[] marks={Mark.CUT,Mark.COLOR,Mark.AUDIO,Mark.EXPORT,Mark.PHOTO,Mark.LAYERS,Mark.FX,Mark.TEXT};
-        for(int k:new int[]{0,7,5,6,2,1}){
-            if(width<540&&k==1)continue;
-            new Icon(this,bottom,marks[k],pages[k],()->{
-                if(k==6){library("All");return;}
-                if(page==k){home();return;}poolOpen=false;showInspector=false;studioTools=false;gotoPage(k);
-            },(page==6?0:page)==k?ACTIVE:0,true);
-        }
-        new Icon(this,bottom,Mark.MORE,"More",this::moreTools,page==8||page==4||page==3||page==1&&width<540?ACTIVE:0,true);
+        workspace.navigation(width);
     }
+    void quick(){new QuickActions(this).show();}
+    void settings(){new PreferencesPanel(this).show();}
     void library(String group){new CreativeHub(this,group).show();}
     void moreTools(){new Navigator(this);}
     void filmstrip(){
@@ -344,7 +343,7 @@ public final class Editor extends Activity {
     }
     void shortcut(Mark mark,String name,Runnable action){
         Icon v=new Icon(this,tools,mark,name,action,0,true);
-        v.setLayoutParams(new LinearLayout.LayoutParams(studioTools?dp(76):0,dp(50),studioTools?0:1));
+        v.setLayoutParams(new LinearLayout.LayoutParams(workspace.precision()?dp(phone()?58:68):0,dp(phone()?(workspace.lite()?46:42):workspace.lite()?56:50),workspace.precision()?0:1));
     }
     void transition(){
         Clip c=p.current();if(c==null){toast("Add a clip first");return;}
@@ -373,8 +372,15 @@ public final class Editor extends Activity {
     }
     void toolbar(){
         tools.removeAllViews();
-        if(!studioTools){
+        if(!workspace.precision()){
             strip.scrollTo(0,0);
+            if(workspace.lite()){
+                new Icon(this,tools,Mark.BOLT,"Auto",this::quick,ACTIVE,true);
+                shortcut(Mark.SPLIT,"Split",()->cut(0));
+                shortcut(Mark.ADJUST,"Adjust",()->{if(showInspector)home();else openClipTools();});
+                shortcut(Mark.FX,"Library",()->library("All"));
+                return;
+            }
 
             shortcut(Mark.SPLIT,"Split",()->cut(0));
             shortcut(Mark.ADJUST,"Adjust",()->{if(showInspector)home();else openClipTools();});
@@ -383,16 +389,26 @@ public final class Editor extends Activity {
             shortcut(Mark.MORE,"Clip",this::clipMenu);
             return;
         }
-        shortcut(Mark.LEFT,"Simple",()->{studioTools=false;toolbar();strip.scrollTo(0,0);});
+        if(workspace.studio()){
+            shortcut(Mark.SPLIT,"Split",()->cut(0));
+            shortcut(Mark.PRECISION,"Trim",()->pro.open(0));
+            shortcut(Mark.KEY,"Keys",()->pro.open(1));
+            shortcut(Mark.MARK,"Marker",this::toggleMarker);
+            shortcut(Mark.GRID,"Library",()->library("All"));
+            shortcut(Mark.TEXT,"Text",()->workspace.target(7));
+            shortcut(Mark.PANEL,"Tools",()->pro.open(2));
+        }else shortcut(Mark.LEFT,"Simple",()->{studioTools=false;toolbar();strip.scrollTo(0,0);});
 
         icon(tools,Mark.MEDIA,"Browse sources",()->{if(p.bin.isEmpty())pick(IMPORT);else new AlertDialog.Builder(this)
             .setTitle("Media pool").setItems(p.bin.stream().map(c->c.name).toArray(String[]::new),(d,i)->source(p.bin.get(i))).show();});
         divider(tools);
+        if(!workspace.studio()){
         icon(tools,Mark.PRECISION,"Precision trim",()->pro.open(0));
         icon(tools,Mark.KEY,"Video keyframes",()->pro.open(1));
         icon(tools,Mark.MORE,"More editing tools",()->pro.open(2));
         divider(tools);
-        icon(tools,Mark.TRIM_IN,"Trim start",()->cut(-1));icon(tools,Mark.SPLIT,"Split clip",()->cut(0));icon(tools,Mark.TRIM_OUT,"Trim end",()->cut(1));
+        }
+        icon(tools,Mark.TRIM_IN,"Trim start",()->cut(-1));if(!workspace.studio())icon(tools,Mark.SPLIT,"Split clip",()->cut(0));icon(tools,Mark.TRIM_OUT,"Trim end",()->cut(1));
         icon(tools,Mark.COPY,"Duplicate clip",()->change(()->{int i=p.selected+1;p.cuts.add(i,p.current().copy());p.select(i);}));
         icon(tools,Mark.DELETE,"Delete clip",()->change(p::remove));
         icon(tools,Mark.LEFT,"Move clip earlier",()->change(()->p.move(-1)));icon(tools,Mark.RIGHT,"Move clip later",()->change(()->p.move(1)));
@@ -400,7 +416,7 @@ public final class Editor extends Activity {
         icon(tools,Mark.TEXT,"Add text",()->type.edit(null));icon(tools,Mark.FREEZE,"Freeze frame",()->media.capture(true));
         icon(tools,Mark.EXTRACT,"Extract audio",()->media.capture(false));
         divider(tools);
-        icon(tools,Mark.MARK,"Toggle marker",this::toggleMarker);
+        if(!workspace.studio())icon(tools,Mark.MARK,"Toggle marker",this::toggleMarker);
         icon(tools,Mark.NEXT,"Next marker",()->{Long n=p.markers.higher(p.cursor);if(n==null&&!p.markers.isEmpty())n=p.markers.first();if(n!=null)seek(n);});
         divider(tools);
         icon(tools,Mark.OUT,"Zoom out",()->timeline.zoomBy(.5f));icon(tools,Mark.IN,"Zoom in",()->timeline.zoomBy(2));
@@ -883,10 +899,12 @@ public final class Editor extends Activity {
         commitSlider();
     }
     void slider(String name,int min,int max,int value,IntConsumer change){
-        LinearLayout l=row(side);TextView text=label(name,12,TEXT);add(l,text,0,23,1);
-        TextView num=label(""+value,12,ACCENT);add(l,num,WRAP_CONTENT,23,0);
+        LinearLayout l=row(side);TextView text=label(name,12,TEXT);add(l,text,0,phone()?20:23,1);
+        TextView num=label(""+value,12,ACCENT);add(l,num,WRAP_CONTENT,phone()?20:23,0);
         SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(value-min);bar.setContentDescription(name);
-        add(side,bar,MATCH_PARENT,34,0);
+        android.content.res.ColorStateList tint=android.content.res.ColorStateList.valueOf(workspace.accent());
+        bar.setProgressTintList(tint);bar.setThumbTintList(tint);
+        add(side,bar,MATCH_PARENT,phone()?32:36,0);
         Clip owner=p.current();
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             boolean drag;
@@ -1212,18 +1230,15 @@ public final class Editor extends Activity {
         if(tab==1){Looks.mask(this,c.lens,false);return;}
         if(tab==2){Looks.lighting(this,c.lens);return;}
         if(tab==3){Looks.motion(this,c);return;}
+        SubjectMask.panel(this,c);
         slider("Opacity over black (%)",0,100,c.lens.opacity,v->c.lens.opacity=v);
         slider("Skin-tone smoothing",0,100,c.skin,v->c.skin=v);
         slider("Noise reduction",0,100,c.noise,v->c.noise=v);
 
         full(side,"Library  ·  "+(c.style==0?"Effects":Clip.styles[c.style]),()->library("Effects"),ACTIVE);
-        if(c.subject!=0){
-            full(side,"Background  ·  "+Cutout.names[c.subject],()->LocalTools.mask(this,null),BUTTON);
-            slider("Threshold",0,100,c.threshold,v->c.threshold=v);
-        }
         if(c.style!=0)slider("Look strength",0,100,c.intensity,v->c.intensity=v);
         if(!section("More effects")){texture(c);return;}
-        full(side,"Reset effects",()->change(()->{c.lens.resetLight();c.lens.preset(0);c.lens.blur=0;c.lens.opacity=100;c.style=c.subject=0;c.intensity=100;c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
+        full(side,"Reset effects",()->change(()->{c.lens.resetLight();c.lens.preset(0);c.lens.blur=0;c.lens.opacity=100;c.style=c.subject=0;c.mask.reset();c.intensity=100;c.skin=c.motionMode=c.noise=c.blur=c.fringe=c.pixel=c.glow=c.grain=c.sharpen=0;}),BUTTON);
         if(!c.still()){
             String[] modes={"Off","Stabilize","Track center"};
             full(side,"Motion  ·  "+modes[c.motionMode],()->new AlertDialog.Builder(this).setTitle("Translation correction").setItems(modes,(d,i)->change(()->c.motionMode=i)).show(),BUTTON);
@@ -1345,8 +1360,7 @@ public final class Editor extends Activity {
             };
         });
     }
-    void subtitlePanel(Clip c){
-        full(side,"Auto captions  ·  Offline",()->{
+    void autoCaptions(Clip c){
             if(p.tracks.locks.contains(Tracks.TEXT)){toast("Unlock Titles before captioning");return;}
             ArrayList<String> labels=new ArrayList<>();
             if(!c.still())labels.add("This shot");
@@ -1358,7 +1372,9 @@ public final class Editor extends Activity {
                 type.pick("Replace captions where speech is found?",new String[]{"English (US)","Français"},
                     lang->transcribe(c,lang==1,choice.startsWith("Full")));
             });
-        },ACTIVE);
+    }
+    void subtitlePanel(Clip c){
+        full(side,"Auto captions  ·  Offline",()->autoCaptions(c),ACTIVE);
         if(p.cuts.stream().anyMatch(shot->!shot.cues.isEmpty())){
             LinearLayout words=row(side);
             button(words,"Find words",()->Transcript.search(this),BUTTON,1);

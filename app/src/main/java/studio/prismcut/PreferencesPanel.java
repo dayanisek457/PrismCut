@@ -12,7 +12,7 @@ final class PreferencesPanel {
     final Editor e;
     final LinearLayout list;
     final ScrollView scroll;
-    final TextView title,back;
+    final TextView title,back,done;
     final AlertDialog dialog;
     int page;
     final String[] names={"Settings","Timeline","Preview & color","Gemini","Canvas & export","Audio & captions","Tracks & layers","Help","Editing defaults","Stock media & sounds"};
@@ -22,8 +22,8 @@ final class PreferencesPanel {
         LinearLayout bar=e.row(shell);
         back=e.button(bar,"‹ Back",()->display(0),ACTIVE,0);
         title=e.label("Settings",17,TEXT);e.add(bar,title,0,48,1);
-        title.setGravity(Gravity.CENTER_VERTICAL);title.setTextSize(18);
-        e.button(bar,"Done",()->close(),ACTIVE,0);
+        title.setGravity(Gravity.CENTER_VERTICAL);title.setTextSize(e.phone()?16:18);
+        done=e.button(bar,"Done",this::close,ACTIVE,0);
         list=e.box(false,BG);list.setPadding(e.dp(12),0,e.dp(12),e.dp(12));
         scroll=new ScrollView(e);scroll.addView(list);e.add(shell,scroll,MATCH_PARENT,0,1);
         dialog=new AlertDialog.Builder(e).setView(shell).create();
@@ -38,18 +38,18 @@ final class PreferencesPanel {
         dialog.getWindow().setLayout(Math.min(e.dp(490),(int)(e.getResources().getDisplayMetrics().widthPixels*.95)),Math.min(e.dp(660),(int)(e.getResources().getDisplayMetrics().heightPixels*.83)));
     }
     void line(String label,String value,Runnable run){
-        LinearLayout row=e.row(list);row.setBackgroundColor(PANEL);
-        e.add(row,e.label(label,15,TEXT),0,52,1);
+        LinearLayout row=e.row(list);row.setBackground(e.workspace.surface(PANEL));
+        e.add(row,e.label(label,15,TEXT),0,e.phone()?44:52,1);
         TextView detail=e.label(value+"  ›",13,ACCENT);
         detail.setMaxWidth(Math.min(e.dp(210),(int)(e.getResources().getDisplayMetrics().widthPixels*.42)));
-        e.add(row,detail,WRAP_CONTENT,52,0);
+        e.add(row,detail,WRAP_CONTENT,e.phone()?44:52,0);
         row.setOnClickListener(v->run.run());row.setFocusable(true);
         e.add(list,new View(e),MATCH_PARENT,1,0);
     }
     void group(int id,String info){line(names[id],info,()->display(id));}
     void toggle(String name,boolean value,Runnable action){
-        Switch sw=new Switch(e);sw.setText(name);sw.setTextSize(14);sw.setTextColor(TEXT);sw.setChecked(value);
-        sw.setPadding(e.dp(9),0,e.dp(9),0);sw.setBackgroundColor(PANEL);e.add(list,sw,MATCH_PARENT,52,0);
+        Switch sw=new Switch(e);sw.setText(name);sw.setTextSize(e.phone()?13:14);sw.setTextColor(TEXT);sw.setChecked(value);
+        sw.setPadding(e.dp(9),0,e.dp(9),0);sw.setBackgroundColor(PANEL);e.add(list,sw,MATCH_PARENT,e.phone()?44:52,0);
         sw.setOnCheckedChangeListener((b,x)->{action.run();display(page);});
     }
     void pref(String label,String key,boolean fallback,Runnable action){
@@ -71,11 +71,15 @@ final class PreferencesPanel {
     }
     void project(Runnable r){e.snapshot();r.run();e.applyEdit();}
     void display(int id){
+        for(TextView v:new TextView[]{back,done}){
+            v.setBackground(e.workspace.surface(ACTIVE));v.setTextColor(e.workspace.accent());
+        }
         int previous=page==id?scroll.getScrollY():0;
         page=id;title.setText(names[id]);back.setVisibility(id==0?View.GONE:View.VISIBLE);
         list.removeAllViews();scroll.post(()->scroll.scrollTo(0,previous));
         Project p=e.p;
         if(id==0){
+            e.workspace.settings(list,()->{display(0);e.workspace.enter(list);});
             e.header(list,"ON THIS DEVICE");
             group(1,"Gestures");group(8,"Text & transitions");group(2,"Playback");group(3,"Model & key");group(9,"API keys");
             e.header(list,"CURRENT PROJECT");
@@ -88,6 +92,7 @@ final class PreferencesPanel {
         }else if(id==1){
             pref("Snap to cuts and markers","snap",false,()->e.pro.snap=e.prefs.getBoolean("snap",false));
             pref("Momentum when panning","inertia",true,()->e.timeline.inertia.forceFinished(true));
+            pref("Animate menus","uiMotion",true,()->{});
             pref("Haptic feedback","vibrate",true,()->{});
             choice("Double tap zoom",new String[]{"2×","4×","8×"},e.prefs.getInt("magnify",1),k->e.prefs.edit().putInt("magnify",k).apply());
             pref("Show advanced sections by default","details",false,()->{e.sections.clear();e.inspector(false);});

@@ -187,3 +187,11 @@ Run `bash verification/device-export.sh` with a fresh emulator selected by `ANDR
 - Repeat with V1 locked and with ripple enabled. A locked edit should leave the timeline alone. With ripple enabled, unlocked items after the changed photo should move by the duration difference.
 - From Color, enable bypass and return to Photo. Check the grade is visible again and the timeline returns in portrait. Scrub onto a video and confirm that photo duration is unavailable. Try a keyframed still and verify that the zoom shortcut opens keyframes.
 - Rotate between phone portrait and landscape with the panel open. Test More with a hardware or onscreen keyboard. Find track locks from Edit, clear the query and verify that the previous category returns.
+
+## 0.34 · Workspaces and local automation
+
+- Check Lite, Balanced and Studio at 320 and 360 dp in portrait, in landscape and on a wide tablet. Switch while an inspector is open. Verify the project and Undo stack stay intact. Restart and check the last workspace. Toggle **Settings → Timeline → Animate menus** and check tab changes.
+- In Lite on a portrait phone, verify Auto, Split and Clip share the playback row. Tap the main track to adjust a shot. Browse Templates, then switch to All. In Studio, move from Trim to Keys using the side dock. Rotate back to portrait and check navigation and layer scrolling.
+- On a photo of two separated people, tap **Smart mask**. Tap empty background, then the smaller person. Check the selection tint, apply Color pop, invert, change strength and feather, split, reopen and undo. Compare the result in preview and a saved movie. Test a clip with two people crossing and check for swaps.
+- Reframe an SDR shot with a moving subject from a playhead in the middle. Check the beginning, end and direction of the generated keys. Cancel a 9:16 change with overlays and existing keys, then accept and undo it. Verify no edits after cancellation, an empty detection or a clip longer than 60 seconds.
+- With a hand-graded shot, a photo with camera keys and an untreated still, run Smart finish. Confirm it preserves existing grades and camera keys. Check that the entire change undoes together. Lock V1 and repeat. Add fades twice and confirm prior transitions survive.

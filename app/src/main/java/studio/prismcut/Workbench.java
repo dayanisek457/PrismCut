@@ -131,7 +131,14 @@ final class Workbench {
         e.io.execute(()->{
             try{
                 Runnable done=job.run(stop,n->e.ui.post(()->{if(!stop.get()&&e.progress!=null)e.progress.setMessage(name+"   "+stage.apply(n));}));
-                e.ui.post(()->{if(e.isDestroyed())return;e.hideBusy();e.preview();if(!stop.get()&&done!=null)done.run();});
+                e.ui.post(()->{
+                    if(e.isDestroyed())return;
+                    e.hideBusy();
+                    long before=e.generation;
+                    if(!stop.get()&&done!=null)done.run();
+                    // An edit already prepares its new graph. Avoid decoding the previous graph first.
+                    if(e.generation==before&&!e.busy)e.preview();
+                });
             }catch(Exception|LinkageError|OutOfMemoryError ex){e.ui.post(()->{if(!e.isDestroyed()){e.hideBusy();e.preview();if(!stop.get())e.error(name,ex);}});}
         });
     }

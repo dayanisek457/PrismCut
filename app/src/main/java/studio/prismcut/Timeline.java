@@ -205,7 +205,7 @@ final class Timeline extends View {
         brush.setColor(color);canvas.drawRect(l,t,r,b,brush);
     }
     void label(Canvas canvas,String text,float x,float y,int color){
-        brush.setTextSize(11*d);brush.setColor(color);canvas.drawText(text,x,y,brush);
+        brush.setTextSize((host.phone()?10:11)*d);brush.setColor(color);canvas.drawText(text,x,y,brush);
     }
     static String time(long ms){
         return String.format(Locale.US,"%02d:%02d:%02d.%02d",ms/3600000,ms/60000%60,ms/1000%60,ms%1000/10);
@@ -218,7 +218,7 @@ final class Timeline extends View {
     void drawTracks(Canvas canvas){
         Project p=host.p;
         int w=getWidth(), h=getHeight();
-        canvas.drawColor(0xff191919);
+        canvas.drawColor(0xff151923);
         updateLanes();
         float start=52*d,bottom=audioTop(),audio=bottom-(p.music==null?0:23*d),video=audio-23*d,top=43*d-vertical;
         for(int track:lanes){
@@ -230,7 +230,7 @@ final class Timeline extends View {
                 canvas.save();canvas.clipRect(a,top,b,top+24*d);
                 rect(canvas,p.hideLayers?0xff393939:l==host.editing?0xff8247af:0xff574079,a,top,b-d,top+24*d);
                 if(host.page==5&&l==host.editing){
-                    brush.setColor(Editor.ACCENT);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
+                    brush.setColor(host.workspace.accent());brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
                     canvas.drawRect(a+d,top+d,b-2*d,top+23*d,brush);brush.setStyle(Paint.Style.FILL);
                 }
                 label(canvas,(l.motion?"◆  ":"")+l.clip.name,Math.max(a,start)+5*d,top+16*d,Color.WHITE);
@@ -307,7 +307,7 @@ final class Timeline extends View {
             if(!c.keys.points.isEmpty())for(long key:c.keys.points.subMap(c.in,true,c.out,false).keySet())
                 label(canvas,"◆",x(position-c.duration()+c.timelineOffset(key))-4*d,top+15*d,0xffffda75);
             if(i==p.selected&&(host.page!=5||host.editing==null)){
-                brush.setColor(Editor.ACCENT);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
+                brush.setColor(host.workspace.accent());brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2*d);
                 canvas.drawRect(l+d,top+d,r-2*d,audio-d,brush);brush.setStyle(Paint.Style.FILL);
             }
             canvas.restore();
@@ -333,13 +333,13 @@ final class Timeline extends View {
             canvas.restore();
         }
         canvas.restore();
-        rect(canvas,0xff191919,0,0,w,43*d);
+        rect(canvas,0xff151923,0,0,w,43*d);
         if(range()>0){
             float rail=h-43*d,thumb=rail*rail/(rail+range()),y=43*d+(rail-thumb)*vertical/range();
             rect(canvas,0xff999999,w-5*d,y,w-2*d,y+thumb);
         }
         if(host.p.current()!=null){
-            rect(canvas,Editor.ACCENT,3*d,2*d,49*d,40*d);
+            rect(canvas,host.workspace.accent(),3*d,2*d,49*d,40*d);
             label(canvas,"+ Add",10*d,25*d,Editor.BG);
         }
         rect(canvas,0xff282e38,start,5*d,w-8*d,19*d);
@@ -355,7 +355,7 @@ final class Timeline extends View {
         position=0;
         for(int i=0;i<p.cuts.size();i++){
             long end=position+p.cuts.get(i).duration();
-            rect(canvas,i==p.selected?Editor.ACCENT:0xff426389,start+viewWidth()*position/drawDuration,5*d,start+viewWidth()*end/drawDuration-d,19*d);
+            rect(canvas,i==p.selected?host.workspace.accent():0xff426389,start+viewWidth()*position/drawDuration,5*d,start+viewWidth()*end/drawDuration-d,19*d);
             position=end;
         }
         for(long t:p.markers)if(t<=drawDuration)rect(canvas,0xffffbf58,x(t)-2*d,21*d,x(t)+2*d,32*d);

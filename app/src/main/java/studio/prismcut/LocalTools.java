@@ -45,9 +45,9 @@ final class LocalTools {
             if(layer!=null){
                 e.change(()->{layer.keyMode=mode;e.editing=layer;e.lane=layer.track;e.p.hideLayers=false;
                     e.p.seek(layer.at);e.page=5;e.panels[5]=2;e.expanded=false;});
-            }else if(mode==0)e.change(()->c.subject=0);
-            else e.type.pick("Replace background on main clip",new String[]{"Black","White","Green screen","Soft focus"},bg->
-                e.change(()->{c.subject=mode;c.backdrop=bg;e.page=6;e.expanded=false;}));
+            }else if(mode==0)e.change(()->{c.subject=0;c.mask.reset();});
+            else e.type.pick("Replace background on main clip",SubjectMask.looks,bg->
+                e.change(()->{c.mask.reset();c.subject=mode;c.backdrop=bg;e.page=6;e.panels[6]=0;e.expanded=false;}));
         });
     }
     static final String[] voiceNames={"Enhance voice","Remove noise","Studio dialogue","Reset voice processing"};

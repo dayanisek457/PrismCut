@@ -68,6 +68,18 @@ final class CreativeHub {
         LensPacks.catalog(this);
         new Creator(e).catalog(this);
         new StudioPacks(e).catalog(this);
+        tool("Quick actions","smart automatic offline",Mark.BOLT,e::quick);
+        tool("Smart mask","select person object magic mask",Mark.MASK,()->SmartSubject.pick(e,4));
+        tool("Portrait focus","background blur subject",Mark.PORTRAIT,()->SmartSubject.start(e,3,false));
+        tool("Subject color pop","monochrome scene",Mark.COLOR,()->SmartSubject.start(e,4,false));
+        tool("Subject spotlight","darken surroundings",Mark.LIGHT,()->SmartSubject.start(e,5,false));
+        tool("Background mosaic","pixelate background",Mark.GRID,()->SmartSubject.start(e,6,false));
+        tool("Lift subject","light foreground",Mark.PHOTO,()->SmartSubject.start(e,7,false));
+        tool("Smart reframe","automatic follow camera",Mark.FOCUS,()->Reframe.automatic(e,false));
+        tool("Smart vertical","portrait 9:16 follow",Mark.PORTRAIT,()->Reframe.automatic(e,true));
+        tool("Smart finish","auto color photo movement",Mark.BOLT,()->QuickActions.finish(e,true));
+        tool("Animate photos","timeline zoom",Mark.KEY,()->QuickActions.motion(e));
+        tool("Add fades","all clips transitions",Mark.COMPARE,()->QuickActions.fades(e));
         tool("Background remover","cutout remove background key green screen person",Mark.LAYERS,()->LocalTools.background(e));
         tool("Image enhancer","enhance photo video detail contrast denoise",Mark.FX,()->LocalTools.enhance(e));
         for(int i=0;i<LocalTools.voiceNames.length;i++){
@@ -86,7 +98,7 @@ final class CreativeHub {
         tool("Auto captions","subtitles transcribe",Mark.TEXT,()->{e.type.captions=true;e.type.tab=0;e.gotoPage(7);});
         tool("Balance & cut silence","volume remove pauses",Mark.PRECISION,()->video(()->Dialogue.offer(e,e.p.current())));
         tool("Match color","auto grade scene",Mark.COLOR,()->AutoLook.offer(e));
-        tool("Auto reframe","track subject",Mark.COMPARE,()->video(()->Reframe.choose(e,e.p.current())));
+        tool("Follow subject type","auto reframe track subject",Mark.COMPARE,()->Reframe.choose(e,e.p.current()));
         tool("Freeze frame","hold photo",Mark.PHOTO,()->e.media.capture(true));
         tool("Upscale frame 4×","enlarge photo esrgan",Mark.MEDIA,()->e.captureFrame(1));
         tool("Find beats","music markers sync",Mark.AUDIO,e.pro::beats);
@@ -260,7 +272,7 @@ final class CreativeHub {
         e.pause();
 
         dialog=new Dialog(e,android.R.style.Theme_Material_NoActionBar);
-        LinearLayout body=e.box(false,BG);int pad=e.dp(12);body.setPadding(pad,pad/2,pad,pad);
+        LinearLayout body=e.box(false,BG);int pad=e.dp(e.phone()?8:12);body.setPadding(pad,pad/2,pad,pad);
         LinearLayout head=e.row(body);
         e.button(head,"Browse ▾",()->e.type.pick("Library categories",categories(),k->{
             query.setText("");select(k);
@@ -269,19 +281,19 @@ final class CreativeHub {
         e.button(head,"Sounds",()->{Freesound sounds=new Freesound(e);sounds.onInsert=dialog::dismiss;sounds.show();},PANEL,0);
         e.button(head,"Done",dialog::dismiss,ACTIVE,0);
         query=new EditText(e);query.setHint("Search tools, looks, stickers…");query.setHintTextColor(MUTED);
-        query.setSingleLine();query.setTextSize(15);query.setTextColor(TEXT);query.setPadding(pad,0,pad,0);
+        query.setSingleLine();query.setTextSize(e.phone()?14:15);query.setTextColor(TEXT);query.setPadding(pad,0,pad,0);
         GradientDrawable field=new GradientDrawable();field.setCornerRadius(pad);field.setColor(PANEL);query.setBackground(field);
-        LinearLayout search=e.row(body);e.add(search,query,0,46,1);
+        LinearLayout search=e.row(body);e.add(search,query,0,e.phone()?40:46,1);
         TextView clear=e.button(search,"Clear",()->query.setText(""),PANEL,0);
         clear.setVisibility(View.GONE);clear.setContentDescription("Clear Library search");
         rail=new HorizontalScrollView(e);tabs=e.box(true,BG);rail.addView(tabs);
-        e.add(body,rail,MATCH_PARENT,50,0);
+        e.add(body,rail,MATCH_PARENT,e.phone()?42:50,0);
         LinkedHashSet<String> order=new LinkedHashSet<>(Arrays.asList("All","Saved","Masks","Lighting","Effects","Templates","Animations","Transitions","Stickers","Color"));
         order.addAll(Arrays.asList(groups));
         for(String name:order)e.button(tabs,name,()->{query.setText("");select(Arrays.asList(groups).indexOf(name));},PANEL,0);
         count=e.label("",12,MUTED);e.add(body,count,MATCH_PARENT,30,0);
         count.setOnClickListener(v->{if(shown.isEmpty()&&group!=0)select(0);});
-        grid=new GridView(e);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(e.dp(128));
+        grid=new GridView(e);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(e.dp(e.phone()?108:128));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(e.dp(8));grid.setVerticalSpacing(e.dp(8));
         grid.setAdapter(new BaseAdapter(){
             public int getCount(){return shown.size();}
@@ -323,10 +335,10 @@ final class CreativeHub {
             super(e);setOrientation(VERTICAL);
             GradientDrawable shape=new GradientDrawable();shape.setColor(PANEL);shape.setCornerRadius(e.dp(10));setBackground(shape);
             art=new View(e){protected void onDraw(Canvas c){drawArt(c,getWidth(),getHeight());}};
-            e.add(this,art,MATCH_PARENT,46,0);
+            e.add(this,art,MATCH_PARENT,e.phone()?40:46,0);
             label=e.label("",14,TEXT);label.setSingleLine(false);label.setMaxLines(2);label.setGravity(Gravity.CENTER);
-            label.setPadding(e.dp(4),0,e.dp(4),0);e.add(this,label,MATCH_PARENT,39,0);
-            kind=e.label("",11,MUTED);kind.setHorizontallyScrolling(false);kind.setGravity(Gravity.CENTER);e.add(this,kind,MATCH_PARENT,22,0);
+            label.setPadding(e.dp(4),0,e.dp(4),0);e.add(this,label,MATCH_PARENT,e.phone()?34:39,0);
+            kind=e.label("",11,MUTED);kind.setHorizontallyScrolling(false);kind.setGravity(Gravity.CENTER);e.add(this,kind,MATCH_PARENT,e.phone()?19:22,0);
         }
         void bind(Card item){
             card=item;label.setText(item.name);boolean star=saved.contains(item.id);

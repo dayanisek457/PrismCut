@@ -8,6 +8,10 @@ import static studio.prismcut.Editor.*;
 /** Monoline glyphs drawn on a 24 unit grid. Each button also carries a spoken name. */
 final class Icon extends View {
     enum Mark {
+        BOLT("14 2 4 14 11 14 10 22 20 9 13 9 14 2"),
+        GRID("3 3 10 3 10 10 3 10 3 3/14 3 21 3 21 10 14 10 14 3/3 14 10 14 10 21 3 21 3 14/14 17.5 21 17.5/17.5 14 17.5 21"),
+        FOCUS("3 9 3 4 8 4/16 4 21 4 21 9/3 15 3 20 8 20/16 20 21 20 21 15",12,12,4),
+        PORTRAIT("6 2 18 2 18 22 6 22 6 2/9 17 10 14 14 14 15 17",12,9,2),
         FIT("2 5 22 5 22 19 2 19 2 5/7 5 7 19/17 5 17 19"),
         ROTATE("3 10 5 6 9 3 14 3 18 5 21 9 21 14 18 19 14 21 9 21 5 18/3 4 3 10 9 10"),
         FLIP("12 2 12 6/12 10 12 14/12 18 12 22/8 5 2 18 8 18 8 5/16 5 22 18 16 18 16 5"),
@@ -69,32 +73,32 @@ final class Icon extends View {
     Mark mark;
     final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     final String label;
+    final boolean compact;
     Icon(Editor e,LinearLayout row,Mark mark,String name,Runnable action,int bg,boolean tab){
-        super(e);this.mark=mark;label=tab?name:null;
+        super(e);compact=e.phone();this.mark=mark;label=tab?name:null;
         setTooltipText(name);setContentDescription(name);setFocusable(true);setSelected(bg==ACTIVE);
         setOnClickListener(v->action.run());
-        GradientDrawable shape=new GradientDrawable();shape.setColor(bg);shape.setCornerRadius(e.dp(8));
-        setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ff824a),shape,null));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(tab?0:e.dp(42),e.dp(tab?48:40),tab?1:0);
+        setBackground(e.workspace.surface(bg));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(tab?0:e.dp(compact?39:42),e.dp(tab?(compact?42:48):(compact?36:40)),tab?1:0);
         lp.setMargins(e.dp(1),0,e.dp(1),0);row.addView(this,lp);
         paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setColor(bg==ACTIVE?ACCENT:bg==ACCENT?BG:TEXT);
+        paint.setColor(bg==ACTIVE?e.workspace.accent():bg==ACCENT?BG:TEXT);
         paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
     }
     @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
     @Override protected void onDraw(Canvas c){
         float d=getResources().getDisplayMetrics().density;
-        float size=22*d;
-        boolean caption=label!=null&&getWidth()>46*d;
-        float inset=(getHeight()-48*d)/2;
+        float size=(compact?19:22)*d;
+        boolean caption=label!=null&&getWidth()>(compact?40:46)*d;
+        float inset=(getHeight()-(compact?42:48)*d)/2;
         c.save();c.translate((getWidth()-size)/2,caption?inset+5*d:(getHeight()-size)/2);c.scale(size/24,size/24);
         paint.setStyle(mark==Mark.PLAY?Paint.Style.FILL:Paint.Style.STROKE);
         paint.setStrokeWidth(mark==Mark.PAUSE?4:1.9f);c.drawPath(mark.path,paint);c.restore();
         if(caption){
-            paint.setTextSize(11*d);paint.setStyle(Paint.Style.FILL);
+            float font=(compact?10:11)*d;paint.setTextSize(font);paint.setStyle(Paint.Style.FILL);
             float width=getWidth()-4*d,measured=paint.measureText(label);
-            if(measured>width)paint.setTextSize(Math.max(9*d,11*d*width/measured));
-            c.drawText(label,getWidth()/2f,inset+40*d,paint);
+            if(measured>width)paint.setTextSize(Math.max(9*d,font*width/measured));
+            c.drawText(label,getWidth()/2f,inset+(compact?35:40)*d,paint);
         }
     }
 }

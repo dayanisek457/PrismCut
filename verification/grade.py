@@ -133,3 +133,19 @@ vec('spot',.25,.75,.6,0)
 vec('trail',.1,0,1,1)
 assert abs(draw()[0]-128)<=1
 print('Shape masks, opacity, inversion, relighting and uniform blur OK')
+
+# Foreground, background, inversion and bypass from the exact GPU subject shader.
+program=program_for('Cutout','FRAG')
+g.glUniform1i(loc('frame'),0);g.glUniform1i(loc('matte'),1)
+def mask_param(n,x):g.glUniform1f(loc(n),F(x))
+for n,x in [('mode',3),('edge',.25),('amount',1),('feather',1),('flip',0),('backdrop',4)]:mask_param(n,x)
+g.glActiveTexture(0x84C1);g.glBindTexture(0x0de1,2)
+g.glTexImage2D(0x0de1,0,0x1908,2,2,0,0x1908,0x1401,bytes([0,0,0,255]*4))
+grey=draw();assert max(grey)-min(grey)<=1
+mask_param('flip',1);assert draw()==base
+mask_param('backdrop',7);assert draw()[0]>base[0]
+mask_param('amount',0)
+for mode in range(8):
+ mask_param('backdrop',mode)
+ assert draw()==base
+print('Smart mask color pop, inversion, lift and zero strength OK')

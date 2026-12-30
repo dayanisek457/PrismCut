@@ -63,9 +63,9 @@ final class ProjectHome {
     }
     String date(long t){return new SimpleDateFormat("MMM d · HH:mm:ss",Locale.getDefault()).format(new Date(t));}
     void card(String name,String details,Runnable action){
-        LinearLayout l=e.box(false,PANEL);
-        e.add(l,e.label(name,16,TEXT),-1,34,0);e.add(l,e.label(details,12,MUTED),-1,27,0);
-        l.setFocusable(true);l.setOnClickListener(v->action.run());e.add(list,l,-1,63,0);e.add(list,new View(e),-1,7,0);
+        LinearLayout l=e.box(false,PANEL);l.setBackground(e.workspace.surface(PANEL));
+        e.add(l,e.label(name,16,TEXT),-1,e.phone()?30:34,0);e.add(l,e.label(details,12,MUTED),-1,e.phone()?23:27,0);
+        l.setFocusable(true);l.setOnClickListener(v->action.run());e.add(list,l,-1,e.phone()?55:63,0);e.add(list,new View(e),-1,7,0);
     }
     void show(){
         e.pause();e.persist();
@@ -73,10 +73,12 @@ final class ProjectHome {
         dialog=new Dialog(e,android.R.style.Theme_Material_NoActionBar);
         ScrollView scroll=new ScrollView(e);scroll.setBackgroundColor(BG);
         list=e.box(false,BG);scroll.addView(list);
-        int pad=e.dp(16);list.setPadding(pad,pad,pad,pad);
+        int pad=e.dp(e.phone()?12:16);list.setPadding(pad,pad,pad,pad);
         dialog.setContentView(scroll);dialog.show();dialog.getWindow().setLayout(-1,-1);
         LinearLayout bar=e.row(list);
-        e.add(bar,e.label("PrismCut",25,TEXT),0,58,1);
+        e.add(bar,e.label("PrismCut",25,TEXT),0,e.phone()?48:58,1);
+        e.add(bar,e.label(Workspace.names[e.workspace.mode],13,ACCENT),-2,38,0);
+        e.workspace.enter(list);
         e.button(bar,"Settings",()->{dialog.dismiss();new PreferencesPanel(e).show();},BUTTON,0);
         e.header(list,"CURRENT PROJECT");
         card(e.p.name,"Continue editing   ·   "+Timeline.time(e.p.total()),dialog::dismiss);

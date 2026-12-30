@@ -74,7 +74,7 @@ final class Looks {
         if(!c.still()){
             LinearLayout row=e.row(e.side);
             e.button(row,c.motionMode==1?"Stabilize ✓":"Stabilize",()->stabilize(e,c),c.motionMode==1?ACTIVE:BUTTON,1);
-            e.button(row,"Auto reframe",()->Reframe.choose(e,c),BUTTON,1);
+            e.button(row,"Smart reframe",()->Reframe.choose(e,c),BUTTON,1);
             e.full(e.side,"Camera tracking   ·   Choose a point",()->camera(e,c),BUTTON);
             e.hint(e.side,"Stabilization crops the edges. Reframing and tracking replace camera keys on clips up to 60 seconds.");
         }

@@ -8,6 +8,97 @@ import android.graphics.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,qualifiers="w1280dp-h800dp-land-mdpi")
 public class SmokeTest {
+ @Test @Config(sdk=34,qualifiers="w360dp-h740dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void editingModes()throws Exception{
+    Editor e=photo();e.home();
+    e.prefs.edit().putBoolean("uiMotion",false).apply();
+    String before=e.p.save();
+    PreferencesPanel settings=new PreferencesPanel(e);settings.show();
+    View body=settings.dialog.findViewById(android.R.id.content);
+    measure(body,342,610);screen(body,"settings34");
+    Assert.assertEquals(Workspace.BALANCED,e.workspace.mode);
+    int liteHeight=0;
+    for(int mode:new int[]{0,2,1}){
+        control(settings.list,Workspace.names[mode]).performClick();
+        measure(e.root,360,740);screen(e.root,"mode34-"+mode);
+        Assert.assertEquals(mode,e.workspace.mode);
+        Assert.assertEquals(mode,e.prefs.getInt("workspace",-1));
+        Assert.assertEquals(before,e.p.save());Assert.assertTrue(e.undo.isEmpty());
+        Assert.assertTrue(e.monitor.getHeight()>130);
+        Assert.assertTrue(e.project.getWidth()>70);
+        if(mode==0){
+            liteHeight=e.monitor.getHeight();
+            Assert.assertEquals(View.GONE,e.strip.getVisibility());
+            Assert.assertTrue(control(e.transport,"Auto").getWidth()>42);
+        }
+        if(mode==1){
+            Assert.assertEquals(5,e.tools.getChildCount());
+            Assert.assertTrue(liteHeight-e.monitor.getHeight()>=30);
+        }
+        if(mode==2)Assert.assertNotNull(control(e.tools,"Trim"));
+    }
+    settings.close();
+    QuickActions quick=new QuickActions(e);quick.show();
+    View q=quick.dialog.findViewById(android.R.id.content);
+    measure(q,360,414);screen(q,"auto34");
+    for(int k:new int[]{1,2,0}){quick.select(k);measure(q,360,414);Assert.assertEquals(4,quick.body.getChildCount());}
+    control(quick.body,"Slow zoom, Animate this photo").performClick();
+    Assert.assertTrue(e.p.current().motion);e.history(e.undo,e.redo);Assert.assertFalse(e.p.current().motion);
+    e.workspace.select(0);
+    Editor again=Robolectric.buildActivity(Editor.class).create().get();
+    Assert.assertEquals(Workspace.LITE,again.workspace.mode);
+ }
+ @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void wideStudio()throws Exception{
+    Editor e=photo();e.prefs.edit().putBoolean("uiMotion",false).apply();
+    e.workspace.select(2);e.openClipTools();
+    measure(e.root,1280,800);screen(e.root,"wide34");
+    Assert.assertEquals(View.VISIBLE,e.workspace.rail.getVisibility());
+    Assert.assertEquals(View.GONE,e.bottom.getVisibility());
+    Assert.assertTrue(e.monitor.getWidth()>620);
+    e.pro.open(0);control(e.workspace.dock,"Keys").performClick();
+    Assert.assertEquals(8,e.page);Assert.assertEquals(1,e.pro.mode);
+    e.workspace.select(1);Assert.assertEquals(View.GONE,e.workspace.rail.getVisibility());
+    Assert.assertEquals(View.VISIBLE,e.bottom.getVisibility());
+ }
+ @Test @Config(sdk=34,qualifiers="w320dp-h640dp-port-mdpi")
+ @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+ public void narrowPicker()throws Exception{
+    Editor e=photo();
+    SubjectMap map=new SubjectMap();
+    for(int y=70;y<170;y++)for(int x=80;x<160;x++)map.labels[y*257+x]=15;
+    SmartSubject.picker(e,e.p.current(),Bitmap.createBitmap(257,257,Bitmap.Config.ARGB_8888),map,4,0);
+    android.app.AlertDialog d=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    View body=d.findViewById(android.R.id.content);
+    measure(body,310,580);
+    View image=control(body,"Select a subject in the original frame");
+    Assert.assertTrue(image.getHeight()>130);
+    Assert.assertFalse(d.getButton(-1).isEnabled());
+    for(float x:new float[]{.5f,.1f,.5f}){
+        MotionEvent tap=MotionEvent.obtain(0,0,MotionEvent.ACTION_UP,image.getWidth()*x,image.getHeight()*.5f,0);
+        image.dispatchTouchEvent(tap);tap.recycle();
+        Assert.assertEquals(x==.5f,d.getButton(-1).isEnabled());
+    }
+    screen(body,"tap34");d.getButton(-1).performClick();
+    Assert.assertEquals(15,e.p.current().mask.seed.label());
+    Assert.assertEquals(4,e.p.current().backdrop);
+    Assert.assertEquals(1,e.undo.size());
+ }
+ @Test public void automationRespectsPriorEdits(){
+    Editor e=photo();Project.Clip c=e.p.current();
+    e.p.tracks.locks.add(Tracks.MAIN);QuickActions.motion(e);QuickActions.fades(e);
+    Assert.assertFalse(c.motion);Assert.assertEquals(0,c.fade);
+    e.p.tracks.locks.clear();c.transition=3;c.fade=200;
+    e.p.cuts.get(0).zoom=150;
+    QuickActions.motion(e);QuickActions.motion(e);
+    Assert.assertEquals(1,e.undo.size());Assert.assertTrue(c.motion);
+    QuickActions.fades(e);Assert.assertEquals(200,c.fade);Assert.assertEquals(3,c.transition);
+    Assert.assertEquals(150,e.p.cuts.get(0).zoom);
+    SmartSubject.apply(e,c,new SubjectMap.Region(15,.4f,.4f,.2f,2),4);
+    Assert.assertEquals(3,c.subject);Assert.assertEquals(4,c.backdrop);
+    e.history(e.undo,e.redo);Assert.assertEquals(0,e.p.current().subject);
+ }
  static View control(View v,String name){
     if(name.contentEquals(String.valueOf(v.getContentDescription())))return v;
     if(v instanceof android.widget.TextView&&((android.widget.TextView)v).getText().toString().startsWith(name))return v;
@@ -76,7 +167,7 @@ public class SmokeTest {
         control(n.tabs,section).performClick();
         for(Navigator.Route r:n.routes)if(control(n.list,r.name())!=null)visible.add(r.name());
     }
-    Assert.assertEquals(24,visible.size());Assert.assertEquals(n.routes.size(),visible.size());
+    Assert.assertEquals(27,visible.size());Assert.assertEquals(n.routes.size(),visible.size());
     n.search.setText("rotate");Assert.assertNotNull(control(n.list,"Photo"));
     n.search.setText("track lock");Assert.assertNotNull(control(n.list,"Track locks"));
     n.search.setText("");Assert.assertNotNull(control(n.list,"Settings"));n.dialog.dismiss();
@@ -404,13 +495,16 @@ public class SmokeTest {
   Editor e=Robolectric.buildActivity(Editor.class).create().get();
   Project.Clip c=new Project.Clip();c.name="Fixture";c.uri="content://example/foo";c.length=c.out=5000;c.mime="video/mp4";e.p.append(c);
   e.refresh();
-  for(int page:new int[]{0,6,2,1,3,7,5,8,4,0}){
+  for(int workspace:new int[]{0,2,1}){
+   e.workspace.select(workspace);
+   for(int page:new int[]{0,6,2,1,3,7,5,8,4,0}){
    e.gotoPage(page);e.inspector(false);
    e.root.measure(View.MeasureSpec.makeMeasureSpec(740,1073741824),View.MeasureSpec.makeMeasureSpec(360,1073741824));
    e.root.layout(0,0,740,360);
    Assert.assertTrue(e.monitor.getHeight()>130);
    if(page==0){Assert.assertTrue(e.timeline.getWidth()>300);Assert.assertTrue(e.compact.isShown()||e.compact.getVisibility()==0);}
    if(page==1)Assert.assertSame(e.side,e.dock.getParent());
+   }
   }
  }
  @Test public void agentSheet()throws Exception{
@@ -700,7 +794,7 @@ public class SmokeTest {
   measure(body,360,700);screen(body,"library22");
   java.util.HashSet<String> ids=new java.util.HashSet<>();
   for(CreativeHub.Card item:h.all)Assert.assertTrue(item.id,ids.add(item.id));
-  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(483,ids.size());
+  Assert.assertTrue(h.grid.getChildCount()>=4);Assert.assertEquals(495,ids.size());
   for(int i=2;i<CreativeHub.groups.length;i++){
     h.select(i);Assert.assertTrue(CreativeHub.groups[i],h.shown.size()>=12);
     for(CreativeHub.Card item:h.shown){
